@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "package": "sl-dlrbvp-phase-3-example",
+  "version": "1.0.0",
+  "status": "DESIGN_ONLY_NOT_LOADED",
+  "synthetic": true,
+  "legal_effect": "NONE",
+  "allowed_environments": [
+    "development",
+    "testing"
+  ],
+  "production_allowed": false,
+  "schema_design": "phase-3-v1",
+  "policy_validation_status": "SYNTHETIC_ONLY",
+  "identifier_strategy": {
+    "kind": "deterministic_uuid_for_test_fixtures",
+    "namespace_policy": "dedicated_test_namespace_to_be_generated_by_future_harness",
+    "official_reference_prefix": "TEST-"
+  },
+  "groups": [
+    {
+      "id": "technical",
+      "depends_on": [],
+      "includes": [
+        "permission_codes",
+        "versioned_role_templates",
+        "canonical_event_names"
+      ],
+      "grants_created": false
+    },
+    {
+      "id": "evidence",
+      "depends_on": [
+        "technical"
+      ],
+      "includes": [
+        "dummy_object_versions",
+        "exact_manifests",
+        "ephemeral_signature_fixtures"
+      ],
+      "contains_real_personal_data": false
+    },
+    {
+      "id": "reference",
+      "depends_on": [
+        "evidence"
+      ],
+      "includes": [
+        "synthetic_geography",
+        "synthetic_tenure_and_use",
+        "synthetic_policy",
+        "synthetic_crs_control"
+      ],
+      "live_policy_enabled": false
+    },
+    {
+      "id": "rights",
+      "depends_on": [
+        "reference"
+      ],
+      "includes": [
+        "sole",
+        "fractional",
+        "undivided",
+        "collective",
+        "partial_transfer",
+        "pending_legal_effect"
+      ]
+    },
+    {
+      "id": "adverse",
+      "depends_on": [
+        "rights"
+      ],
+      "includes": [
+        "forbidden_scope",
+        "same_person_approval",
+        "changed_evidence",
+        "overlapping_inserts",
+        "new_hold_race",
+        "withheld_certificate",
+        "replayed_proof",
+        "late_sync_commit",
+        "incomplete_restore"
+      ]
+    }
+  ],
+  "load_contract": {
+    "verify_content_hashes": true,
+    "reject_changed_existing_version": true,
+    "no_default_passwords": true,
+    "no_signing_private_keys": true,
+    "no_unreviewed_official_codes": true,
+    "require_collection_seals": true,
+    "require_disposable_database": true
+  },
+  "execution_results": null
+}

@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "status": "Engineering templates; institutional assignments LEGAL VALIDATION REQUIRED",
+  "roles": [
+    {
+      "id": "b38cbec0-c763-525e-b8f3-e2911d2ff355",
+      "code": "PUBLIC_USER",
+      "label": "Public user",
+      "revision": 1,
+      "scope": "NONE",
+      "permissions": []
+    },
+    {
+      "id": "b10242bf-cb49-528e-ad6b-e10dcc499d34",
+      "code": "CITIZEN",
+      "label": "Citizen / landowner",
+      "revision": 1,
+      "scope": "PARTY",
+      "permissions": [
+        "application.submit",
+        "application.read"
+      ]
+    },
+    {
+      "id": "3c95fbea-cb1c-5266-9bbd-211eb58ce1a1",
+      "code": "SURVEYOR",
+      "label": "Surveyor / field officer",
+      "revision": 1,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "survey.capture",
+        "survey.read"
+      ]
+    },
+    {
+      "id": "1e18cb5b-0b0a-5857-9c98-685863c0d7f0",
+      "code": "LAND_REGISTRATION_OFFICER",
+      "label": "Land registration officer",
+      "revision": 1,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.review",
+        "document.review"
+      ]
+    },
+    {
+      "id": "45fe808e-e19f-594d-bfb7-a7acb7ea8104",
+      "code": "DISTRICT_LAND_ADMINISTRATOR",
+      "label": "District land administrator",
+      "revision": 1,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.assign",
+        "survey.assign",
+        "reports.read"
+      ]
+    },
+    {
+      "id": "00038e8c-9b78-5890-8b68-d83825e7bca2",
+      "code": "NATIONAL_ADMINISTRATOR",
+      "label": "National administrator",
+      "revision": 1,
+      "scope": "ADMINISTRATION",
+      "permissions": [
+        "iam.users.manage",
+        "iam.grants.manage",
+        "system.health.read"
+      ]
+    },
+    {
+      "id": "db97cfe1-33a8-59f1-8b2a-22821b08216b",
+      "code": "CUSTOMARY_COMMUNITY_AUTHORITY",
+      "label": "Customary / community authority",
+      "revision": 1,
+      "scope": "CASE",
+      "permissions": [
+        "attestation.submit"
+      ]
+    },
+    {
+      "id": "001033bb-197c-5123-a749-18e181eb4f50",
+      "code": "AUTHORIZED_EXTERNAL_INSTITUTION",
+      "label": "Authorized external institution",
+      "revision": 1,
+      "scope": "CASE",
+      "permissions": [
+        "institution.search"
+      ]
+    },
+    {
+      "id": "6fe16fed-6d4b-50b7-a472-bf4d5c392f9f",
+      "code": "REGISTRATION_APPROVER",
+      "label": "Separate registration approval capability",
+      "revision": 1,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "registration.approve"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sl-dlrbvp:proof-schema-v1:public",
+  "title": "Review contract: ledger-visible proof allowlist",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "streamId",
+    "aggregateRef",
+    "aggregateType",
+    "sequence",
+    "eventName",
+    "eventVersion",
+    "commitmentAlgorithm",
+    "commitment",
+    "predecessorCommitment",
+    "dependencies",
+    "policyVersionRef",
+    "recordVersionRef"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "proof-schema-v1"
+    },
+    "eventId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "streamId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "aggregateRef": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "aggregateType": {
+      "enum": [
+        "Application",
+        "Survey",
+        "Parcel",
+        "LandRight",
+        "Certificate",
+        "Encumbrance",
+        "Dispute",
+        "Document"
+      ]
+    },
+    "sequence": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$",
+      "description": "Base-10 int64 string, additionally bounded to 9223372036854775807 by contract."
+    },
+    "eventName": {
+      "enum": [
+        "ApplicationSubmitted",
+        "ApplicationApproved",
+        "SurveyCompleted",
+        "ParcelRegistered",
+        "OwnershipRegistered",
+        "OwnershipTransferred",
+        "CertificateEvidencePrepared",
+        "CertificateIssued",
+        "CertificateSuspended",
+        "CertificateReinstated",
+        "CertificateRevoked",
+        "CertificateSuperseded",
+        "EncumbranceRegistered",
+        "EncumbranceReleased",
+        "DisputeOpened",
+        "DisputeResolved"
+      ]
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "commitmentAlgorithm": {
+      "const": "sha256"
+    },
+    "commitment": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "predecessorCommitment": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "commitment"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "commitment": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "policyVersionRef": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "recordVersionRef": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

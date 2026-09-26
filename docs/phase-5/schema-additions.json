@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "date": "2026-09-24",
+  "adr": "ADR-021",
+  "sqlReference": "apps/api/migrations/assets/foundation-tables.sql",
+  "sql_sha256": "2b700814b78b85d9e49a089c92ee2dc3fa0b8883fe4776385ff88ae02fc8e817",
+  "tables": [
+    {
+      "name": "foundation.context_keys",
+      "columns": [
+        "key_id text PRIMARY KEY CHECK (length(key_id) BETWEEN 1 AND 64)",
+        "secret bytea NOT NULL CHECK (octet_length(secret) = 32)",
+        "environment_code text NOT NULL CHECK (environment_code IN ('development','test','staging','production'))",
+        "active boolean NOT NULL DEFAULT true",
+        "max_lifetime_seconds integer NOT NULL DEFAULT 60 CHECK (max_lifetime_seconds BETWEEN 1 AND 300)",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "foundation.collection_seals",
+      "columns": [
+        "collection_code text NOT NULL CHECK (collection_code IN ( 'manifest_items','role_permissions','right_holders','transfer_lines', 'certificate_coverage','certificate_proofs','proof_dependencies','survey_points','survey_documents'))",
+        "parent_id uuid NOT NULL",
+        "member_count integer NOT NULL CHECK (member_count >= 0)",
+        "membership_digest bytea NOT NULL CHECK (octet_length(membership_digest) = 32)",
+        "sealed_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "PRIMARY KEY (collection_code, parent_id)"
+      ]
+    }
+  ]
+}

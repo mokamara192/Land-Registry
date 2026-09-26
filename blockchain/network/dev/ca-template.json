@@ -1,0 +1,76 @@
+{
+  "version": "1.5.22",
+  "port": 7054,
+  "debug": false,
+  "crlsizelimit": 512000,
+  "tls": {
+    "enabled": true,
+    "certfile": "tls-cert.pem",
+    "keyfile": "",
+    "clientauth": {
+      "type": "noclientcert",
+      "certfiles": []
+    }
+  },
+  "ca": {
+    "name": "GENERATED_PER_CA"
+  },
+  "registry": {
+    "maxenrollments": -1,
+    "identities": []
+  },
+  "db": {
+    "type": "sqlite3",
+    "datasource": "fabric-ca-server.db"
+  },
+  "affiliations": {},
+  "signing": {
+    "default": {
+      "usage": [
+        "digital signature"
+      ],
+      "expiry": "8760h"
+    },
+    "profiles": {
+      "tls": {
+        "usage": [
+          "signing",
+          "key encipherment",
+          "server auth",
+          "client auth"
+        ],
+        "expiry": "8760h"
+      }
+    }
+  },
+  "csr": {
+    "cn": "GENERATED_PER_CA",
+    "names": [
+      {
+        "C": "SL",
+        "O": "SL-DLRBVP synthetic development"
+      }
+    ],
+    "hosts": [],
+    "ca": {
+      "expiry": "87600h",
+      "pathlength": 0
+    }
+  },
+  "bccsp": {
+    "default": "SW",
+    "sw": {
+      "hash": "SHA2",
+      "security": 256,
+      "filekeystore": {
+        "keystore": "msp/keystore"
+      }
+    }
+  },
+  "operations": {
+    "listenAddress": "127.0.0.1:9443"
+  },
+  "metrics": {
+    "provider": "disabled"
+  }
+}

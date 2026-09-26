@@ -1,0 +1,17 @@
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.runtime/
+**/.env
+**/.env.*
+!**/.env.example
+**/*.egg-info/
+**/.coverage
+apps/api/dependency-install-report.json
+# Preserved local probes from the interrupted identity session; may contain session material.
+/keycloak_form_debug.html
+/phase6_*_probe.py
+/phase6_*_debug.py
+/phase6_login_error_text.py

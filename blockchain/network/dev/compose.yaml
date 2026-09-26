@@ -1,0 +1,351 @@
+{
+  "name": "sl-dlrbvp-fabric-dev",
+  "services": {
+    "ca.registry": {
+      "image": "hyperledger/fabric-ca:1.5.22",
+      "platform": "linux/amd64",
+      "command": [
+        "fabric-ca-server",
+        "start",
+        "-c",
+        "/etc/hyperledger/fabric-ca-server/fabric-ca-server-config.yaml"
+      ],
+      "environment": {
+        "FABRIC_CA_SERVER_HOME": "/etc/hyperledger/fabric-ca-server"
+      },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/ca/registry",
+          "target": "/etc/hyperledger/fabric-ca-server",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "fabric"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "ca.district": {
+      "image": "hyperledger/fabric-ca:1.5.22",
+      "platform": "linux/amd64",
+      "command": [
+        "fabric-ca-server",
+        "start",
+        "-c",
+        "/etc/hyperledger/fabric-ca-server/fabric-ca-server-config.yaml"
+      ],
+      "environment": {
+        "FABRIC_CA_SERVER_HOME": "/etc/hyperledger/fabric-ca-server"
+      },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/ca/district",
+          "target": "/etc/hyperledger/fabric-ca-server",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "fabric"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "ca.orderer": {
+      "image": "hyperledger/fabric-ca:1.5.22",
+      "platform": "linux/amd64",
+      "command": [
+        "fabric-ca-server",
+        "start",
+        "-c",
+        "/etc/hyperledger/fabric-ca-server/fabric-ca-server-config.yaml"
+      ],
+      "environment": {
+        "FABRIC_CA_SERVER_HOME": "/etc/hyperledger/fabric-ca-server"
+      },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/ca/orderer",
+          "target": "/etc/hyperledger/fabric-ca-server",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "fabric"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "ca.admin": {
+      "image": "hyperledger/fabric-ca:1.5.22",
+      "platform": "linux/amd64",
+      "command": [
+        "fabric-ca-server",
+        "start",
+        "-c",
+        "/etc/hyperledger/fabric-ca-server/fabric-ca-server-config.yaml"
+      ],
+      "environment": {
+        "FABRIC_CA_SERVER_HOME": "/etc/hyperledger/fabric-ca-server"
+      },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/ca/admin",
+          "target": "/etc/hyperledger/fabric-ca-server",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "fabric"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "peer0.registry": {
+      "image": "hyperledger/fabric-peer:2.5.16",
+      "platform": "linux/amd64",
+      "command": [
+        "peer",
+        "node",
+        "start"
+      ],
+      "environment": {
+        "CORE_PEER_ID": "peer0.registry",
+        "CORE_PEER_ADDRESS": "peer0.registry:7051",
+        "CORE_PEER_LISTENADDRESS": "0.0.0.0:7051",
+        "CORE_PEER_CHAINCODELISTENADDRESS": "0.0.0.0:7052",
+        "CORE_PEER_CHAINCODEADDRESS": "peer0.registry:7052",
+        "CORE_PEER_LOCALMSPID": "RegistryMSP",
+        "CORE_PEER_MSPCONFIGPATH": "/etc/hyperledger/identity/msp",
+        "CORE_PEER_TLS_ENABLED": "true",
+        "CORE_PEER_TLS_CERT_FILE": "/etc/hyperledger/identity/tls/server.crt",
+        "CORE_PEER_TLS_KEY_FILE": "/etc/hyperledger/identity/tls/server.key",
+        "CORE_PEER_TLS_ROOTCERT_FILE": "/etc/hyperledger/identity/tls/ca.crt",
+        "CORE_PEER_GOSSIP_EXTERNALENDPOINT": "peer0.registry:7051",
+        "CORE_PEER_GOSSIP_USELEADERELECTION": "false",
+        "CORE_PEER_GOSSIP_ORGLEADER": "true",
+        "CORE_PEER_GOSSIP_STATE_ENABLED": "false",
+        "CORE_PEER_DELIVERYCLIENT_BLOCKGOSSIPENABLED": "false",
+        "CORE_LEDGER_STATE_STATEDATABASE": "goleveldb",
+        "CORE_OPERATIONS_LISTENADDRESS": "127.0.0.1:9443",
+        "CORE_METRICS_PROVIDER": "disabled",
+        "CORE_VM_ENDPOINT": "",
+        "CORE_CHAINCODE_EXTERNALBUILDERS": "[{\"name\":\"ccaas_builder\",\"path\":\"/opt/hyperledger/ccaas_builder\",\"propagateEnvironment\":[\"CHAINCODE_AS_A_SERVICE_BUILDER_CONFIG\"]}]",
+        "FABRIC_LOGGING_SPEC": "info"
+      },
+      "ports": [
+        "127.0.0.1:7051:7051"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/identities/registry/peer0.registry",
+          "target": "/etc/hyperledger/identity",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        "registry-ledger:/var/hyperledger/production"
+      ],
+      "networks": [
+        "fabric",
+        "access"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "peer0.district": {
+      "image": "hyperledger/fabric-peer:2.5.16",
+      "platform": "linux/amd64",
+      "command": [
+        "peer",
+        "node",
+        "start"
+      ],
+      "environment": {
+        "CORE_PEER_ID": "peer0.district",
+        "CORE_PEER_ADDRESS": "peer0.district:7051",
+        "CORE_PEER_LISTENADDRESS": "0.0.0.0:7051",
+        "CORE_PEER_CHAINCODELISTENADDRESS": "0.0.0.0:7052",
+        "CORE_PEER_CHAINCODEADDRESS": "peer0.district:7052",
+        "CORE_PEER_LOCALMSPID": "PilotDistrictMSP",
+        "CORE_PEER_MSPCONFIGPATH": "/etc/hyperledger/identity/msp",
+        "CORE_PEER_TLS_ENABLED": "true",
+        "CORE_PEER_TLS_CERT_FILE": "/etc/hyperledger/identity/tls/server.crt",
+        "CORE_PEER_TLS_KEY_FILE": "/etc/hyperledger/identity/tls/server.key",
+        "CORE_PEER_TLS_ROOTCERT_FILE": "/etc/hyperledger/identity/tls/ca.crt",
+        "CORE_PEER_GOSSIP_EXTERNALENDPOINT": "peer0.district:7051",
+        "CORE_PEER_GOSSIP_USELEADERELECTION": "false",
+        "CORE_PEER_GOSSIP_ORGLEADER": "true",
+        "CORE_PEER_GOSSIP_STATE_ENABLED": "false",
+        "CORE_PEER_DELIVERYCLIENT_BLOCKGOSSIPENABLED": "false",
+        "CORE_LEDGER_STATE_STATEDATABASE": "goleveldb",
+        "CORE_OPERATIONS_LISTENADDRESS": "127.0.0.1:9443",
+        "CORE_METRICS_PROVIDER": "disabled",
+        "CORE_VM_ENDPOINT": "",
+        "CORE_CHAINCODE_EXTERNALBUILDERS": "[{\"name\":\"ccaas_builder\",\"path\":\"/opt/hyperledger/ccaas_builder\",\"propagateEnvironment\":[\"CHAINCODE_AS_A_SERVICE_BUILDER_CONFIG\"]}]",
+        "FABRIC_LOGGING_SPEC": "info"
+      },
+      "ports": [
+        "127.0.0.1:9051:7051"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/identities/district/peer0.district",
+          "target": "/etc/hyperledger/identity",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        "district-ledger:/var/hyperledger/production"
+      ],
+      "networks": [
+        "fabric",
+        "access"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "orderer0.orderer": {
+      "image": "hyperledger/fabric-orderer:2.5.16",
+      "platform": "linux/amd64",
+      "command": [
+        "orderer"
+      ],
+      "environment": {
+        "ORDERER_GENERAL_LISTENADDRESS": "0.0.0.0",
+        "ORDERER_GENERAL_LISTENPORT": "7050",
+        "ORDERER_GENERAL_LOCALMSPID": "OrdererMSP",
+        "ORDERER_GENERAL_LOCALMSPDIR": "/etc/hyperledger/identity/msp",
+        "ORDERER_GENERAL_BOOTSTRAPMETHOD": "none",
+        "ORDERER_CHANNELPARTICIPATION_ENABLED": "true",
+        "ORDERER_GENERAL_TLS_ENABLED": "true",
+        "ORDERER_GENERAL_TLS_PRIVATEKEY": "/etc/hyperledger/identity/tls/server.key",
+        "ORDERER_GENERAL_TLS_CERTIFICATE": "/etc/hyperledger/identity/tls/server.crt",
+        "ORDERER_GENERAL_TLS_ROOTCAS": "[/etc/hyperledger/identity/tls/ca.crt]",
+        "ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE": "/etc/hyperledger/identity/tls/server.crt",
+        "ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY": "/etc/hyperledger/identity/tls/server.key",
+        "ORDERER_GENERAL_CLUSTER_ROOTCAS": "[/etc/hyperledger/identity/tls/ca.crt]",
+        "ORDERER_ADMIN_LISTENADDRESS": "0.0.0.0:7053",
+        "ORDERER_ADMIN_TLS_ENABLED": "true",
+        "ORDERER_ADMIN_TLS_PRIVATEKEY": "/etc/hyperledger/identity/tls/server.key",
+        "ORDERER_ADMIN_TLS_CERTIFICATE": "/etc/hyperledger/identity/tls/server.crt",
+        "ORDERER_ADMIN_TLS_CLIENTAUTHREQUIRED": "true",
+        "ORDERER_ADMIN_TLS_CLIENTROOTCAS": "[/etc/hyperledger/admin-trust/ca.crt]",
+        "ORDERER_OPERATIONS_LISTENADDRESS": "127.0.0.1:9443",
+        "ORDERER_METRICS_PROVIDER": "disabled",
+        "FABRIC_LOGGING_SPEC": "info"
+      },
+      "ports": [
+        "127.0.0.1:7050:7050"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./.runtime/identities/orderer/orderer0.orderer",
+          "target": "/etc/hyperledger/identity",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "./.runtime/admin-trust",
+          "target": "/etc/hyperledger/admin-trust",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        "orderer-ledger:/var/hyperledger/production/orderer"
+      ],
+      "networks": [
+        "fabric",
+        "access"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    },
+    "tools": {
+      "build": {
+        "context": ".",
+        "dockerfile": "Dockerfile.tools"
+      },
+      "image": "sl-dlrbvp-fabric-tools:2.5.16-ca1.5.22",
+      "platform": "linux/amd64",
+      "profiles": [
+        "tools"
+      ],
+      "working_dir": "/workspace",
+      "entrypoint": [
+        "python3",
+        "/workspace/scripts/container.py"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": ".",
+          "target": "/workspace",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "./.runtime",
+          "target": "/runtime",
+          "read_only": false,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "environment": {
+        "FABRIC_CFG_PATH": "/opt/fabric/config"
+      },
+      "networks": [
+        "fabric"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    }
+  },
+  "networks": {
+    "fabric": {
+      "internal": true
+    },
+    "access": {
+      "driver": "bridge"
+    }
+  },
+  "volumes": {
+    "registry-ledger": {},
+    "district-ledger": {},
+    "orderer-ledger": {}
+  }
+}

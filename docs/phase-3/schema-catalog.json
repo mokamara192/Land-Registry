@@ -1,0 +1,5541 @@
+{
+  "schemas": [
+    "ref",
+    "iam",
+    "party",
+    "evidence",
+    "workflow",
+    "registry",
+    "field",
+    "gis",
+    "proof",
+    "ops"
+  ],
+  "tables": [
+    {
+      "name": "ref.administrative_units",
+      "owner": "CMP-12",
+      "mode": "versioned-reference",
+      "purpose": "District, Chiefdom and Community hierarchy; official codes require validation.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "kind text NOT NULL CHECK (kind IN ('DISTRICT','CHIEFDOM','COMMUNITY'))",
+        "parent_id uuid",
+        "code text NOT NULL",
+        "name text NOT NULL",
+        "source_document_version_id uuid",
+        "retired_at timestamptz",
+        "revision integer NOT NULL CHECK (revision > 0)"
+      ],
+      "constraints": [
+        "CHECK (parent_id IS NULL OR parent_id <> id)",
+        "UNIQUE (code, revision)"
+      ]
+    },
+    {
+      "name": "ref.tenure_types",
+      "owner": "CMP-12",
+      "mode": "versioned-reference",
+      "purpose": "Named tenure classification; availability comes from an approved workflow policy.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "code text NOT NULL",
+        "label text NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)"
+      ],
+      "constraints": [
+        "UNIQUE (code, revision)"
+      ]
+    },
+    {
+      "name": "ref.land_use_types",
+      "owner": "CMP-12",
+      "mode": "versioned-reference",
+      "purpose": "Versioned permitted land-use vocabulary; classification is not title evidence.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "code text NOT NULL",
+        "label text NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)"
+      ],
+      "constraints": [
+        "UNIQUE (code, revision)"
+      ]
+    },
+    {
+      "name": "iam.users",
+      "owner": "CMP-01",
+      "mode": "mutable-root",
+      "purpose": "Account identity and stable principal coordination row; never a legal party by inference.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "issuer text NOT NULL",
+        "principal_kind text NOT NULL CHECK (principal_kind IN ('HUMAN','SERVICE'))",
+        "subject text NOT NULL",
+        "person_id uuid",
+        "state text NOT NULL CHECK (state IN ('ACTIVE','DISABLED','RECOVERY_REQUIRED'))",
+        "authorization_version bigint NOT NULL CHECK (authorization_version > 0)",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (issuer, subject)",
+        "CHECK (principal_kind <> 'SERVICE' OR person_id IS NULL)"
+      ]
+    },
+    {
+      "name": "iam.roles",
+      "owner": "CMP-01",
+      "mode": "versioned-reference",
+      "purpose": "Role labels with versioned capability templates; no automatic legal mandate.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "code text NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "label text NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (code, revision)"
+      ]
+    },
+    {
+      "name": "iam.permissions",
+      "owner": "CMP-01",
+      "mode": "versioned-reference",
+      "purpose": "Explicit action catalogue.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "code text NOT NULL UNIQUE",
+        "description text NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "iam.role_permissions",
+      "owner": "CMP-01",
+      "mode": "immutable",
+      "purpose": "Capability membership of an immutable role revision.",
+      "columns": [
+        "role_id uuid NOT NULL",
+        "permission_id uuid NOT NULL",
+        "PRIMARY KEY (role_id, permission_id)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "iam.grants",
+      "owner": "CMP-01",
+      "mode": "mutable-root",
+      "purpose": "Scoped grant root; user and grant roots coordinate privilege changes with commands.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "user_id uuid NOT NULL",
+        "current_version_id uuid",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "iam.grant_versions",
+      "owner": "CMP-01",
+      "mode": "immutable",
+      "purpose": "Approved capability, scope, validity and revocation snapshot.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "grant_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "permission_id uuid NOT NULL",
+        "source_role_id uuid",
+        "scope_kind text NOT NULL CHECK (scope_kind IN ('JURISDICTION','CASE','PARCEL','PARTY','ADMINISTRATION'))",
+        "jurisdiction_id uuid",
+        "case_id uuid",
+        "parcel_id uuid",
+        "party_id uuid",
+        "state text NOT NULL CHECK (state IN ('ACTIVE','REVOKED'))",
+        "valid_from timestamptz NOT NULL",
+        "valid_until timestamptz NOT NULL",
+        "mandate_manifest_id uuid",
+        "approved_by uuid NOT NULL",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (grant_id, revision)",
+        "UNIQUE (grant_id, id)",
+        "CHECK (valid_until > valid_from)",
+        "CHECK ((scope_kind = 'JURISDICTION' AND jurisdiction_id IS NOT NULL AND case_id IS NULL AND parcel_id IS NULL AND party_id IS NULL) OR (scope_kind = 'CASE' AND case_id IS NOT NULL AND jurisdiction_id IS NULL AND parcel_id IS NULL AND party_id IS NULL) OR (scope_kind = 'PARCEL' AND parcel_id IS NOT NULL AND jurisdiction_id IS NULL AND case_id IS NULL AND party_id IS NULL) OR (scope_kind = 'PARTY' AND party_id IS NOT NULL AND jurisdiction_id IS NULL AND case_id IS NULL AND parcel_id IS NULL) OR (scope_kind = 'ADMINISTRATION' AND jurisdiction_id IS NULL AND case_id IS NULL AND parcel_id IS NULL AND party_id IS NULL))"
+      ]
+    },
+    {
+      "name": "party.parties",
+      "owner": "CMP-05",
+      "mode": "mutable-root",
+      "purpose": "Stable legal party independent of login; family/community representation stays explicit.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "kind text NOT NULL CHECK (kind IN ('PERSON','ORGANIZATION','FAMILY','COMMUNITY'))",
+        "current_version_id uuid",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "party.party_versions",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Private identity snapshot through encrypted evidence; no assumed universal national identifier.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "party_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "private_manifest_id uuid NOT NULL",
+        "recorded_by uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (party_id, revision)",
+        "UNIQUE (party_id, id)"
+      ]
+    },
+    {
+      "name": "party.persons",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Person subtype; private attributes are in party versions.",
+      "columns": [
+        "party_id uuid PRIMARY KEY"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "party.organizations",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Organization subtype; registration evidence retained privately.",
+      "columns": [
+        "party_id uuid PRIMARY KEY"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "party.institutions",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "An organization's recorded institutional capacity; never an automatic statutory mandate.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "organization_id uuid NOT NULL",
+        "capacity_code text NOT NULL",
+        "mandate_manifest_id uuid NOT NULL",
+        "valid_from timestamptz NOT NULL",
+        "valid_until timestamptz"
+      ],
+      "constraints": [
+        "CHECK (valid_until IS NULL OR valid_until > valid_from)"
+      ]
+    },
+    {
+      "name": "party.addresses",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Address version recorded as private encrypted evidence, with separately permitted geography.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "party_version_id uuid NOT NULL",
+        "address_kind text NOT NULL",
+        "private_manifest_id uuid NOT NULL",
+        "jurisdiction_id uuid"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "party.representations",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Versioned representative capacity and evidence; a withdrawal is a new linked record.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "represented_party_id uuid NOT NULL",
+        "representative_party_id uuid NOT NULL",
+        "predecessor_id uuid",
+        "capacity_code text NOT NULL",
+        "state text NOT NULL CHECK (state IN ('GRANTED','WITHDRAWN'))",
+        "valid_from timestamptz NOT NULL",
+        "valid_until timestamptz",
+        "manifest_id uuid NOT NULL",
+        "recorded_by uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (represented_party_id <> representative_party_id)",
+        "CHECK (valid_until IS NULL OR valid_until > valid_from)"
+      ]
+    },
+    {
+      "name": "evidence.documents",
+      "owner": "CMP-07",
+      "mode": "mutable-root",
+      "purpose": "Stable document identity and classification; no bytes in relational columns.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "classification text NOT NULL CHECK (classification IN ('PRIVATE','RESTRICTED','APPROVED_PUBLIC'))",
+        "retention_policy_id uuid",
+        "current_version_id uuid",
+        "created_by uuid NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "evidence.document_versions",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "Exact immutable object locator, fingerprint and metadata after successful finalization.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "document_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "provider_code text NOT NULL",
+        "bucket_ref text NOT NULL",
+        "object_key text NOT NULL",
+        "object_version text NOT NULL",
+        "byte_length bigint NOT NULL CHECK (byte_length > 0)",
+        "media_type text NOT NULL",
+        "sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32)",
+        "encryption_key_ref text NOT NULL",
+        "finalized_by uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (document_id, revision)",
+        "UNIQUE (document_id, id)",
+        "UNIQUE (provider_code, bucket_ref, object_key, object_version)"
+      ]
+    },
+    {
+      "name": "evidence.document_checks",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "Append-only scan/integrity/availability observations; an old clean scan does not override a new hold.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "document_version_id uuid NOT NULL",
+        "check_kind text NOT NULL CHECK (check_kind IN ('MALWARE','TYPE','INTEGRITY','AVAILABILITY','INCIDENT_HOLD','HOLD_RELEASE'))",
+        "outcome text NOT NULL CHECK (outcome IN ('PASS','FAIL','UNAVAILABLE','HELD','RELEASED'))",
+        "tool_version text NOT NULL",
+        "result_manifest_id uuid",
+        "observed_at timestamptz NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "evidence.upload_sessions",
+      "owner": "CMP-07",
+      "mode": "mutable-technical",
+      "purpose": "Quarantine upload lease and resumable offsets; not accepted evidence.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "document_id uuid NOT NULL",
+        "principal_id uuid NOT NULL",
+        "client_operation_id uuid NOT NULL",
+        "staging_locator_ref text NOT NULL",
+        "provider_upload_ref text",
+        "state text NOT NULL CHECK (state IN ('UPLOADING','QUARANTINED','VALIDATING','FINALIZED','REJECTED','EXPIRED'))",
+        "expected_length bigint NOT NULL CHECK (expected_length > 0)",
+        "expected_sha256 bytea NOT NULL CHECK (octet_length(expected_sha256) = 32)",
+        "completed_length bigint NOT NULL DEFAULT 0",
+        "expires_at timestamptz NOT NULL",
+        "final_version_id uuid",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "CHECK (completed_length BETWEEN 0 AND expected_length)",
+        "CHECK ((state = 'FINALIZED') = (final_version_id IS NOT NULL))"
+      ]
+    },
+    {
+      "name": "evidence.manifests",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "Frozen private manifest bytes stored as an encrypted object version; exact canonicalization and digest.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "manifest_document_version_id uuid NOT NULL",
+        "schema_code text NOT NULL",
+        "canonicalization_code text NOT NULL",
+        "sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32)",
+        "created_by uuid NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "evidence.manifest_items",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "Ordered immutable membership in a complete evidence manifest.",
+      "columns": [
+        "manifest_id uuid NOT NULL",
+        "ordinal integer NOT NULL CHECK (ordinal > 0)",
+        "document_version_id uuid NOT NULL",
+        "purpose_code text NOT NULL",
+        "PRIMARY KEY (manifest_id, ordinal)",
+        "UNIQUE (manifest_id, document_version_id, purpose_code)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "evidence.signatures",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "DigitalSignature evidence over exact inputs and protected trust context; no signing private key.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "manifest_id uuid NOT NULL",
+        "signed_document_version_id uuid",
+        "signature_evidence_version_id uuid NOT NULL",
+        "signer_user_id uuid",
+        "signer_party_id uuid",
+        "key_ref text NOT NULL",
+        "algorithm_code text NOT NULL",
+        "input_sha256 bytea NOT NULL CHECK (octet_length(input_sha256) = 32)",
+        "policy_version_id uuid NOT NULL",
+        "claimed_signed_at timestamptz",
+        "verified_at timestamptz NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "evidence.retention_holds",
+      "owner": "CMP-07",
+      "mode": "immutable",
+      "purpose": "Authorized retention hold/release events independent of an ordinary delete request.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "document_id uuid NOT NULL",
+        "predecessor_id uuid",
+        "kind text NOT NULL CHECK (kind IN ('HOLD','RELEASE','DISPOSITION_AUTHORIZED','DISPOSITION_COMPLETED'))",
+        "decision_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.policy_versions",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Versioned policy interpretation; requires a separately reviewed activation.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "code text NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "scope_jurisdiction_id uuid",
+        "tenure_type_id uuid",
+        "private_manifest_id uuid NOT NULL",
+        "validation_status text NOT NULL CHECK (validation_status IN ('SYNTHETIC_ONLY','LEGAL_VALIDATION_REQUIRED','VALIDATED'))",
+        "recorded_by uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (code, revision)"
+      ]
+    },
+    {
+      "name": "workflow.policy_activations",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Reviewed enable/disable decisions with effective dates; no seeded live policy.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "policy_version_id uuid NOT NULL",
+        "state text NOT NULL CHECK (state IN ('ENABLED','DISABLED'))",
+        "effective_at timestamptz NOT NULL",
+        "approved_by uuid NOT NULL",
+        "approval_manifest_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)"
+      ],
+      "constraints": [
+        "UNIQUE (policy_version_id, sequence)"
+      ]
+    },
+    {
+      "name": "workflow.cases",
+      "owner": "CMP-02",
+      "mode": "mutable-root",
+      "purpose": "Shared case coordination/authorization root; typed details stay in owning tables.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "kind text NOT NULL CHECK (kind IN ('REGISTRATION','TRANSFER','DISPUTE','RESTRICTION','CORRECTION','CERTIFICATE','ADMINISTRATION'))",
+        "jurisdiction_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "state_code text NOT NULL",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)",
+        "prepared_by uuid NOT NULL",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.case_parties",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Attributed applicant/operator/witness/consent/representation evidence by version.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "party_id uuid NOT NULL",
+        "party_version_id uuid NOT NULL",
+        "capacity_code text NOT NULL",
+        "representation_id uuid",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (case_id, party_id, capacity_code, manifest_id)"
+      ]
+    },
+    {
+      "name": "workflow.applications",
+      "owner": "CMP-02",
+      "mode": "mutable-root",
+      "purpose": "LandRegistrationApplication root; draft/proposed parcels do not reserve land.",
+      "columns": [
+        "case_id uuid PRIMARY KEY",
+        "reference text NOT NULL UNIQUE",
+        "applicant_party_id uuid NOT NULL",
+        "current_version_id uuid"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.application_versions",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Frozen application revisions and proposal evidence; later edits append.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "application_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "manifest_id uuid NOT NULL",
+        "submitted_by uuid NOT NULL",
+        "submitted_at timestamptz",
+        "requested_tenure_type_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (application_id, revision)",
+        "UNIQUE (application_id, id)"
+      ]
+    },
+    {
+      "name": "workflow.tasks",
+      "owner": "CMP-02",
+      "mode": "mutable-root",
+      "purpose": "Assigned workflow work and stable reassignment coordination.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "assigned_user_id uuid NOT NULL",
+        "action_code text NOT NULL",
+        "state text NOT NULL CHECK (state IN ('OPEN','COMPLETED','CANCELLED','REASSIGNED'))",
+        "assignment_version bigint NOT NULL CHECK (assignment_version > 0)",
+        "due_at timestamptz",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.case_events",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Attributable transitions, assignments and corrections; case.state_code is a rebuildable head.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "from_state text",
+        "to_state text NOT NULL",
+        "action_code text NOT NULL",
+        "actor_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (case_id, sequence)"
+      ]
+    },
+    {
+      "name": "workflow.decisions",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Approval and reasoned human decision bound to exact evidence, authority and policy.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "decision_kind text NOT NULL",
+        "outcome text NOT NULL CHECK (outcome IN ('APPROVE','REJECT','CORRECTION_REQUIRED','SUSPEND','REVOKE','REINSTATE','RELEASE'))",
+        "preparer_id uuid NOT NULL",
+        "approver_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "authority_manifest_id uuid NOT NULL",
+        "assurance_observed_at timestamptz NOT NULL",
+        "claimed_effective_at timestamptz",
+        "reason_document_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (preparer_id <> approver_id)"
+      ]
+    },
+    {
+      "name": "workflow.public_notices",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "PublicNotice evidence and legally specified interval; publication policy must be validated.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "approved_document_version_id uuid NOT NULL",
+        "publication_manifest_id uuid NOT NULL",
+        "opens_at timestamptz NOT NULL",
+        "closes_at timestamptz NOT NULL",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (closes_at > opens_at)"
+      ]
+    },
+    {
+      "name": "workflow.objections",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Private objection intake tied to notice/case; outcome uses an authorized decision.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "notice_id uuid",
+        "party_id uuid",
+        "manifest_id uuid NOT NULL",
+        "received_at timestamptz NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.external_checks",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "External/manual evidence including Payment where applicable; no adapter response is presumed clearance.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "kind text NOT NULL CHECK (kind IN ('IDENTITY','COURT','TAX','PAYMENT','ENCUMBRANCE','OTHER'))",
+        "source_code text NOT NULL",
+        "outcome text NOT NULL CHECK (outcome IN ('VERIFIED','ADVERSE','UNKNOWN','UNAVAILABLE'))",
+        "observed_at timestamptz NOT NULL",
+        "expires_at timestamptz",
+        "manifest_id uuid NOT NULL",
+        "verified_by uuid NOT NULL",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (expires_at IS NULL OR expires_at > observed_at)"
+      ]
+    },
+    {
+      "name": "registry.parcels",
+      "owner": "CMP-03",
+      "mode": "mutable-root",
+      "purpose": "Stable Parcel identity and shared exclusive coordination row; pointers are derived current state.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "official_number text UNIQUE",
+        "jurisdiction_id uuid NOT NULL",
+        "land_use_type_id uuid",
+        "record_state text NOT NULL CHECK (record_state IN ('PROVISIONAL','REGISTERED','RETIRED','INCIDENT_HELD'))",
+        "current_boundary_id uuid",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)",
+        "registered_decision_id uuid",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "CHECK (record_state <> 'REGISTERED' OR (official_number IS NOT NULL AND current_boundary_id IS NOT NULL AND registered_decision_id IS NOT NULL))"
+      ]
+    },
+    {
+      "name": "registry.parcel_lineage",
+      "owner": "CMP-03",
+      "mode": "immutable",
+      "purpose": "Authorized split, merge and correction relationships without reusing official numbers.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "predecessor_parcel_id uuid NOT NULL",
+        "successor_parcel_id uuid NOT NULL",
+        "kind text NOT NULL CHECK (kind IN ('SPLIT','MERGE','CORRECTION'))",
+        "decision_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (predecessor_parcel_id <> successor_parcel_id)",
+        "UNIQUE (predecessor_parcel_id, successor_parcel_id, decision_id)"
+      ]
+    },
+    {
+      "name": "registry.land_rights",
+      "owner": "CMP-05",
+      "mode": "mutable-root",
+      "purpose": "Stable right/right-set on one parcel; multiple layered rights may coexist.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "parcel_id uuid NOT NULL",
+        "right_kind text NOT NULL CHECK (right_kind IN ('OWNERSHIP','LEASE','OTHER_VALIDATED_RIGHT'))",
+        "record_head_id uuid",
+        "operative_version_id uuid",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (parcel_id, id)"
+      ]
+    },
+    {
+      "name": "registry.right_versions",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Complete approved rights snapshot; pending recording and operative legal effect remain distinct.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "right_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "predecessor_id uuid",
+        "tenure_type_id uuid NOT NULL",
+        "interest_model text NOT NULL CHECK (interest_model IN ('SOLE','FRACTIONAL','UNDIVIDED','COLLECTIVE'))",
+        "right_state text NOT NULL CHECK (right_state IN ('ACTIVE','CLOSED','SUSPENDED'))",
+        "claimed_valid_from timestamptz NOT NULL",
+        "claimed_valid_until timestamptz",
+        "decision_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (right_id, revision)",
+        "UNIQUE (right_id, id)",
+        "CHECK ((revision = 1 AND predecessor_id IS NULL) OR (revision > 1 AND predecessor_id IS NOT NULL))",
+        "CHECK (claimed_valid_until IS NULL OR claimed_valid_until > claimed_valid_from)"
+      ]
+    },
+    {
+      "name": "registry.ownership_interests",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "OwnershipInterest in a precise right version; exact fractions only where applicable.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "right_version_id uuid NOT NULL",
+        "party_id uuid NOT NULL",
+        "party_version_id uuid NOT NULL",
+        "capacity_code text NOT NULL",
+        "fraction_numerator numeric(38,0)",
+        "fraction_denominator numeric(38,0)",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (right_version_id, party_id, capacity_code)",
+        "CHECK ((fraction_numerator IS NULL AND fraction_denominator IS NULL) OR (fraction_numerator IS NOT NULL AND fraction_denominator IS NOT NULL AND fraction_numerator > 0 AND fraction_denominator > 0 AND fraction_numerator <= fraction_denominator AND fraction_numerator <> 'NaN'::numeric AND fraction_denominator <> 'NaN'::numeric))"
+      ]
+    },
+    {
+      "name": "registry.right_effect_events",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "OwnershipHistory/legal-effect events; changing effect appends instead of overwriting an old interval.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "right_id uuid NOT NULL",
+        "right_version_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "kind text NOT NULL CHECK (kind IN ('RECORDED','PENDING_EFFECT','BECAME_OPERATIVE','ENDED','SUSPENDED','REVERSED','CORRECTED'))",
+        "effective_at timestamptz NOT NULL",
+        "decision_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "supersedes_event_id uuid"
+      ],
+      "constraints": [
+        "UNIQUE (right_id, sequence)",
+        "UNIQUE (right_id, id)"
+      ]
+    },
+    {
+      "name": "workflow.transfers",
+      "owner": "CMP-05",
+      "mode": "mutable-root",
+      "purpose": "Transfer/Sale proposal; all affected line outcomes commit atomically under sorted parcel locks.",
+      "columns": [
+        "case_id uuid PRIMARY KEY",
+        "transfer_kind text NOT NULL CHECK (transfer_kind IN ('SALE','GIFT','SUCCESSION','OTHER_VALIDATED_TRANSFER'))",
+        "manifest_id uuid NOT NULL",
+        "completion_decision_id uuid",
+        "completed_at timestamptz"
+      ],
+      "constraints": [
+        "CHECK ((completed_at IS NULL) = (completion_decision_id IS NULL))"
+      ]
+    },
+    {
+      "name": "workflow.transfer_lines",
+      "owner": "CMP-05",
+      "mode": "immutable",
+      "purpose": "Expected source snapshot and approved target of each transferred right; unchanged holders remain in target snapshot.",
+      "columns": [
+        "transfer_id uuid NOT NULL",
+        "right_id uuid NOT NULL",
+        "source_version_id uuid NOT NULL",
+        "target_version_id uuid NOT NULL",
+        "PRIMARY KEY (transfer_id, right_id)",
+        "CHECK (source_version_id <> target_version_id)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "registry.restrictions",
+      "owner": "CMP-06",
+      "mode": "mutable-root",
+      "purpose": "Common root for Restriction, Encumbrance, Mortgage and Caveat; covers parcel or specific right.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "parcel_id uuid NOT NULL",
+        "right_id uuid",
+        "kind text NOT NULL CHECK (kind IN ('RESTRICTION','ENCUMBRANCE','MORTGAGE','CAVEAT','DISPUTE_HOLD'))",
+        "case_id uuid NOT NULL",
+        "current_version_id uuid",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "registry.restriction_versions",
+      "owner": "CMP-06",
+      "mode": "immutable",
+      "purpose": "Authorized hold assessment/effect/release, with complete predecessor evidence.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "restriction_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "predecessor_id uuid",
+        "state text NOT NULL CHECK (state IN ('ASSESSMENT_REQUIRED','ACTIVE','RELEASED','REJECTED'))",
+        "blocks_transfer boolean NOT NULL",
+        "valid_from timestamptz NOT NULL",
+        "valid_until timestamptz",
+        "decision_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (restriction_id, revision)",
+        "UNIQUE (restriction_id, id)",
+        "CHECK ((revision = 1 AND predecessor_id IS NULL) OR (revision > 1 AND predecessor_id IS NOT NULL))",
+        "CHECK (valid_until IS NULL OR valid_until > valid_from)",
+        "CHECK (state <> 'ASSESSMENT_REQUIRED' OR blocks_transfer)",
+        "CHECK (state NOT IN ('RELEASED','REJECTED') OR NOT blocks_transfer)"
+      ]
+    },
+    {
+      "name": "workflow.disputes",
+      "owner": "CMP-06",
+      "mode": "mutable-root",
+      "purpose": "Dispute intake/referral root; complaint alone is not a legal hold.",
+      "columns": [
+        "case_id uuid PRIMARY KEY",
+        "parcel_id uuid NOT NULL",
+        "right_id uuid",
+        "intake_manifest_id uuid NOT NULL",
+        "received_at timestamptz NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.dispute_parties",
+      "owner": "CMP-06",
+      "mode": "immutable",
+      "purpose": "DisputeParty attribution with capacity and exact identity evidence.",
+      "columns": [
+        "dispute_id uuid NOT NULL",
+        "party_id uuid NOT NULL",
+        "capacity_code text NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "PRIMARY KEY (dispute_id, party_id, capacity_code)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "workflow.dispute_evidence",
+      "owner": "CMP-06",
+      "mode": "immutable",
+      "purpose": "DisputeEvidence typed link; decisions are shared case-bound workflow.decisions.",
+      "columns": [
+        "dispute_id uuid NOT NULL",
+        "document_version_id uuid NOT NULL",
+        "submitted_by uuid NOT NULL",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "PRIMARY KEY (dispute_id, document_version_id)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.devices",
+      "owner": "CMP-04",
+      "mode": "mutable-root",
+      "purpose": "Enrolled device identity and key reference; no private device key.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "user_id uuid NOT NULL",
+        "public_key_evidence_id uuid NOT NULL",
+        "state text NOT NULL CHECK (state IN ('ACTIVE','REVOKED','RECOVERY_REQUIRED'))",
+        "key_version bigint NOT NULL CHECK (key_version > 0)",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.surveys",
+      "owner": "CMP-04",
+      "mode": "mutable-root",
+      "purpose": "Survey work root linked to a registration/correction case and optional existing parcel.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "case_id uuid NOT NULL",
+        "parcel_id uuid",
+        "assigned_user_id uuid NOT NULL",
+        "assignment_version bigint NOT NULL CHECK (assignment_version > 0)",
+        "state text NOT NULL CHECK (state IN ('ASSIGNED','IN_PROGRESS','SUBMITTED','UNDER_REVIEW','ACCEPTED','CORRECTION_REQUIRED','REJECTED'))",
+        "accepted_version_id uuid",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "sync_sequence bigint NOT NULL DEFAULT 0 CHECK (sync_sequence >= 0)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.survey_versions",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Complete signed evidence submission; receipt is not qualified survey acceptance.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "survey_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "base_version_id uuid",
+        "device_id uuid NOT NULL",
+        "surveyed_by uuid NOT NULL",
+        "assignment_version bigint NOT NULL CHECK (assignment_version > 0)",
+        "manifest_id uuid NOT NULL",
+        "signature_id uuid NOT NULL",
+        "capture_started_at timestamptz NOT NULL",
+        "capture_ended_at timestamptz NOT NULL",
+        "server_received_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (survey_id, revision)",
+        "UNIQUE (survey_id, id)",
+        "CHECK (capture_ended_at >= capture_started_at)"
+      ]
+    },
+    {
+      "name": "field.survey_points",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Original numeric observations with source axes/datum/units; unknown CRS remains evidence but cannot be accepted.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "survey_version_id uuid NOT NULL",
+        "ordinal integer NOT NULL CHECK (ordinal > 0)",
+        "source_x numeric NOT NULL",
+        "source_y numeric NOT NULL",
+        "source_z numeric",
+        "source_crs_description text NOT NULL",
+        "source_srid integer",
+        "axis_order text NOT NULL",
+        "unit_code text NOT NULL",
+        "vertical_datum text",
+        "observed_at timestamptz NOT NULL",
+        "horizontal_accuracy_m numeric",
+        "instrument_method text NOT NULL",
+        "source_manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (survey_version_id, ordinal)",
+        "CHECK (source_x NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric) AND source_y NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))",
+        "CHECK (source_z IS NULL OR source_z NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))",
+        "CHECK (horizontal_accuracy_m IS NULL OR (horizontal_accuracy_m >= 0 AND horizontal_accuracy_m NOT IN ('NaN'::numeric, 'Infinity'::numeric)))"
+      ]
+    },
+    {
+      "name": "field.survey_documents",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "SurveyDocument typed attachment to the exact submitted survey revision.",
+      "columns": [
+        "survey_version_id uuid NOT NULL",
+        "document_version_id uuid NOT NULL",
+        "purpose_code text NOT NULL",
+        "PRIMARY KEY (survey_version_id, document_version_id, purpose_code)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.offline_grants",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Signed bounded offline scope and assignment revision; expiry is not a deletion instruction.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "device_id uuid NOT NULL",
+        "user_id uuid NOT NULL",
+        "survey_id uuid NOT NULL",
+        "assignment_version bigint NOT NULL CHECK (assignment_version > 0)",
+        "policy_version_id uuid NOT NULL",
+        "issued_at timestamptz NOT NULL",
+        "expires_at timestamptz NOT NULL",
+        "signed_manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (expires_at > issued_at)"
+      ]
+    },
+    {
+      "name": "field.sync_operations",
+      "owner": "CMP-04",
+      "mode": "mutable-technical",
+      "purpose": "Durable principal/operation/payload binding, accepted submission receipt and reviewable conflict.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "principal_id uuid NOT NULL",
+        "client_operation_id uuid NOT NULL",
+        "device_id uuid NOT NULL",
+        "survey_id uuid NOT NULL",
+        "payload_sha256 bytea NOT NULL CHECK (octet_length(payload_sha256) = 32)",
+        "base_version_id uuid",
+        "submitted_manifest_id uuid NOT NULL",
+        "state text NOT NULL CHECK (state IN ('SERVER_VALIDATING','ACCEPTED','PARTIAL','RETRY_REQUIRED','CONFLICT','AUTHORIZATION_REQUIRED'))",
+        "accepted_version_id uuid",
+        "receipt_manifest_id uuid",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (principal_id, client_operation_id)",
+        "CHECK (state <> 'ACCEPTED' OR (accepted_version_id IS NOT NULL AND receipt_manifest_id IS NOT NULL))"
+      ]
+    },
+    {
+      "name": "field.sync_conflicts",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Preserved base/submitted/server evidence and separately authorized resolution.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "operation_id uuid NOT NULL",
+        "base_manifest_id uuid",
+        "submitted_manifest_id uuid NOT NULL",
+        "server_manifest_id uuid NOT NULL",
+        "resolution_decision_id uuid",
+        "supersedes_conflict_id uuid"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.sync_cursors",
+      "owner": "CMP-04",
+      "mode": "mutable-technical",
+      "purpose": "Opaque server cursor scoped to subject/device/assignment and consistent delta watermark.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "user_id uuid NOT NULL",
+        "device_id uuid NOT NULL",
+        "survey_id uuid NOT NULL",
+        "assignment_version bigint NOT NULL CHECK (assignment_version > 0)",
+        "policy_version_id uuid NOT NULL",
+        "watermark bigint NOT NULL CHECK (watermark >= 0)",
+        "expires_at timestamptz NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "gis.crs_definitions",
+      "owner": "CMP-03",
+      "mode": "versioned-reference",
+      "purpose": "Reviewed reference-system interpretation; SRID existence alone is not survey acceptance.",
+      "columns": [
+        "srid integer PRIMARY KEY",
+        "is_projected boolean NOT NULL",
+        "linear_unit_code text NOT NULL",
+        "authority_definition text NOT NULL",
+        "control_manifest_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "gis.transformations",
+      "owner": "CMP-03",
+      "mode": "immutable",
+      "purpose": "Exact CRS operation, grid and software provenance for reproducible accepted measurement.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "source_srid integer NOT NULL",
+        "target_srid integer NOT NULL",
+        "operation_definition text NOT NULL",
+        "proj_version text NOT NULL",
+        "postgis_version text NOT NULL",
+        "grid_manifest_id uuid NOT NULL",
+        "control_manifest_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "gis.proposed_geometries",
+      "owner": "CMP-03",
+      "mode": "immutable",
+      "purpose": "Native proposed geometry may be invalid; rejected/raw evidence remains preserved.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "survey_version_id uuid NOT NULL",
+        "source_geom public.geometry",
+        "source_srid integer",
+        "validation_manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "CHECK ((source_geom IS NULL) = (source_srid IS NULL))",
+        "CHECK (source_geom IS NULL OR public.ST_SRID(source_geom) = source_srid)"
+      ]
+    },
+    {
+      "name": "gis.boundary_versions",
+      "owner": "CMP-03",
+      "mode": "immutable",
+      "purpose": "Accepted ParcelBoundary with source lineage, approved projected geometry and derived common search geometry.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "parcel_id uuid NOT NULL",
+        "revision integer NOT NULL CHECK (revision > 0)",
+        "predecessor_id uuid",
+        "survey_version_id uuid NOT NULL",
+        "srid integer NOT NULL",
+        "geom public.geometry NOT NULL",
+        "search_geom public.geometry(Geometry,4326) NOT NULL",
+        "analysis_transformation_id uuid NOT NULL",
+        "search_transformation_id uuid NOT NULL",
+        "area_m2 numeric(24,6) NOT NULL",
+        "perimeter_m numeric(24,6) NOT NULL",
+        "measurement_method text NOT NULL",
+        "decision_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (parcel_id, revision)",
+        "UNIQUE (parcel_id, id)",
+        "CHECK ((revision = 1 AND predecessor_id IS NULL) OR (revision > 1 AND predecessor_id IS NOT NULL))",
+        "CHECK (public.ST_SRID(geom) = srid AND public.ST_NDims(geom) = 2 AND public.GeometryType(geom) IN ('POLYGON','MULTIPOLYGON') AND NOT public.ST_IsEmpty(geom) AND public.ST_IsValid(geom))",
+        "CHECK (public.ST_NDims(search_geom) = 2 AND public.GeometryType(search_geom) IN ('POLYGON','MULTIPOLYGON') AND NOT public.ST_IsEmpty(search_geom) AND public.ST_IsValid(search_geom))",
+        "CHECK (area_m2 > 0 AND area_m2 <> 'NaN'::numeric AND perimeter_m > 0 AND perimeter_m <> 'NaN'::numeric)"
+      ]
+    },
+    {
+      "name": "gis.map_packs",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Licensed offline pack manifest/version with coverage, digest and expiry.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "provider_code text NOT NULL",
+        "license_manifest_id uuid NOT NULL",
+        "pack_document_version_id uuid NOT NULL",
+        "coverage public.geometry(Geometry,4326) NOT NULL",
+        "expires_at timestamptz",
+        "classification text NOT NULL CHECK (classification IN ('BASEMAP','PRIVATE_OVERLAY'))"
+      ],
+      "constraints": [
+        "CHECK (public.ST_IsValid(coverage) AND NOT public.ST_IsEmpty(coverage) AND public.GeometryType(coverage) IN ('POLYGON','MULTIPOLYGON'))"
+      ]
+    },
+    {
+      "name": "registry.certificates",
+      "owner": "CMP-08",
+      "mode": "mutable-root",
+      "purpose": "Issuance coordination and publication root; lifecycle and proof processing are independent.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "parcel_id uuid NOT NULL",
+        "case_id uuid NOT NULL",
+        "verification_reference uuid NOT NULL UNIQUE",
+        "official_number text UNIQUE",
+        "predecessor_certificate_id uuid",
+        "preparation_state text NOT NULL CHECK (preparation_state IN ('AUTHORIZED','PREPARING','PENDING_PROOF','PREPARED','FAILED','INELIGIBLE'))",
+        "issued_at timestamptz",
+        "published_at timestamptz",
+        "current_lifecycle_event_id uuid",
+        "signed_document_version_id uuid",
+        "signature_id uuid",
+        "template_document_version_id uuid NOT NULL",
+        "issuance_decision_id uuid NOT NULL",
+        "lock_version bigint NOT NULL CHECK (lock_version > 0)",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (parcel_id, id)",
+        "CHECK (predecessor_certificate_id IS NULL OR predecessor_certificate_id <> id)",
+        "CHECK (issued_at IS NULL OR (signed_document_version_id IS NOT NULL AND signature_id IS NOT NULL AND current_lifecycle_event_id IS NOT NULL))",
+        "CHECK (published_at IS NULL OR (issued_at IS NOT NULL AND published_at >= issued_at))"
+      ]
+    },
+    {
+      "name": "registry.certificate_rights",
+      "owner": "CMP-08",
+      "mode": "immutable",
+      "purpose": "Exact covered rights versions; one certificate can cover several compatible rights on its parcel.",
+      "columns": [
+        "certificate_id uuid NOT NULL",
+        "parcel_id uuid NOT NULL",
+        "right_id uuid NOT NULL",
+        "right_version_id uuid NOT NULL",
+        "PRIMARY KEY (certificate_id, right_id)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "registry.certificate_lifecycle_events",
+      "owner": "CMP-08",
+      "mode": "immutable",
+      "purpose": "Issued/adverse/reinstatement record; delayed proof cannot override a later adverse event.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "certificate_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "predecessor_id uuid",
+        "kind text NOT NULL CHECK (kind IN ('CertificateIssued','CertificateSuspended','CertificateReinstated','CertificateRevoked','CertificateSuperseded'))",
+        "resulting_state text NOT NULL CHECK (resulting_state IN ('VALID','SUSPENDED','REVOKED','SUPERSEDED'))",
+        "decision_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "effective_at timestamptz NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (certificate_id, sequence)",
+        "UNIQUE (certificate_id, id)",
+        "CHECK ((sequence = 1 AND predecessor_id IS NULL AND kind = 'CertificateIssued') OR (sequence > 1 AND predecessor_id IS NOT NULL AND kind <> 'CertificateIssued'))",
+        "CHECK ((kind IN ('CertificateIssued','CertificateReinstated') AND resulting_state = 'VALID') OR (kind = 'CertificateSuspended' AND resulting_state = 'SUSPENDED') OR (kind = 'CertificateRevoked' AND resulting_state = 'REVOKED') OR (kind = 'CertificateSuperseded' AND resulting_state = 'SUPERSEDED'))"
+      ]
+    },
+    {
+      "name": "registry.certificate_proof_requirements",
+      "owner": "CMP-08",
+      "mode": "immutable",
+      "purpose": "Specific prerequisite proofs for preparation, issuance, rights and current lifecycle.",
+      "columns": [
+        "certificate_id uuid NOT NULL",
+        "proof_event_id uuid NOT NULL",
+        "purpose text NOT NULL CHECK (purpose IN ('EVIDENCE','ISSUANCE','RIGHTS','LIFECYCLE'))",
+        "lifecycle_event_id uuid",
+        "PRIMARY KEY (certificate_id, proof_event_id, purpose)"
+      ],
+      "constraints": [
+        "CHECK (purpose NOT IN ('ISSUANCE','LIFECYCLE') OR lifecycle_event_id IS NOT NULL)"
+      ]
+    },
+    {
+      "name": "registry.verification_records",
+      "owner": "CMP-08",
+      "mode": "append-retained",
+      "purpose": "Minimal VerificationRecord with observed lifecycle/confidence and approved retention; no public name search log.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "certificate_id uuid",
+        "requester_id uuid",
+        "outcome text NOT NULL CHECK (outcome IN ('VERIFIED','ADVERSE','PENDING','UNAVAILABLE','INTEGRITY_FAILED','NOT_DISCLOSED'))",
+        "observed_lifecycle_event_id uuid",
+        "policy_version_id uuid NOT NULL",
+        "proof_checked_at timestamptz",
+        "correlation_id uuid NOT NULL",
+        "expires_at timestamptz NOT NULL"
+      ],
+      "constraints": [
+        "CHECK (observed_lifecycle_event_id IS NULL OR certificate_id IS NOT NULL)"
+      ]
+    },
+    {
+      "name": "proof.streams",
+      "owner": "CMP-09",
+      "mode": "mutable-root",
+      "purpose": "One ordered opaque proof stream for a concrete registry/evidence aggregate.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "public_reference uuid NOT NULL UNIQUE",
+        "parcel_id uuid",
+        "right_id uuid",
+        "certificate_id uuid",
+        "document_version_id uuid",
+        "case_id uuid",
+        "last_allocated_sequence bigint NOT NULL DEFAULT 0 CHECK (last_allocated_sequence >= 0)"
+      ],
+      "constraints": [
+        "CHECK (num_nonnulls(parcel_id, right_id, certificate_id, document_version_id, case_id) = 1)",
+        "UNIQUE (parcel_id)",
+        "UNIQUE (right_id)",
+        "UNIQUE (certificate_id)",
+        "UNIQUE (document_version_id)",
+        "UNIQUE (case_id)"
+      ]
+    },
+    {
+      "name": "ops.domain_events",
+      "owner": "CMP-09",
+      "mode": "immutable",
+      "purpose": "Committed internal semantic event and private snapshot; ledger projection is separate.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "event_name text NOT NULL",
+        "event_version integer NOT NULL CHECK (event_version > 0)",
+        "aggregate_kind text NOT NULL",
+        "aggregate_id uuid NOT NULL",
+        "aggregate_version bigint NOT NULL CHECK (aggregate_version > 0)",
+        "actor_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "correlation_id uuid NOT NULL",
+        "causation_id uuid"
+      ],
+      "constraints": [
+        "UNIQUE (id, event_name, event_version)"
+      ]
+    },
+    {
+      "name": "proof.events",
+      "owner": "CMP-09",
+      "mode": "immutable",
+      "purpose": "BlockchainEvent logical identity with frozen private preimage and nonce; never reconstructed from mutable records.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "domain_event_id uuid NOT NULL UNIQUE",
+        "stream_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "predecessor_event_id uuid",
+        "schema_code text NOT NULL CHECK (schema_code = 'proof-schema-v1')",
+        "event_name text NOT NULL",
+        "event_version integer NOT NULL CHECK (event_version > 0)",
+        "preimage_document_version_id uuid NOT NULL",
+        "nonce_ciphertext bytea NOT NULL",
+        "nonce_key_ref text NOT NULL",
+        "commitment_algorithm text NOT NULL CHECK (commitment_algorithm = 'SHA-256')",
+        "commitment bytea NOT NULL CHECK (octet_length(commitment) = 32)",
+        "policy_version_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (stream_id, sequence)",
+        "UNIQUE (stream_id, id)",
+        "UNIQUE (id, commitment)",
+        "CHECK ((sequence = 1 AND predecessor_event_id IS NULL) OR (sequence > 1 AND predecessor_event_id IS NOT NULL))",
+        "CHECK (octet_length(nonce_ciphertext) > 0)"
+      ]
+    },
+    {
+      "name": "proof.dependencies",
+      "owner": "CMP-09",
+      "mode": "immutable",
+      "purpose": "Cross-stream proof prerequisites; cycles require service/transaction validation.",
+      "columns": [
+        "event_id uuid NOT NULL",
+        "prerequisite_event_id uuid NOT NULL",
+        "PRIMARY KEY (event_id, prerequisite_event_id)",
+        "CHECK (event_id <> prerequisite_event_id)"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "proof.attempts",
+      "owner": "CMP-09",
+      "mode": "mutable-technical",
+      "purpose": "BlockchainTransaction submission attempt identity recorded before remote submission, with uncertain outcome visible.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "event_id uuid NOT NULL",
+        "attempt_number integer NOT NULL CHECK (attempt_number > 0)",
+        "organization_ref text NOT NULL",
+        "channel_name text NOT NULL",
+        "chaincode_name text NOT NULL",
+        "chaincode_definition_sequence bigint NOT NULL CHECK (chaincode_definition_sequence > 0)",
+        "transaction_id text",
+        "state text NOT NULL CHECK (state IN ('PREPARED','SUBMITTED','VALIDATED','INVALID','UNKNOWN'))",
+        "submitted_at timestamptz",
+        "validation_code integer",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (event_id, attempt_number)",
+        "UNIQUE (event_id, id)",
+        "UNIQUE (channel_name, transaction_id)",
+        "CHECK (state = 'PREPARED' OR transaction_id IS NOT NULL)",
+        "CHECK (state <> 'VALIDATED' OR (validation_code IS NOT NULL AND validation_code = 0))",
+        "CHECK (state <> 'INVALID' OR (validation_code IS NOT NULL AND validation_code <> 0))"
+      ]
+    },
+    {
+      "name": "proof.confirmations",
+      "owner": "CMP-09",
+      "mode": "immutable",
+      "purpose": "One validated matching receipt per logical event, with externally authenticated commit evidence.",
+      "columns": [
+        "event_id uuid PRIMARY KEY",
+        "attempt_id uuid NOT NULL",
+        "commitment bytea NOT NULL CHECK (octet_length(commitment) = 32)",
+        "validation_code integer NOT NULL CHECK (validation_code = 0)",
+        "block_number bigint NOT NULL CHECK (block_number >= 0)",
+        "transaction_index integer NOT NULL CHECK (transaction_index >= 0)",
+        "receipt_document_version_id uuid NOT NULL",
+        "confirmed_at timestamptz NOT NULL",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "proof.processing",
+      "owner": "CMP-09",
+      "mode": "mutable-technical",
+      "purpose": "Reconciliation status/freshness independent of immutable logical proof and attempts.",
+      "columns": [
+        "event_id uuid PRIMARY KEY",
+        "state text NOT NULL CHECK (state IN ('PENDING','SUBMITTED','CONFIRMED','RETRY_REQUIRED','RECONCILIATION_REQUIRED','REJECTED'))",
+        "confirmed_event_id uuid",
+        "last_reconciled_at timestamptz",
+        "next_attempt_at timestamptz",
+        "safe_error_code text",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "CHECK (confirmed_event_id IS NULL OR confirmed_event_id = event_id)",
+        "CHECK ((state = 'CONFIRMED') = (confirmed_event_id IS NOT NULL))"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "ops.command_results",
+      "owner": "CMP-02",
+      "mode": "immutable",
+      "purpose": "Durable successful official command identity and semantic digest; conflict is not a new command.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "principal_id uuid NOT NULL",
+        "client_operation_id uuid NOT NULL",
+        "action_code text NOT NULL",
+        "target_id uuid NOT NULL",
+        "payload_sha256 bytea NOT NULL CHECK (octet_length(payload_sha256) = 32)",
+        "result_manifest_id uuid NOT NULL",
+        "policy_version_id uuid NOT NULL",
+        "correlation_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (principal_id, client_operation_id)"
+      ]
+    },
+    {
+      "name": "ops.jobs",
+      "owner": "CMP-09",
+      "mode": "mutable-technical",
+      "purpose": "Outbox-derived durable delivery with leases, generations, bounded retries and preserved dependencies.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "domain_event_id uuid NOT NULL",
+        "consumer_code text NOT NULL",
+        "job_kind text NOT NULL",
+        "state text NOT NULL CHECK (state IN ('PENDING','LEASED','SUCCEEDED','RETRY_REQUIRED','RECONCILIATION_REQUIRED','REJECTED'))",
+        "lease_owner_ref text",
+        "lease_generation bigint NOT NULL DEFAULT 0 CHECK (lease_generation >= 0)",
+        "lease_until timestamptz",
+        "attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0)",
+        "next_attempt_at timestamptz NOT NULL",
+        "safe_error_code text",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (domain_event_id, consumer_code)",
+        "CHECK ((state = 'LEASED') = (lease_owner_ref IS NOT NULL AND lease_until IS NOT NULL))",
+        "CHECK ((lease_owner_ref IS NULL) = (lease_until IS NULL))"
+      ]
+    },
+    {
+      "name": "ops.job_attempts",
+      "owner": "CMP-09",
+      "mode": "immutable",
+      "purpose": "Attributable worker result; leases permit duplicates so effect identity remains stable.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "job_id uuid NOT NULL",
+        "lease_generation bigint NOT NULL CHECK (lease_generation > 0)",
+        "started_at timestamptz NOT NULL",
+        "ended_at timestamptz NOT NULL",
+        "outcome_code text NOT NULL",
+        "result_manifest_id uuid"
+      ],
+      "constraints": [
+        "UNIQUE (job_id, lease_generation)",
+        "CHECK (ended_at >= started_at)"
+      ]
+    },
+    {
+      "name": "ops.notifications",
+      "owner": "CMP-11",
+      "mode": "mutable-technical",
+      "purpose": "Notification receipt and delivery status; payload contains only approved minimal template context.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "domain_event_id uuid NOT NULL",
+        "recipient_id uuid NOT NULL",
+        "channel text NOT NULL CHECK (channel IN ('IN_APP','EMAIL','PUSH','SMS'))",
+        "template_code text NOT NULL",
+        "private_manifest_id uuid NOT NULL",
+        "state text NOT NULL CHECK (state IN ('PENDING','DELIVERED','FAILED','SUPPRESSED'))",
+        "read_at timestamptz",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "delivery_job_id uuid"
+      ],
+      "constraints": [
+        "UNIQUE (domain_event_id, recipient_id, channel, template_code)"
+      ]
+    },
+    {
+      "name": "ops.notification_preferences",
+      "owner": "CMP-11",
+      "mode": "mutable-root",
+      "purpose": "Versioned channel consent and protected destination/device evidence.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "user_id uuid NOT NULL",
+        "channel text NOT NULL CHECK (channel IN ('IN_APP','EMAIL','PUSH','SMS'))",
+        "revision bigint NOT NULL CHECK (revision > 0)",
+        "enabled boolean NOT NULL",
+        "private_manifest_id uuid NOT NULL",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "UNIQUE (user_id, channel)"
+      ]
+    },
+    {
+      "name": "ops.audit_entries",
+      "owner": "CMP-10",
+      "mode": "immutable",
+      "purpose": "AuditLog append-only decision/access evidence; checkpoints protect against privileged tampering.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "stream_ref text NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "actor_id uuid",
+        "action_code text NOT NULL",
+        "resource_kind text NOT NULL",
+        "resource_id uuid",
+        "correlation_id uuid NOT NULL",
+        "private_manifest_id uuid NOT NULL",
+        "previous_digest bytea",
+        "entry_digest bytea NOT NULL CHECK (octet_length(entry_digest) = 32)"
+      ],
+      "constraints": [
+        "UNIQUE (stream_ref, sequence)",
+        "CHECK ((sequence = 1 AND previous_digest IS NULL) OR (sequence > 1 AND previous_digest IS NOT NULL AND octet_length(previous_digest) = 32))"
+      ]
+    },
+    {
+      "name": "ops.audit_checkpoints",
+      "owner": "CMP-10",
+      "mode": "immutable",
+      "purpose": "Signed independent audit checkpoint with external protected-copy receipt.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "stream_ref text NOT NULL",
+        "through_sequence bigint NOT NULL CHECK (through_sequence > 0)",
+        "manifest_id uuid NOT NULL",
+        "signature_id uuid NOT NULL",
+        "external_copy_receipt_id uuid NOT NULL"
+      ],
+      "constraints": [
+        "UNIQUE (stream_ref, through_sequence)"
+      ]
+    },
+    {
+      "name": "ops.recovery_checkpoints",
+      "owner": "CMP-12",
+      "mode": "immutable",
+      "purpose": "Consistent DB/object/key/proof backup-set manifest and separately recorded restore result.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "kind text NOT NULL CHECK (kind IN ('BACKUP_SET','RESTORE_ASSESSMENT'))",
+        "predecessor_id uuid",
+        "environment_code text NOT NULL",
+        "release_ref text NOT NULL",
+        "schema_revision text NOT NULL",
+        "database_lsn pg_lsn NOT NULL",
+        "manifest_id uuid NOT NULL",
+        "operator_id uuid NOT NULL",
+        "assessment text NOT NULL CHECK (assessment IN ('RECORDED','VERIFIED','INCOMPLETE','FAILED'))"
+      ],
+      "constraints": []
+    },
+    {
+      "name": "iam.browser_sessions",
+      "owner": "CMP-01",
+      "mode": "mutable-technical",
+      "purpose": "Opaque cookie lookup digest and encrypted server-side token material; no browser bearer storage.",
+      "columns": [
+        "id uuid PRIMARY KEY",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "user_id uuid NOT NULL",
+        "cookie_digest bytea NOT NULL UNIQUE CHECK (octet_length(cookie_digest) = 32)",
+        "token_ciphertext bytea NOT NULL",
+        "encryption_key_ref text NOT NULL",
+        "expires_at timestamptz NOT NULL",
+        "revoked_at timestamptz",
+        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+      ],
+      "constraints": [
+        "CHECK (octet_length(token_ciphertext) > 0)"
+      ]
+    },
+    {
+      "name": "field.sync_changes",
+      "owner": "CMP-04",
+      "mode": "immutable",
+      "purpose": "Per-survey delta log; allocate sequence under survey root lock so cursor advancement cannot skip uncommitted rows.",
+      "columns": [
+        "survey_id uuid NOT NULL",
+        "sequence bigint NOT NULL CHECK (sequence > 0)",
+        "change_kind text NOT NULL CHECK (change_kind IN ('SNAPSHOT','ASSIGNMENT','REVOCATION','TOMBSTONE','CONFLICT','RECEIPT'))",
+        "manifest_id uuid NOT NULL",
+        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+        "PRIMARY KEY (survey_id, sequence)"
+      ],
+      "constraints": []
+    }
+  ],
+  "foreignKeys": [
+    {
+      "table": "ref.administrative_units",
+      "columns": "parent_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.role_permissions",
+      "columns": "role_id",
+      "target": "iam.roles",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.role_permissions",
+      "columns": "permission_id",
+      "target": "iam.permissions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grants",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "grant_id",
+      "target": "iam.grants",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "permission_id",
+      "target": "iam.permissions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "source_role_id",
+      "target": "iam.roles",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "approved_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "jurisdiction_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grants",
+      "columns": "id, current_version_id",
+      "target": "iam.grant_versions",
+      "targetColumns": "grant_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "party.party_versions",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.party_versions",
+      "columns": "recorded_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.parties",
+      "columns": "id, current_version_id",
+      "target": "party.party_versions",
+      "targetColumns": "party_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "party.persons",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.users",
+      "columns": "person_id",
+      "target": "party.persons",
+      "targetColumns": "party_id",
+      "options": ""
+    },
+    {
+      "table": "party.organizations",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.institutions",
+      "columns": "organization_id",
+      "target": "party.organizations",
+      "targetColumns": "party_id",
+      "options": ""
+    },
+    {
+      "table": "party.addresses",
+      "columns": "party_version_id",
+      "target": "party.party_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.addresses",
+      "columns": "jurisdiction_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.representations",
+      "columns": "represented_party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.representations",
+      "columns": "representative_party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.representations",
+      "columns": "predecessor_id",
+      "target": "party.representations",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.representations",
+      "columns": "recorded_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.documents",
+      "columns": "created_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.document_versions",
+      "columns": "document_id",
+      "target": "evidence.documents",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.document_versions",
+      "columns": "finalized_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.documents",
+      "columns": "id, current_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "document_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "evidence.document_checks",
+      "columns": "document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.upload_sessions",
+      "columns": "document_id",
+      "target": "evidence.documents",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.upload_sessions",
+      "columns": "principal_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.upload_sessions",
+      "columns": "document_id, final_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "document_id, id",
+      "options": ""
+    },
+    {
+      "table": "evidence.manifests",
+      "columns": "manifest_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.manifests",
+      "columns": "created_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.manifest_items",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.manifest_items",
+      "columns": "document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "signed_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "signature_evidence_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "signer_user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "signer_party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.retention_holds",
+      "columns": "document_id",
+      "target": "evidence.documents",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.retention_holds",
+      "columns": "predecessor_id",
+      "target": "evidence.retention_holds",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_versions",
+      "columns": "scope_jurisdiction_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_versions",
+      "columns": "tenure_type_id",
+      "target": "ref.tenure_types",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_versions",
+      "columns": "recorded_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_activations",
+      "columns": "approved_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.cases",
+      "columns": "jurisdiction_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.cases",
+      "columns": "prepared_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_parties",
+      "columns": "party_id, party_version_id",
+      "target": "party.party_versions",
+      "targetColumns": "party_id, id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_parties",
+      "columns": "representation_id",
+      "target": "party.representations",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.applications",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.applications",
+      "columns": "applicant_party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.application_versions",
+      "columns": "application_id",
+      "target": "workflow.applications",
+      "targetColumns": "case_id",
+      "options": ""
+    },
+    {
+      "table": "workflow.application_versions",
+      "columns": "submitted_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.application_versions",
+      "columns": "requested_tenure_type_id",
+      "target": "ref.tenure_types",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.applications",
+      "columns": "case_id, current_version_id",
+      "target": "workflow.application_versions",
+      "targetColumns": "application_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "workflow.tasks",
+      "columns": "assigned_user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_events",
+      "columns": "actor_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "preparer_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "approver_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "reason_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.public_notices",
+      "columns": "approved_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.objections",
+      "columns": "notice_id",
+      "target": "workflow.public_notices",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.objections",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.external_checks",
+      "columns": "verified_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcels",
+      "columns": "jurisdiction_id",
+      "target": "ref.administrative_units",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcels",
+      "columns": "land_use_type_id",
+      "target": "ref.land_use_types",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcels",
+      "columns": "registered_decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcel_lineage",
+      "columns": "predecessor_parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcel_lineage",
+      "columns": "successor_parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_versions",
+      "columns": "right_id",
+      "target": "registry.land_rights",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_versions",
+      "columns": "right_id, predecessor_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_versions",
+      "columns": "tenure_type_id",
+      "target": "ref.tenure_types",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.land_rights",
+      "columns": "id, record_head_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "registry.land_rights",
+      "columns": "id, operative_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "registry.ownership_interests",
+      "columns": "right_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.ownership_interests",
+      "columns": "party_id, party_version_id",
+      "target": "party.party_versions",
+      "targetColumns": "party_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_effect_events",
+      "columns": "right_id, right_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_effect_events",
+      "columns": "right_id, supersedes_event_id",
+      "target": "registry.right_effect_events",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfers",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfers",
+      "columns": "completion_decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfer_lines",
+      "columns": "transfer_id",
+      "target": "workflow.transfers",
+      "targetColumns": "case_id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfer_lines",
+      "columns": "right_id, source_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfer_lines",
+      "columns": "right_id, target_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.restrictions",
+      "columns": "parcel_id, right_id",
+      "target": "registry.land_rights",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.restriction_versions",
+      "columns": "restriction_id",
+      "target": "registry.restrictions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.restriction_versions",
+      "columns": "restriction_id, predecessor_id",
+      "target": "registry.restriction_versions",
+      "targetColumns": "restriction_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.restrictions",
+      "columns": "id, current_version_id",
+      "target": "registry.restriction_versions",
+      "targetColumns": "restriction_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "workflow.disputes",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.disputes",
+      "columns": "parcel_id, right_id",
+      "target": "registry.land_rights",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_parties",
+      "columns": "dispute_id",
+      "target": "workflow.disputes",
+      "targetColumns": "case_id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_parties",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_evidence",
+      "columns": "dispute_id",
+      "target": "workflow.disputes",
+      "targetColumns": "case_id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_evidence",
+      "columns": "submitted_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.devices",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.devices",
+      "columns": "public_key_evidence_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.surveys",
+      "columns": "assigned_user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "survey_id",
+      "target": "field.surveys",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "survey_id, base_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "survey_id, id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "device_id",
+      "target": "field.devices",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "surveyed_by",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "signature_id",
+      "target": "evidence.signatures",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.surveys",
+      "columns": "id, accepted_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "survey_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "field.survey_points",
+      "columns": "survey_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_documents",
+      "columns": "survey_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.offline_grants",
+      "columns": "device_id",
+      "target": "field.devices",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.offline_grants",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.offline_grants",
+      "columns": "survey_id",
+      "target": "field.surveys",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "principal_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "device_id",
+      "target": "field.devices",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "survey_id",
+      "target": "field.surveys",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "survey_id, base_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "survey_id, id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "survey_id, accepted_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "survey_id, id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "operation_id",
+      "target": "field.sync_operations",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "resolution_decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "supersedes_conflict_id",
+      "target": "field.sync_conflicts",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_cursors",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_cursors",
+      "columns": "device_id",
+      "target": "field.devices",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_cursors",
+      "columns": "survey_id",
+      "target": "field.surveys",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.crs_definitions",
+      "columns": "srid",
+      "target": "public.spatial_ref_sys",
+      "targetColumns": "srid",
+      "options": ""
+    },
+    {
+      "table": "gis.transformations",
+      "columns": "source_srid",
+      "target": "gis.crs_definitions",
+      "targetColumns": "srid",
+      "options": ""
+    },
+    {
+      "table": "gis.transformations",
+      "columns": "target_srid",
+      "target": "gis.crs_definitions",
+      "targetColumns": "srid",
+      "options": ""
+    },
+    {
+      "table": "gis.proposed_geometries",
+      "columns": "survey_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "survey_version_id",
+      "target": "field.survey_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "srid",
+      "target": "gis.crs_definitions",
+      "targetColumns": "srid",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "analysis_transformation_id",
+      "target": "gis.transformations",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "search_transformation_id",
+      "target": "gis.transformations",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "parcel_id, predecessor_id",
+      "target": "gis.boundary_versions",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcels",
+      "columns": "id, current_boundary_id",
+      "target": "gis.boundary_versions",
+      "targetColumns": "parcel_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "gis.map_packs",
+      "columns": "pack_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "parcel_id, predecessor_certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "signed_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "template_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "signature_id",
+      "target": "evidence.signatures",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "issuance_decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_rights",
+      "columns": "parcel_id, certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_rights",
+      "columns": "parcel_id, right_id",
+      "target": "registry.land_rights",
+      "targetColumns": "parcel_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_rights",
+      "columns": "right_id, right_version_id",
+      "target": "registry.right_versions",
+      "targetColumns": "right_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_lifecycle_events",
+      "columns": "certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_lifecycle_events",
+      "columns": "certificate_id, predecessor_id",
+      "target": "registry.certificate_lifecycle_events",
+      "targetColumns": "certificate_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "id, current_lifecycle_event_id",
+      "target": "registry.certificate_lifecycle_events",
+      "targetColumns": "certificate_id, id",
+      "options": "DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "table": "registry.certificate_proof_requirements",
+      "columns": "certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_proof_requirements",
+      "columns": "certificate_id, lifecycle_event_id",
+      "target": "registry.certificate_lifecycle_events",
+      "targetColumns": "certificate_id, id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_proof_requirements",
+      "columns": "proof_event_id",
+      "target": "proof.events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.verification_records",
+      "columns": "certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.verification_records",
+      "columns": "requester_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.verification_records",
+      "columns": "certificate_id, observed_lifecycle_event_id",
+      "target": "registry.certificate_lifecycle_events",
+      "targetColumns": "certificate_id, id",
+      "options": ""
+    },
+    {
+      "table": "proof.streams",
+      "columns": "right_id",
+      "target": "registry.land_rights",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.streams",
+      "columns": "certificate_id",
+      "target": "registry.certificates",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.domain_events",
+      "columns": "actor_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.domain_events",
+      "columns": "causation_id",
+      "target": "ops.domain_events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "domain_event_id",
+      "target": "ops.domain_events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "stream_id",
+      "target": "proof.streams",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "stream_id, predecessor_event_id",
+      "target": "proof.events",
+      "targetColumns": "stream_id, id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "preimage_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.dependencies",
+      "columns": "event_id",
+      "target": "proof.events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.dependencies",
+      "columns": "prerequisite_event_id",
+      "target": "proof.events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.attempts",
+      "columns": "event_id",
+      "target": "proof.events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.confirmations",
+      "columns": "event_id, attempt_id",
+      "target": "proof.attempts",
+      "targetColumns": "event_id, id",
+      "options": ""
+    },
+    {
+      "table": "proof.confirmations",
+      "columns": "event_id, commitment",
+      "target": "proof.events",
+      "targetColumns": "id, commitment",
+      "options": ""
+    },
+    {
+      "table": "proof.confirmations",
+      "columns": "receipt_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.processing",
+      "columns": "event_id",
+      "target": "proof.events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.processing",
+      "columns": "confirmed_event_id",
+      "target": "proof.confirmations",
+      "targetColumns": "event_id",
+      "options": ""
+    },
+    {
+      "table": "ops.command_results",
+      "columns": "principal_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.jobs",
+      "columns": "domain_event_id",
+      "target": "ops.domain_events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.job_attempts",
+      "columns": "job_id",
+      "target": "ops.jobs",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notifications",
+      "columns": "domain_event_id",
+      "target": "ops.domain_events",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notifications",
+      "columns": "recipient_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notification_preferences",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.audit_entries",
+      "columns": "actor_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.audit_checkpoints",
+      "columns": "signature_id",
+      "target": "evidence.signatures",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.audit_checkpoints",
+      "columns": "external_copy_receipt_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.recovery_checkpoints",
+      "columns": "predecessor_id",
+      "target": "ops.recovery_checkpoints",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.recovery_checkpoints",
+      "columns": "operator_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "party_id",
+      "target": "party.parties",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "mandate_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.grant_versions",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.party_versions",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.institutions",
+      "columns": "mandate_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.addresses",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "party.representations",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.documents",
+      "columns": "retention_policy_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.document_checks",
+      "columns": "result_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.signatures",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.retention_holds",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "evidence.retention_holds",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_versions",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_activations",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.policy_activations",
+      "columns": "approval_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.cases",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_parties",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_parties",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.application_versions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.tasks",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_events",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_events",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.case_events",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.decisions",
+      "columns": "authority_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.public_notices",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.public_notices",
+      "columns": "publication_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.public_notices",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.objections",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.objections",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.external_checks",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.external_checks",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.external_checks",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.parcel_lineage",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.land_rights",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_versions",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_versions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.ownership_interests",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_effect_events",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.right_effect_events",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.transfers",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.restrictions",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.restriction_versions",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.restriction_versions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.disputes",
+      "columns": "intake_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_parties",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.dispute_evidence",
+      "columns": "document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.surveys",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.surveys",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_versions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_points",
+      "columns": "source_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.survey_documents",
+      "columns": "document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.offline_grants",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.offline_grants",
+      "columns": "signed_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "submitted_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_operations",
+      "columns": "receipt_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "base_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "submitted_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_conflicts",
+      "columns": "server_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_cursors",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.crs_definitions",
+      "columns": "control_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.crs_definitions",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.transformations",
+      "columns": "grid_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.transformations",
+      "columns": "control_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.transformations",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.proposed_geometries",
+      "columns": "validation_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.map_packs",
+      "columns": "license_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_lifecycle_events",
+      "columns": "decision_id",
+      "target": "workflow.decisions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_lifecycle_events",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.verification_records",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.streams",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.streams",
+      "columns": "document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.streams",
+      "columns": "case_id",
+      "target": "workflow.cases",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.domain_events",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.domain_events",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.command_results",
+      "columns": "result_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.command_results",
+      "columns": "policy_version_id",
+      "target": "workflow.policy_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.job_attempts",
+      "columns": "result_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notifications",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notification_preferences",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.audit_entries",
+      "columns": "private_manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.audit_checkpoints",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.recovery_checkpoints",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ref.administrative_units",
+      "columns": "source_document_version_id",
+      "target": "evidence.document_versions",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "iam.browser_sessions",
+      "columns": "user_id",
+      "target": "iam.users",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_changes",
+      "columns": "survey_id",
+      "target": "field.surveys",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "field.sync_changes",
+      "columns": "manifest_id",
+      "target": "evidence.manifests",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "ops.notifications",
+      "columns": "delivery_job_id",
+      "target": "ops.jobs",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.restrictions",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "workflow.disputes",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "gis.boundary_versions",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificates",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "registry.certificate_rights",
+      "columns": "parcel_id",
+      "target": "registry.parcels",
+      "targetColumns": "id",
+      "options": ""
+    },
+    {
+      "table": "proof.events",
+      "columns": "domain_event_id, event_name, event_version",
+      "target": "ops.domain_events",
+      "targetColumns": "id, event_name, event_version",
+      "options": ""
+    }
+  ],
+  "indexes": [
+    {
+      "name": "ix_cases_work_queue",
+      "table": "workflow.cases",
+      "expression": "jurisdiction_id, state_code, created_at, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_tasks_assigned_open",
+      "table": "workflow.tasks",
+      "expression": "assigned_user_id, due_at, id",
+      "method": "btree",
+      "where": "state = 'OPEN'",
+      "unique": false
+    },
+    {
+      "name": "ix_grants_user",
+      "table": "iam.grants",
+      "expression": "user_id, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_parcels_jurisdiction",
+      "table": "registry.parcels",
+      "expression": "jurisdiction_id, record_state, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_rights_parcel",
+      "table": "registry.land_rights",
+      "expression": "parcel_id, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_interests_party",
+      "table": "registry.ownership_interests",
+      "expression": "party_id, right_version_id, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_right_effect_time",
+      "table": "registry.right_effect_events",
+      "expression": "right_id, effective_at, created_at, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_restrictions_parcel",
+      "table": "registry.restrictions",
+      "expression": "parcel_id, right_id, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_documents_digest",
+      "table": "evidence.document_versions",
+      "expression": "sha256, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_document_checks_latest",
+      "table": "evidence.document_checks",
+      "expression": "document_version_id, check_kind, observed_at DESC, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_upload_expiry",
+      "table": "evidence.upload_sessions",
+      "expression": "expires_at, id",
+      "method": "btree",
+      "where": "state IN ('UPLOADING','QUARANTINED','VALIDATING')",
+      "unique": false
+    },
+    {
+      "name": "ix_surveys_assignee",
+      "table": "field.surveys",
+      "expression": "assigned_user_id, state, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_boundary_search",
+      "table": "gis.boundary_versions",
+      "expression": "search_geom",
+      "method": "gist",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_boundary_native",
+      "table": "gis.boundary_versions",
+      "expression": "geom",
+      "method": "gist",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_map_pack_coverage",
+      "table": "gis.map_packs",
+      "expression": "coverage",
+      "method": "gist",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_certificates_parcel",
+      "table": "registry.certificates",
+      "expression": "parcel_id, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_proof_due",
+      "table": "proof.processing",
+      "expression": "next_attempt_at, event_id",
+      "method": "btree",
+      "where": "state IN ('PENDING','RETRY_REQUIRED','RECONCILIATION_REQUIRED')",
+      "unique": false
+    },
+    {
+      "name": "ix_jobs_due",
+      "table": "ops.jobs",
+      "expression": "next_attempt_at, created_at, id",
+      "method": "btree",
+      "where": "state IN ('PENDING','RETRY_REQUIRED')",
+      "unique": false
+    },
+    {
+      "name": "ix_jobs_expired_leases",
+      "table": "ops.jobs",
+      "expression": "lease_until, id",
+      "method": "btree",
+      "where": "state = 'LEASED'",
+      "unique": false
+    },
+    {
+      "name": "ix_notifications_recipient",
+      "table": "ops.notifications",
+      "expression": "recipient_id, created_at DESC, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_audit_resource",
+      "table": "ops.audit_entries",
+      "expression": "resource_kind, resource_id, created_at, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_audit_correlation",
+      "table": "ops.audit_entries",
+      "expression": "correlation_id, created_at, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_sessions_expiry",
+      "table": "iam.browser_sessions",
+      "expression": "expires_at, id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_024",
+      "table": "ref.administrative_units",
+      "expression": "parent_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_025",
+      "table": "iam.role_permissions",
+      "expression": "permission_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_026",
+      "table": "iam.grant_versions",
+      "expression": "permission_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_027",
+      "table": "iam.grant_versions",
+      "expression": "source_role_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_028",
+      "table": "iam.grant_versions",
+      "expression": "approved_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_029",
+      "table": "iam.grant_versions",
+      "expression": "jurisdiction_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_030",
+      "table": "iam.grants",
+      "expression": "id, current_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_031",
+      "table": "party.party_versions",
+      "expression": "recorded_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_032",
+      "table": "party.parties",
+      "expression": "id, current_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_033",
+      "table": "iam.users",
+      "expression": "person_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_034",
+      "table": "party.institutions",
+      "expression": "organization_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_035",
+      "table": "party.addresses",
+      "expression": "party_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_036",
+      "table": "party.addresses",
+      "expression": "jurisdiction_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_037",
+      "table": "party.representations",
+      "expression": "represented_party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_038",
+      "table": "party.representations",
+      "expression": "representative_party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_039",
+      "table": "party.representations",
+      "expression": "predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_040",
+      "table": "party.representations",
+      "expression": "recorded_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_041",
+      "table": "evidence.documents",
+      "expression": "created_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_042",
+      "table": "evidence.document_versions",
+      "expression": "finalized_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_043",
+      "table": "evidence.documents",
+      "expression": "id, current_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_044",
+      "table": "evidence.upload_sessions",
+      "expression": "document_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_045",
+      "table": "evidence.upload_sessions",
+      "expression": "principal_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_046",
+      "table": "evidence.upload_sessions",
+      "expression": "document_id, final_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_047",
+      "table": "evidence.manifests",
+      "expression": "manifest_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_048",
+      "table": "evidence.manifests",
+      "expression": "created_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_049",
+      "table": "evidence.manifest_items",
+      "expression": "document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_050",
+      "table": "evidence.signatures",
+      "expression": "signed_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_051",
+      "table": "evidence.signatures",
+      "expression": "signature_evidence_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_052",
+      "table": "evidence.signatures",
+      "expression": "signer_user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_053",
+      "table": "evidence.signatures",
+      "expression": "signer_party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_054",
+      "table": "evidence.retention_holds",
+      "expression": "document_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_055",
+      "table": "evidence.retention_holds",
+      "expression": "predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_056",
+      "table": "workflow.policy_versions",
+      "expression": "scope_jurisdiction_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_057",
+      "table": "workflow.policy_versions",
+      "expression": "tenure_type_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_058",
+      "table": "workflow.policy_versions",
+      "expression": "recorded_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_059",
+      "table": "workflow.policy_activations",
+      "expression": "approved_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_060",
+      "table": "workflow.cases",
+      "expression": "prepared_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_061",
+      "table": "workflow.case_parties",
+      "expression": "party_id, party_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_062",
+      "table": "workflow.case_parties",
+      "expression": "representation_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_063",
+      "table": "workflow.applications",
+      "expression": "applicant_party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_064",
+      "table": "workflow.application_versions",
+      "expression": "submitted_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_065",
+      "table": "workflow.application_versions",
+      "expression": "requested_tenure_type_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_066",
+      "table": "workflow.applications",
+      "expression": "case_id, current_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_067",
+      "table": "workflow.tasks",
+      "expression": "assigned_user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_068",
+      "table": "workflow.case_events",
+      "expression": "actor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_069",
+      "table": "workflow.decisions",
+      "expression": "preparer_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_070",
+      "table": "workflow.decisions",
+      "expression": "approver_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_071",
+      "table": "workflow.decisions",
+      "expression": "reason_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_072",
+      "table": "workflow.public_notices",
+      "expression": "approved_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_073",
+      "table": "workflow.objections",
+      "expression": "notice_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_074",
+      "table": "workflow.objections",
+      "expression": "party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_075",
+      "table": "workflow.external_checks",
+      "expression": "verified_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_076",
+      "table": "registry.parcels",
+      "expression": "land_use_type_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_077",
+      "table": "registry.parcels",
+      "expression": "registered_decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_078",
+      "table": "registry.parcel_lineage",
+      "expression": "successor_parcel_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_079",
+      "table": "registry.right_versions",
+      "expression": "right_id, predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_080",
+      "table": "registry.right_versions",
+      "expression": "tenure_type_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_081",
+      "table": "registry.land_rights",
+      "expression": "id, record_head_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_082",
+      "table": "registry.land_rights",
+      "expression": "id, operative_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_083",
+      "table": "registry.ownership_interests",
+      "expression": "party_id, party_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_084",
+      "table": "registry.right_effect_events",
+      "expression": "right_id, right_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_085",
+      "table": "registry.right_effect_events",
+      "expression": "right_id, supersedes_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_086",
+      "table": "workflow.transfers",
+      "expression": "completion_decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_087",
+      "table": "workflow.transfer_lines",
+      "expression": "right_id, source_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_088",
+      "table": "workflow.transfer_lines",
+      "expression": "right_id, target_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_089",
+      "table": "registry.restriction_versions",
+      "expression": "restriction_id, predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_090",
+      "table": "registry.restrictions",
+      "expression": "id, current_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_091",
+      "table": "workflow.disputes",
+      "expression": "parcel_id, right_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_092",
+      "table": "workflow.dispute_parties",
+      "expression": "party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_093",
+      "table": "workflow.dispute_evidence",
+      "expression": "submitted_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_094",
+      "table": "field.devices",
+      "expression": "user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_095",
+      "table": "field.devices",
+      "expression": "public_key_evidence_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_096",
+      "table": "field.survey_versions",
+      "expression": "survey_id, base_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_097",
+      "table": "field.survey_versions",
+      "expression": "device_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_098",
+      "table": "field.survey_versions",
+      "expression": "surveyed_by",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_099",
+      "table": "field.survey_versions",
+      "expression": "signature_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_100",
+      "table": "field.surveys",
+      "expression": "id, accepted_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_101",
+      "table": "field.offline_grants",
+      "expression": "device_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_102",
+      "table": "field.offline_grants",
+      "expression": "user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_103",
+      "table": "field.offline_grants",
+      "expression": "survey_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_104",
+      "table": "field.sync_operations",
+      "expression": "device_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_105",
+      "table": "field.sync_operations",
+      "expression": "survey_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_106",
+      "table": "field.sync_operations",
+      "expression": "survey_id, base_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_107",
+      "table": "field.sync_operations",
+      "expression": "survey_id, accepted_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_108",
+      "table": "field.sync_conflicts",
+      "expression": "operation_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_109",
+      "table": "field.sync_conflicts",
+      "expression": "resolution_decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_110",
+      "table": "field.sync_conflicts",
+      "expression": "supersedes_conflict_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_111",
+      "table": "field.sync_cursors",
+      "expression": "user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_112",
+      "table": "field.sync_cursors",
+      "expression": "device_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_113",
+      "table": "field.sync_cursors",
+      "expression": "survey_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_114",
+      "table": "gis.transformations",
+      "expression": "source_srid",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_115",
+      "table": "gis.transformations",
+      "expression": "target_srid",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_116",
+      "table": "gis.proposed_geometries",
+      "expression": "survey_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_117",
+      "table": "gis.boundary_versions",
+      "expression": "survey_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_118",
+      "table": "gis.boundary_versions",
+      "expression": "srid",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_119",
+      "table": "gis.boundary_versions",
+      "expression": "analysis_transformation_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_120",
+      "table": "gis.boundary_versions",
+      "expression": "search_transformation_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_121",
+      "table": "gis.boundary_versions",
+      "expression": "parcel_id, predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_122",
+      "table": "registry.parcels",
+      "expression": "id, current_boundary_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_123",
+      "table": "gis.map_packs",
+      "expression": "pack_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_124",
+      "table": "registry.certificates",
+      "expression": "parcel_id, predecessor_certificate_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_125",
+      "table": "registry.certificates",
+      "expression": "signed_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_126",
+      "table": "registry.certificates",
+      "expression": "template_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_127",
+      "table": "registry.certificates",
+      "expression": "signature_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_128",
+      "table": "registry.certificates",
+      "expression": "issuance_decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_129",
+      "table": "registry.certificate_rights",
+      "expression": "parcel_id, certificate_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_130",
+      "table": "registry.certificate_rights",
+      "expression": "parcel_id, right_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_131",
+      "table": "registry.certificate_rights",
+      "expression": "right_id, right_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_132",
+      "table": "registry.certificate_lifecycle_events",
+      "expression": "certificate_id, predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_133",
+      "table": "registry.certificates",
+      "expression": "id, current_lifecycle_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_134",
+      "table": "registry.certificate_proof_requirements",
+      "expression": "certificate_id, lifecycle_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_135",
+      "table": "registry.certificate_proof_requirements",
+      "expression": "proof_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_136",
+      "table": "registry.verification_records",
+      "expression": "certificate_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_137",
+      "table": "registry.verification_records",
+      "expression": "requester_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_138",
+      "table": "registry.verification_records",
+      "expression": "certificate_id, observed_lifecycle_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_139",
+      "table": "ops.domain_events",
+      "expression": "actor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_140",
+      "table": "ops.domain_events",
+      "expression": "causation_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_141",
+      "table": "proof.events",
+      "expression": "stream_id, predecessor_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_142",
+      "table": "proof.events",
+      "expression": "preimage_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_143",
+      "table": "proof.dependencies",
+      "expression": "prerequisite_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_144",
+      "table": "proof.confirmations",
+      "expression": "event_id, attempt_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_145",
+      "table": "proof.confirmations",
+      "expression": "event_id, commitment",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_146",
+      "table": "proof.confirmations",
+      "expression": "receipt_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_147",
+      "table": "proof.processing",
+      "expression": "confirmed_event_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_148",
+      "table": "ops.audit_entries",
+      "expression": "actor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_149",
+      "table": "ops.audit_checkpoints",
+      "expression": "signature_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_150",
+      "table": "ops.audit_checkpoints",
+      "expression": "external_copy_receipt_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_151",
+      "table": "ops.recovery_checkpoints",
+      "expression": "predecessor_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_152",
+      "table": "ops.recovery_checkpoints",
+      "expression": "operator_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_153",
+      "table": "iam.grant_versions",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_154",
+      "table": "iam.grant_versions",
+      "expression": "parcel_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_155",
+      "table": "iam.grant_versions",
+      "expression": "party_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_156",
+      "table": "iam.grant_versions",
+      "expression": "mandate_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_157",
+      "table": "iam.grant_versions",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_158",
+      "table": "party.party_versions",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_159",
+      "table": "party.institutions",
+      "expression": "mandate_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_160",
+      "table": "party.addresses",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_161",
+      "table": "party.representations",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_162",
+      "table": "evidence.documents",
+      "expression": "retention_policy_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_163",
+      "table": "evidence.document_checks",
+      "expression": "result_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_164",
+      "table": "evidence.signatures",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_165",
+      "table": "evidence.signatures",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_166",
+      "table": "evidence.retention_holds",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_167",
+      "table": "evidence.retention_holds",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_168",
+      "table": "workflow.policy_versions",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_169",
+      "table": "workflow.policy_activations",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_170",
+      "table": "workflow.policy_activations",
+      "expression": "approval_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_171",
+      "table": "workflow.cases",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_172",
+      "table": "workflow.case_parties",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_173",
+      "table": "workflow.application_versions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_174",
+      "table": "workflow.tasks",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_175",
+      "table": "workflow.case_events",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_176",
+      "table": "workflow.case_events",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_177",
+      "table": "workflow.decisions",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_178",
+      "table": "workflow.decisions",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_179",
+      "table": "workflow.decisions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_180",
+      "table": "workflow.decisions",
+      "expression": "authority_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_181",
+      "table": "workflow.public_notices",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_182",
+      "table": "workflow.public_notices",
+      "expression": "publication_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_183",
+      "table": "workflow.public_notices",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_184",
+      "table": "workflow.objections",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_185",
+      "table": "workflow.objections",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_186",
+      "table": "workflow.external_checks",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_187",
+      "table": "workflow.external_checks",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_188",
+      "table": "workflow.external_checks",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_189",
+      "table": "registry.parcel_lineage",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_190",
+      "table": "registry.right_versions",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_191",
+      "table": "registry.right_versions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_192",
+      "table": "registry.ownership_interests",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_193",
+      "table": "registry.right_effect_events",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_194",
+      "table": "registry.right_effect_events",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_195",
+      "table": "workflow.transfers",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_196",
+      "table": "registry.restrictions",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_197",
+      "table": "registry.restriction_versions",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_198",
+      "table": "registry.restriction_versions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_199",
+      "table": "workflow.disputes",
+      "expression": "intake_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_200",
+      "table": "workflow.dispute_parties",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_201",
+      "table": "workflow.dispute_evidence",
+      "expression": "document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_202",
+      "table": "field.surveys",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_203",
+      "table": "field.surveys",
+      "expression": "parcel_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_204",
+      "table": "field.survey_versions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_205",
+      "table": "field.survey_points",
+      "expression": "source_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_206",
+      "table": "field.survey_documents",
+      "expression": "document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_207",
+      "table": "field.offline_grants",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_208",
+      "table": "field.offline_grants",
+      "expression": "signed_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_209",
+      "table": "field.sync_operations",
+      "expression": "submitted_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_210",
+      "table": "field.sync_operations",
+      "expression": "receipt_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_211",
+      "table": "field.sync_conflicts",
+      "expression": "base_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_212",
+      "table": "field.sync_conflicts",
+      "expression": "submitted_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_213",
+      "table": "field.sync_conflicts",
+      "expression": "server_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_214",
+      "table": "field.sync_cursors",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_215",
+      "table": "gis.crs_definitions",
+      "expression": "control_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_216",
+      "table": "gis.crs_definitions",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_217",
+      "table": "gis.transformations",
+      "expression": "grid_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_218",
+      "table": "gis.transformations",
+      "expression": "control_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_219",
+      "table": "gis.transformations",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_220",
+      "table": "gis.proposed_geometries",
+      "expression": "validation_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_221",
+      "table": "gis.boundary_versions",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_222",
+      "table": "gis.boundary_versions",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_223",
+      "table": "gis.map_packs",
+      "expression": "license_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_224",
+      "table": "registry.certificates",
+      "expression": "case_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_225",
+      "table": "registry.certificate_lifecycle_events",
+      "expression": "decision_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_226",
+      "table": "registry.certificate_lifecycle_events",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_227",
+      "table": "registry.verification_records",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_228",
+      "table": "ops.domain_events",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_229",
+      "table": "ops.domain_events",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_230",
+      "table": "proof.events",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_231",
+      "table": "ops.command_results",
+      "expression": "result_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_232",
+      "table": "ops.command_results",
+      "expression": "policy_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_233",
+      "table": "ops.job_attempts",
+      "expression": "result_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_234",
+      "table": "ops.notifications",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_235",
+      "table": "ops.notification_preferences",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_236",
+      "table": "ops.audit_entries",
+      "expression": "private_manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_237",
+      "table": "ops.audit_checkpoints",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_238",
+      "table": "ops.recovery_checkpoints",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_239",
+      "table": "ref.administrative_units",
+      "expression": "source_document_version_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_240",
+      "table": "iam.browser_sessions",
+      "expression": "user_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_241",
+      "table": "field.sync_changes",
+      "expression": "manifest_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    },
+    {
+      "name": "ix_fk_242",
+      "table": "ops.notifications",
+      "expression": "delivery_job_id",
+      "method": "btree",
+      "where": "",
+      "unique": false
+    }
+  ],
+  "description": "Phase 3 review-only PostgreSQL/PostGIS schema catalogue. Not an applied migration or runtime authorization implementation.",
+  "version": "1.0",
+  "date": "2026-09-23"
+}

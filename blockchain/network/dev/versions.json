@@ -1,0 +1,39 @@
+{
+  "reviewed_at": "2026-09-23",
+  "fabric": "2.5.16",
+  "fabric_ca": "1.5.22",
+  "platform": "linux/amd64",
+  "fabric_archive": "hyperledger-fabric-linux-amd64-2.5.16.tar.gz",
+  "fabric_archive_sha256": "18c91e7f2f11b601e6622cc70454d568af897707ee9adf111e9fa91a233881bf",
+  "checksum_source": "https://api.github.com/repos/hyperledger/fabric/releases/tags/v2.5.16",
+  "channel": "registry-proof",
+  "chaincode": "registry-proof-contracts",
+  "organizations": [
+    {
+      "slug": "registry",
+      "msp": "RegistryMSP",
+      "node": "peer0.registry",
+      "type": "peer"
+    },
+    {
+      "slug": "district",
+      "msp": "PilotDistrictMSP",
+      "node": "peer0.district",
+      "type": "peer"
+    },
+    {
+      "slug": "orderer",
+      "msp": "OrdererMSP",
+      "node": "orderer0.orderer",
+      "type": "orderer"
+    },
+    {
+      "slug": "admin",
+      "msp": null,
+      "node": null,
+      "type": null
+    }
+  ],
+  "runtime_acceptance": "pending",
+  "image_digest_acceptance": "pending-before-pilot"
+}

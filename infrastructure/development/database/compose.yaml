@@ -1,0 +1,26 @@
+{
+  "name": "sl-dlrbvp-foundation-dev",
+  "services": {
+    "database": {
+      "image": "postgis/postgis:18-3.6@sha256:60f6ad1d21ea86a67d47780b9a0d1e1d200500f62b19293fa834d0dea80b8677",
+      "platform": "linux/amd64",
+      "environment": {
+        "POSTGRES_PASSWORD_FILE": "/run/secrets/postgres_password",
+        "POSTGRES_INITDB_ARGS": "--auth-host=scram-sha-256",
+        "POSTGRES_DB": "postgres"
+      },
+      "ports": ["127.0.0.1:55432:5432"],
+      "volumes": ["foundation-data:/var/lib/postgresql"],
+      "secrets": ["postgres_password"],
+      "healthcheck": {
+        "test": ["CMD-SHELL", "pg_isready -U postgres -d postgres"],
+        "interval": "2s",
+        "timeout": "3s",
+        "retries": 30
+      },
+      "security_opt": ["no-new-privileges:true"]
+    }
+  },
+  "volumes": {"foundation-data": {}},
+  "secrets": {"postgres_password": {"file": "./.runtime/postgres_password"}}
+}

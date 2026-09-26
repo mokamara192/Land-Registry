@@ -1,0 +1,146 @@
+{
+  "recorded_at": "2026-09-26",
+  "status": "Synthetic development validated; real identity/evidence acceptance remains gated",
+  "revisions": [
+    "0005_identity_access",
+    "0006_identity_review"
+  ],
+  "tables": [
+    {
+      "name": "iam.access_change_requests",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "id uuid PRIMARY KEY"
+        },
+        {
+          "name": "requester_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "requester_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "nullable": false,
+          "definition": "action text NOT NULL CHECK(action IN ('PROVISION_USER','GRANT_ROLE','REVOKE_GRANT','DISABLE_USER','ENABLE_USER'))"
+        },
+        {
+          "name": "target_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "target_id uuid NOT NULL"
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "nullable": false,
+          "definition": "payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND octet_length(payload::text)<=8192)"
+        },
+        {
+          "name": "policy_version_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "policy_version_id uuid NOT NULL REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "manifest_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "manifest_id uuid NOT NULL REFERENCES evidence.manifests(id)"
+        },
+        {
+          "name": "correlation_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "correlation_id uuid NOT NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "forced_rls": true,
+      "immutable": true
+    },
+    {
+      "name": "iam.access_change_decisions",
+      "columns": [
+        {
+          "name": "request_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "request_id uuid PRIMARY KEY REFERENCES iam.access_change_requests(id)"
+        },
+        {
+          "name": "approver_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "approver_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "audit_entry_id",
+          "type": "uuid",
+          "nullable": false,
+          "definition": "audit_entry_id uuid NOT NULL REFERENCES ops.audit_entries(id)"
+        },
+        {
+          "name": "result",
+          "type": "jsonb",
+          "nullable": false,
+          "definition": "result jsonb NOT NULL CHECK(jsonb_typeof(result)='object')"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "forced_rls": true,
+      "immutable": true
+    }
+  ],
+  "columns_added": [
+    {
+      "table": "iam.users",
+      "name": "session_cutoff_at",
+      "type": "timestamptz",
+      "nullable": true
+    }
+  ],
+  "assets": [
+    {
+      "path": "../../apps/api/migrations/versions/0005_identity_access.py",
+      "sha256": "4d6384270ce402ce6884fb258a13f5adadfd008bc384a17413218c796be4ee3b"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0006_identity_review.py",
+      "sha256": "51effb898a3a3f13cea9f1f3fdcc559ace24363ea767ca077d9f5e8ca726c946"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/identity-tables.sql",
+      "sha256": "a4be33fa96c7ef2c650c95e37bfcbe9a38a745999a3730ea7e21def36d40d580"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/identity-access.sql",
+      "sha256": "c31bc07b9c390d1d91e162e513531aff73f748ef5c7baaef7b99a374ff8fb8ef"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/identity-role-templates.json",
+      "sha256": "7603e18317e863cc1ecfa92956b40fb650dfb03692c63257c0ad500db4cc692e"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/identity-review-boundary.sql",
+      "sha256": "c3332243f6bdab4d3076bc884c395b6c429c085a212f1288f0dbcfb42c60a610"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/identity-review-functions.sql",
+      "sha256": "e043303e6514b968a78bea08e92b500e5c9e1374114c9f06570e6e1889485c75"
+    }
+  ]
+}

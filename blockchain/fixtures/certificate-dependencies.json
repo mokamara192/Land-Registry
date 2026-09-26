@@ -1,0 +1,86 @@
+{
+  "purpose": "Executable fixture checks for the ADR-008 dependency graph only; no operational transaction or Fabric execution is simulated.",
+  "nodes": [
+    {
+      "id": "rights-proof",
+      "kind": "ledger",
+      "event": "OwnershipRegistered",
+      "dependsOn": []
+    },
+    {
+      "id": "evidence-prepared",
+      "kind": "ledger",
+      "event": "CertificateEvidencePrepared",
+      "dependsOn": [
+        "rights-proof"
+      ]
+    },
+    {
+      "id": "guarded-issuance",
+      "kind": "operational",
+      "event": null,
+      "dependsOn": [
+        "rights-proof",
+        "evidence-prepared"
+      ],
+      "guards": [
+        "currentRights",
+        "currentAuthority",
+        "restrictions",
+        "finalSignedBytes",
+        "policy"
+      ]
+    },
+    {
+      "id": "issued-proof",
+      "kind": "ledger",
+      "event": "CertificateIssued",
+      "dependsOn": [
+        "guarded-issuance"
+      ]
+    },
+    {
+      "id": "guarded-publication",
+      "kind": "operational",
+      "event": null,
+      "dependsOn": [
+        "issued-proof"
+      ],
+      "guards": [
+        "currentRights",
+        "currentAuthority",
+        "restrictions",
+        "currentLifecycle",
+        "proofFreshness",
+        "finalSignedBytes",
+        "policy"
+      ]
+    }
+  ],
+  "raceExpectations": [
+    {
+      "race": "transfer-before-issuance",
+      "result": "preparation-invalidated"
+    },
+    {
+      "race": "transfer-after-issuance-before-publication",
+      "result": "issued-record-superseded-even-if-unpublished"
+    },
+    {
+      "race": "revocation-before-delayed-issued-receipt",
+      "result": "publication-denied"
+    },
+    {
+      "race": "suspension-with-ledger-outage",
+      "result": "known-adverse-status-immediate"
+    },
+    {
+      "race": "publication-retry",
+      "result": "no-second-CertificateIssued"
+    },
+    {
+      "race": "terminal-state-reinstatement",
+      "result": "denied"
+    }
+  ]
+}

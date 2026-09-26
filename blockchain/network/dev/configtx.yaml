@@ -1,0 +1,281 @@
+{
+  "Organizations": [
+    {
+      "Name": "RegistryMSP",
+      "ID": "RegistryMSP",
+      "MSPDir": "/runtime/organizations/registry/msp",
+      "Policies": {
+        "Readers": {
+          "Type": "Signature",
+          "Rule": "OR('RegistryMSP.member')"
+        },
+        "Writers": {
+          "Type": "Signature",
+          "Rule": "OR('RegistryMSP.admin', 'RegistryMSP.client')"
+        },
+        "Admins": {
+          "Type": "Signature",
+          "Rule": "OR('RegistryMSP.admin')"
+        },
+        "Endorsement": {
+          "Type": "Signature",
+          "Rule": "OR('RegistryMSP.peer')"
+        }
+      },
+      "AnchorPeers": [
+        {
+          "Host": "peer0.registry",
+          "Port": 7051
+        }
+      ]
+    },
+    {
+      "Name": "PilotDistrictMSP",
+      "ID": "PilotDistrictMSP",
+      "MSPDir": "/runtime/organizations/district/msp",
+      "Policies": {
+        "Readers": {
+          "Type": "Signature",
+          "Rule": "OR('PilotDistrictMSP.member')"
+        },
+        "Writers": {
+          "Type": "Signature",
+          "Rule": "OR('PilotDistrictMSP.admin', 'PilotDistrictMSP.client')"
+        },
+        "Admins": {
+          "Type": "Signature",
+          "Rule": "OR('PilotDistrictMSP.admin')"
+        },
+        "Endorsement": {
+          "Type": "Signature",
+          "Rule": "OR('PilotDistrictMSP.peer')"
+        }
+      },
+      "AnchorPeers": [
+        {
+          "Host": "peer0.district",
+          "Port": 7051
+        }
+      ]
+    },
+    {
+      "Name": "OrdererMSP",
+      "ID": "OrdererMSP",
+      "MSPDir": "/runtime/organizations/orderer/msp",
+      "Policies": {
+        "Readers": {
+          "Type": "Signature",
+          "Rule": "OR('OrdererMSP.member')"
+        },
+        "Writers": {
+          "Type": "Signature",
+          "Rule": "OR('OrdererMSP.admin', 'OrdererMSP.orderer')"
+        },
+        "Admins": {
+          "Type": "Signature",
+          "Rule": "OR('OrdererMSP.admin')"
+        },
+        "Endorsement": {
+          "Type": "Signature",
+          "Rule": "OR('OrdererMSP.orderer')"
+        }
+      },
+      "OrdererEndpoints": [
+        "orderer0.orderer:7050"
+      ]
+    }
+  ],
+  "Profiles": {
+    "RegistryProofDev": {
+      "Policies": {
+        "Readers": {
+          "Type": "ImplicitMeta",
+          "Rule": "ANY Readers"
+        },
+        "Writers": {
+          "Type": "ImplicitMeta",
+          "Rule": "ANY Writers"
+        },
+        "Admins": {
+          "Type": "Signature",
+          "Rule": "AND('RegistryMSP.admin', 'PilotDistrictMSP.admin', 'OrdererMSP.admin')"
+        }
+      },
+      "Capabilities": {
+        "V2_0": true
+      },
+      "Orderer": {
+        "OrdererType": "etcdraft",
+        "BatchTimeout": "2s",
+        "BatchSize": {
+          "MaxMessageCount": 10,
+          "AbsoluteMaxBytes": 1048576,
+          "PreferredMaxBytes": 524288
+        },
+        "EtcdRaft": {
+          "Consenters": [
+            {
+              "Host": "orderer0.orderer",
+              "Port": 7050,
+              "ClientTLSCert": "/runtime/identities/orderer/orderer0.orderer/tls/server.crt",
+              "ServerTLSCert": "/runtime/identities/orderer/orderer0.orderer/tls/server.crt"
+            }
+          ]
+        },
+        "Organizations": [
+          {
+            "Name": "OrdererMSP",
+            "ID": "OrdererMSP",
+            "MSPDir": "/runtime/organizations/orderer/msp",
+            "Policies": {
+              "Readers": {
+                "Type": "Signature",
+                "Rule": "OR('OrdererMSP.member')"
+              },
+              "Writers": {
+                "Type": "Signature",
+                "Rule": "OR('OrdererMSP.admin', 'OrdererMSP.orderer')"
+              },
+              "Admins": {
+                "Type": "Signature",
+                "Rule": "OR('OrdererMSP.admin')"
+              },
+              "Endorsement": {
+                "Type": "Signature",
+                "Rule": "OR('OrdererMSP.orderer')"
+              }
+            },
+            "OrdererEndpoints": [
+              "orderer0.orderer:7050"
+            ]
+          }
+        ],
+        "Policies": {
+          "Readers": {
+            "Type": "ImplicitMeta",
+            "Rule": "ANY Readers"
+          },
+          "Writers": {
+            "Type": "ImplicitMeta",
+            "Rule": "ANY Writers"
+          },
+          "Admins": {
+            "Type": "Signature",
+            "Rule": "AND('RegistryMSP.admin', 'PilotDistrictMSP.admin', 'OrdererMSP.admin')"
+          },
+          "BlockValidation": {
+            "Type": "ImplicitMeta",
+            "Rule": "ANY Writers"
+          }
+        },
+        "Capabilities": {
+          "V2_0": true
+        }
+      },
+      "Application": {
+        "Organizations": [
+          {
+            "Name": "RegistryMSP",
+            "ID": "RegistryMSP",
+            "MSPDir": "/runtime/organizations/registry/msp",
+            "Policies": {
+              "Readers": {
+                "Type": "Signature",
+                "Rule": "OR('RegistryMSP.member')"
+              },
+              "Writers": {
+                "Type": "Signature",
+                "Rule": "OR('RegistryMSP.admin', 'RegistryMSP.client')"
+              },
+              "Admins": {
+                "Type": "Signature",
+                "Rule": "OR('RegistryMSP.admin')"
+              },
+              "Endorsement": {
+                "Type": "Signature",
+                "Rule": "OR('RegistryMSP.peer')"
+              }
+            },
+            "AnchorPeers": [
+              {
+                "Host": "peer0.registry",
+                "Port": 7051
+              }
+            ]
+          },
+          {
+            "Name": "PilotDistrictMSP",
+            "ID": "PilotDistrictMSP",
+            "MSPDir": "/runtime/organizations/district/msp",
+            "Policies": {
+              "Readers": {
+                "Type": "Signature",
+                "Rule": "OR('PilotDistrictMSP.member')"
+              },
+              "Writers": {
+                "Type": "Signature",
+                "Rule": "OR('PilotDistrictMSP.admin', 'PilotDistrictMSP.client')"
+              },
+              "Admins": {
+                "Type": "Signature",
+                "Rule": "OR('PilotDistrictMSP.admin')"
+              },
+              "Endorsement": {
+                "Type": "Signature",
+                "Rule": "OR('PilotDistrictMSP.peer')"
+              }
+            },
+            "AnchorPeers": [
+              {
+                "Host": "peer0.district",
+                "Port": 7051
+              }
+            ]
+          }
+        ],
+        "Policies": {
+          "Readers": {
+            "Type": "ImplicitMeta",
+            "Rule": "ANY Readers"
+          },
+          "Writers": {
+            "Type": "ImplicitMeta",
+            "Rule": "ANY Writers"
+          },
+          "Admins": {
+            "Type": "ImplicitMeta",
+            "Rule": "ALL Admins"
+          },
+          "LifecycleEndorsement": {
+            "Type": "Signature",
+            "Rule": "AND('RegistryMSP.peer', 'PilotDistrictMSP.peer')"
+          },
+          "Endorsement": {
+            "Type": "Signature",
+            "Rule": "AND('RegistryMSP.peer', 'PilotDistrictMSP.peer')"
+          }
+        },
+        "ACLs": {
+          "peer/Propose": "/Channel/Application/Writers",
+          "peer/ChaincodeToChaincode": "/Channel/Application/Writers",
+          "event/Block": "/Channel/Application/Readers",
+          "event/FilteredBlock": "/Channel/Application/Readers",
+          "qscc/GetChainInfo": "/Channel/Application/Readers",
+          "qscc/GetBlockByNumber": "/Channel/Application/Readers",
+          "qscc/GetBlockByHash": "/Channel/Application/Readers",
+          "qscc/GetTransactionByID": "/Channel/Application/Readers",
+          "qscc/GetBlockByTxID": "/Channel/Application/Readers",
+          "cscc/GetConfigBlock": "/Channel/Application/Readers",
+          "cscc/GetChannelConfig": "/Channel/Application/Readers",
+          "_lifecycle/CheckCommitReadiness": "/Channel/Application/Writers",
+          "_lifecycle/CommitChaincodeDefinition": "/Channel/Application/Writers",
+          "_lifecycle/QueryChaincodeDefinition": "/Channel/Application/Readers",
+          "_lifecycle/QueryChaincodeDefinitions": "/Channel/Application/Readers"
+        },
+        "Capabilities": {
+          "V2_5": true
+        }
+      }
+    }
+  }
+}

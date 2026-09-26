@@ -1,0 +1,6 @@
+{
+  "source": "docs/phase-3/schema-catalog.json",
+  "catalogue_sha256": "e255fd9573ce61ce874cb642c31887dca99a888a104e50acd9cf5603a620cb7e",
+  "ddl_sha256": "a49e51532ee5641c271c15a5542155fa5b532b48acedf69f032d257a5e4d88e9",
+  "frozen_at": "2026-09-24"
+}

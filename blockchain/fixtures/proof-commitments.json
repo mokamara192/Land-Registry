@@ -1,0 +1,25 @@
+{
+  "purpose": "Synthetic frozen-byte interoperability vectors, not real secrets or a complete RFC 8785 canonicalizer test suite.",
+  "domain": "SL-DLRBVP:proof-schema-v1",
+  "separatorHex": "00",
+  "vectors": [
+    {
+      "id": "ascii-evidence",
+      "nonceHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "canonicalEnvelope": "{\"authorityRef\":\"00000000-0000-4000-8000-000000000001\",\"documentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"eventVersion\":1,\"evidenceManifestDigest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"recordVersionRef\":\"00000000-0000-4000-8000-000000000002\"}",
+      "expectedCommitment": "1416c52447812557ad7dec73af53b36cd46cd5edf1802325e8d5be74526f888e"
+    },
+    {
+      "id": "unicode-and-exact-decimal",
+      "nonceHex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "canonicalEnvelope": "{\"authorityRef\":\"00000000-0000-4000-8000-000000000003\",\"eventVersion\":1,\"exactFraction\":\"0.125\",\"recordVersionRef\":\"00000000-0000-4000-8000-000000000004\",\"syntheticLabel\":\"évidence 🔒\"}",
+      "expectedCommitment": "656830cb3786703d8f0c8cc41a65bb29d31ad185b095ab52ddd29dd787d563ea"
+    },
+    {
+      "id": "version-change",
+      "nonceHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "canonicalEnvelope": "{\"authorityRef\":\"00000000-0000-4000-8000-000000000001\",\"documentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"eventVersion\":2,\"evidenceManifestDigest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"recordVersionRef\":\"00000000-0000-4000-8000-000000000002\"}",
+      "expectedCommitment": "69379bbd1638b328183d00eeb171801f81d71c82d082c15208bb2ec753241e91"
+    }
+  ]
+}
