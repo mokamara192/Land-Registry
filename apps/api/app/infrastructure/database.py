@@ -11,10 +11,17 @@ from app.core.config import Settings
 from app.core.errors import ServiceError, unavailable
 from app.modules.identity.tokens import Identity
 
-SCHEMA_HEAD = "0006_identity_review"
+SCHEMA_HEAD = "0016_field_renewal_audit"
 
 
-def sign_context(connection, identity: Identity, key_id: str, key: bytes) -> tuple[str, str]:
+def sign_context(
+    connection,
+    identity: Identity,
+    key_id: str,
+    key: bytes,
+    *,
+    field_observation: dict | None = None,
+) -> tuple[str, str]:
     pid, tx, database = connection.execute(
         text("SELECT pg_backend_pid(), pg_current_xact_id()::text, current_database()")
     ).one()
@@ -34,6 +41,7 @@ def sign_context(connection, identity: Identity, key_id: str, key: bytes) -> tup
             auth_time=identity.auth_time,
             methods=identity.methods,
             assurance_at=identity.assurance_at,
+            **({"fieldObservation": field_observation} if field_observation is not None else {}),
         ),
         sort_keys=True,
         separators=(",", ":"),
@@ -69,7 +77,10 @@ class Database:
                         "SELECT current_user, rolsuper, rolbypassrls, "
                         "pg_has_role(current_user,'dlrbvp_owner','MEMBER'), "
                         "pg_has_role(current_user,'dlrbvp_guard','MEMBER'), "
-                        "pg_has_role(current_user,'dlrbvp_identity','MEMBER') "
+                        "pg_has_role(current_user,'dlrbvp_identity','MEMBER'), "
+                        "pg_has_role(current_user,'dlrbvp_gis','MEMBER'), "
+                        "pg_has_role(current_user,'dlrbvp_registration','MEMBER'), "
+                        "pg_has_role(current_user,'dlrbvp_field','MEMBER') "
                         "FROM pg_roles WHERE rolname=current_user"
                     )
                 ).one()
@@ -77,7 +88,8 @@ class Database:
                     text("SELECT version_num FROM foundation.alembic_version")
                 ).scalar_one()
                 if (
-                    tuple(role) != ("dlrbvp_api", False, False, False, False, False)
+                    tuple(role)
+                    != ("dlrbvp_api", False, False, False, False, False, False, False, False)
                     or version != SCHEMA_HEAD
                 ):
                     raise unavailable()

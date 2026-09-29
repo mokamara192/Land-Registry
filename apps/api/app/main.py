@@ -11,9 +11,14 @@ from app.core.contracts import ERROR_RESPONSES, HealthResponse
 from app.core.errors import ServiceError
 from app.core.observability import BodyLimit, RequestMetadata, configure_logging
 from app.infrastructure.database import Database
+from app.modules.field.evidence import Evidence
+from app.modules.field.routes import router as field_router
+from app.modules.field.service import FieldService
 from app.modules.identity.administration import router as identity_administration
 from app.modules.identity.routes import router
 from app.modules.identity.tokens import TokenVerifier
+from app.modules.parcels.routes import router as parcels_router
+from app.modules.registration.routes import router as registration_router
 
 
 def create_app(settings: Settings | None = None, *, database=None, verifier=None) -> FastAPI:
@@ -24,6 +29,11 @@ def create_app(settings: Settings | None = None, *, database=None, verifier=None
     async def lifespan(app):
         app.state.database = database or Database(settings)
         app.state.verifier = verifier or TokenVerifier(settings)
+        app.state.field = (
+            FieldService(app.state.database, Evidence(settings.field_credentials_file))
+            if settings.field_credentials_file
+            else None
+        )
         try:
             yield
         finally:
@@ -95,4 +105,7 @@ def create_app(settings: Settings | None = None, *, database=None, verifier=None
 
     app.include_router(router)
     app.include_router(identity_administration)
+    app.include_router(parcels_router)
+    app.include_router(registration_router)
+    app.include_router(field_router)
     return app

@@ -26,7 +26,7 @@ from app.modules.identity.reconciliation import SessionRevoker  # noqa: E402
 from app.modules.identity.tokens import TokenVerifier  # noqa: E402
 
 
-def main():
+def main(parcel_checks=False):
     db = dev.database_helper()
     name = "dlrbvp_test_" + uuid4().hex[:16]
     db.create_database(name)
@@ -129,56 +129,68 @@ def main():
                 call(2, "GET", "/api/v1/auth/grants")["data"]["grants"] == [],
                 "provision grants no implicit power",
             )
-            change(
-                "GRANT_ROLE",
-                dict(
-                    roleId=str(fixture["role"]),
-                    scope="JURISDICTION",
-                    jurisdictionId=str(fixture["jurisdiction"]),
-                    validUntil=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
-                    mandateManifestId=str(fixture["manifest"]),
-                    expectedVersion="1",
-                ),
-            )
-            grants = call(2, "GET", "/api/v1/auth/grants")["data"]["grants"]
-            require(
-                len(grants) == 2
-                and all(g["jurisdictionId"] == str(fixture["jurisdiction"]) for g in grants),
-                "exact surveyor scope",
-            )
-            change("REVOKE_GRANT", dict(grantId=grants[0]["grantId"], expectedVersion="2"))
-            require(
-                len(call(2, "GET", "/api/v1/auth/grants")["data"]["grants"]) == 1,
-                "current grant revocation",
-            )
-            change("DISABLE_USER", dict(expectedVersion="3"))
-            call(2, "GET", "/api/v1/auth/me", 403)
-            worker = SessionRevoker(
-                db.database_url(name, "dlrbvp_worker"),
-                dev.ISSUER,
-                "sl-dlrbvp-session-revoker",
-                dev.credentials()["revoker_secret"],
-            )
-            try:
-                require(worker.run_once() == "SUCCEEDED", "real Keycloak logout reconciliation")
-            finally:
-                worker.close()
-            call(2, "GET", "/api/v1/auth/me", 401)
-            change("ENABLE_USER", dict(expectedVersion="4"))
-            call(2, "GET", "/api/v1/auth/me", 401)
-            with httpx.Client(timeout=15, trust_env=False) as oidc:
-                tokens[2] = validated_tokens(oidc, verifier, login(users[2]))[0]["access_token"]
-            call(2, "GET", "/api/v1/auth/me")
+            if parcel_checks:
+                from live_parcels import exercise
+
+                exercise(call, change, fixture, db, name)
+            else:
+                change(
+                    "GRANT_ROLE",
+                    dict(
+                        roleId=str(fixture["role"]),
+                        scope="JURISDICTION",
+                        jurisdictionId=str(fixture["jurisdiction"]),
+                        validUntil=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                        mandateManifestId=str(fixture["manifest"]),
+                        expectedVersion="1",
+                    ),
+                )
+                grants = call(2, "GET", "/api/v1/auth/grants")["data"]["grants"]
+                require(
+                    len(grants) == 2
+                    and all(g["jurisdictionId"] == str(fixture["jurisdiction"]) for g in grants),
+                    "exact surveyor scope",
+                )
+                change("REVOKE_GRANT", dict(grantId=grants[0]["grantId"], expectedVersion="2"))
+                require(
+                    len(call(2, "GET", "/api/v1/auth/grants")["data"]["grants"]) == 1,
+                    "current grant revocation",
+                )
+                change("DISABLE_USER", dict(expectedVersion="3"))
+                call(2, "GET", "/api/v1/auth/me", 403)
+                worker = SessionRevoker(
+                    db.database_url(name, "dlrbvp_worker"),
+                    dev.ISSUER,
+                    "sl-dlrbvp-session-revoker",
+                    dev.credentials()["revoker_secret"],
+                )
+                try:
+                    require(worker.run_once() == "SUCCEEDED", "real Keycloak logout reconciliation")
+                finally:
+                    worker.close()
+                call(2, "GET", "/api/v1/auth/me", 401)
+                change("ENABLE_USER", dict(expectedVersion="4"))
+                call(2, "GET", "/api/v1/auth/me", 401)
+                with httpx.Client(timeout=15, trust_env=False) as oidc:
+                    tokens[2] = validated_tokens(oidc, verifier, login(users[2]))[0]["access_token"]
+                call(2, "GET", "/api/v1/auth/me")
         report = dict(
             database=name,
             checks=(
-                "live provisioning, review, scope, grant revocation, "
+                "live parcel preparation, role revisions, GIS, history, scope and revocation"
+                if parcel_checks
+                else "live provisioning, review, scope, grant revocation, "
                 "local disable, IAM logout, reactivation"
             ),
             passed=True,
         )
         db.private_file(
-            dev.RUNTIME / ("registry-validation-" + secrets.token_hex(8) + ".json"),
+            dev.RUNTIME
+            / (
+                ("parcel-validation-" if parcel_checks else "registry-validation-")
+                + secrets.token_hex(8)
+                + ".json"
+            ),
             json.dumps(report),
         )
         print(json.dumps(report))

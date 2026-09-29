@@ -1,0 +1,51 @@
+{
+  "name": "sl-dlrbvp-mobile",
+  "version": "0.9.0",
+  "private": true,
+  "main": "index.ts",
+  "engines": {
+    "node": ">=24.3.0 <25"
+  },
+  "scripts": {
+    "start": "expo start --dev-client --localhost",
+    "android": "expo run:android",
+    "prebuild:android": "expo prebuild --platform android --no-clean",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "ios": "expo run:ios",
+    "prebuild:ios": "expo prebuild --platform ios --no-clean"
+  },
+  "dependencies": {
+    "@maplibre/maplibre-react-native": "11.4.0",
+    "@noble/curves": "2.4.0",
+    "expo": "57.0.25",
+    "expo-application": "57.0.3",
+    "expo-auth-session": "57.0.13",
+    "expo-build-properties": "57.0.22",
+    "expo-camera": "57.0.5",
+    "expo-crypto": "57.0.3",
+    "expo-dev-client": "57.0.19",
+    "expo-document-picker": "57.0.2",
+    "expo-file-system": "57.0.7",
+    "expo-local-authentication": "57.0.3",
+    "expo-location": "57.0.20",
+    "expo-network": "57.0.2",
+    "expo-secure-store": "57.0.4",
+    "expo-sqlite": "57.0.3",
+    "expo-web-browser": "57.0.3",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "5.7.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "7946.0.16",
+    "@types/react": "19.2.4",
+    "typescript": "6.0.3"
+  },
+  "type": "module",
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    }
+  }
+}

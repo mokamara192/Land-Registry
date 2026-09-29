@@ -1,5 +1,7 @@
 # Phase 6 validation and Phase 7 handoff
 
+Subsequent status, 2026-09-27: Phase 7 was authorized and completed for synthetic parcel preparation/preliminary GIS. See the [Phase 7 validation and current handoff](../phase-7/traceability-and-handoff.md). The dated Phase 6 findings and then-current authorization statements below are preserved as history.
+
 2026-09-26. Identity and Access is complete for isolated synthetic development. This record supersedes the earlier Phase 5 pending-IAM status for the checks listed here, while preserving its historical results. Production, legal/institutional and later feature acceptance remain separate. Phase 7 has not been authorized or started.
 
 ## Master deliverables

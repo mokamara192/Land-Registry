@@ -39,7 +39,7 @@ def test_health_openapi_errors_and_no_private_logging(settings, verifier, signin
         assert client.get("/api/v1/auth/me").status_code == 401
         spec = client.get("/openapi.json").json()
         assert spec["paths"]["/api/v1/auth/me"]["get"]["security"]
-        assert client.get("/api/v1/parcels/private-case").status_code == 404
+        assert client.get("/api/v1/transfers/private-case").status_code == 404
         response = client.get(
             "/api/v1/auth/me?secret=private-query",
             headers={"Authorization": "Bearer " + token_for(signing_key)},

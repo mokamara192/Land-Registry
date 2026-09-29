@@ -1,0 +1,63 @@
+{
+  "recorded_at": "2026-09-28",
+  "head": "0016_field_renewal_audit",
+  "policy": "Applied revision and asset bytes are frozen; correct forward.",
+  "files": [
+    {
+      "path": "apps/api/migrations/assets/field-command-resolution.sql",
+      "sha256": "c0e4738e2f9518ec71f95f1f33241290376c3add7b1ffe44e0fcbf64bfcea22e"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-commands.sql",
+      "sha256": "de52f4daaa18dbe6d27bdee18c49eedc9180e40b614bb8db458e8c6a6aef5ba0"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-functions.sql",
+      "sha256": "4dea93de35a9753e4053e2ebab66cbcfd8bf65927af0bec383e5426b4fef1e1f"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-renewal-audit.sql",
+      "sha256": "bed7b7166140db25cd1ff6deda09f3afec3c4d3c6f1772db2b8a1c90726647fe"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-resume-pages.sql",
+      "sha256": "600d73f6ff24ed0e6dc9d73a35e23e7a3d1e9e3e67d1895cd1684321c0a6f0ca"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-security.sql",
+      "sha256": "1796131f3478c8d56d3e89c9660f6b78b84f709c15d9860b227445699de55cfb"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-submission-resolution.sql",
+      "sha256": "0b6d75b0f6c270cb093020c782f3c60775b4b9425212d4585ab7072fdf83ee19"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-submissions.sql",
+      "sha256": "c7fee8cfe3a3fb56f69b091b44faf3bb4b78d499d509999e16393ccc4055bfff"
+    },
+    {
+      "path": "apps/api/migrations/assets/field-tables.sql",
+      "sha256": "187c06fbd1e68108063c36a6c262fc2e672702963e839fd4b20df0658bbd91a0"
+    },
+    {
+      "path": "apps/api/migrations/versions/0012_field_mobile.py",
+      "sha256": "fd0e61a68717b75c9aabef3bfad38947b6ad0a1f2290b1c64972214711ea7635"
+    },
+    {
+      "path": "apps/api/migrations/versions/0013_field_resolution.py",
+      "sha256": "27fad6641f007d6e27cc44e69701eceea5c9c78a9b37eb46e3d7c116409a1245"
+    },
+    {
+      "path": "apps/api/migrations/versions/0014_field_submission_resolution.py",
+      "sha256": "2e65a44f15e3d48984e4a52ea1db29bfdd6be579b68886723a5623abb30ffc4d"
+    },
+    {
+      "path": "apps/api/migrations/versions/0015_field_resume_pages.py",
+      "sha256": "2f742b3c0e0c1b618217d77fb23cfdd367bde54bc5794a3d5e66e91aecb86b7f"
+    },
+    {
+      "path": "apps/api/migrations/versions/0016_field_renewal_audit.py",
+      "sha256": "9b1bf4a7f47df2fa0e0d5e1be5b0dc5db4d066fc1f258ccc9d7aa071bd0f8df7"
+    }
+  ]
+}

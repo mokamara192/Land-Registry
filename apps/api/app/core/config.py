@@ -24,10 +24,13 @@ class Settings(BaseSettings):
     oidc_client_id: str = "sl-dlrbvp-api"
     oidc_client_secret_file: Path | None = None
     oidc_allowed_clients: list[str] = ["sl-dlrbvp-web", "sl-dlrbvp-mobile"]
+    field_credentials_file: Path | None = None
 
     @model_validator(mode="after")
     def trusted_endpoints(self):
         local = self.environment in {"development", "test"}
+        if self.field_credentials_file is not None and not local:
+            raise ValueError("Synthetic field evidence provider is development/test only")
         if not self.oidc_introspection_required and not local:
             raise ValueError("Current IAM assurance cannot be disabled outside local tests")
         if self.oidc_introspection_required and self.oidc_client_secret_file is None:

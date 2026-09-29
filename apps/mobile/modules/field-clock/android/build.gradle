@@ -1,0 +1,10 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'org.sl.dlrbvp.clock'
+version = '0.9.0'
+
+android {
+  namespace 'org.sl.dlrbvp.clock'
+  defaultConfig { versionCode 1; versionName '0.9.0' }
+}

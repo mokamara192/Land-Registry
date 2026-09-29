@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import time
 from uuid import UUID, uuid4
 
@@ -18,15 +19,22 @@ class BodyLimit:
         self.app, self.limit = app, limit
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
+        if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH", "DELETE"}:
             return await self.app(scope, receive, send)
         body = bytearray()
+        limit = self.limit
+        if scope["method"] == "POST" and scope["path"] == "/api/v1/field/submissions":
+            limit = 2 * 1024 * 1024
+        elif scope["method"] == "PUT" and re.fullmatch(
+            r"/api/v1/field/uploads/[0-9a-f-]{36}/chunks/[0-9]{1,8}", scope["path"]
+        ):
+            limit = 262144
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             body.extend(message.get("body", b""))
-            if len(body) > self.limit:
+            if len(body) > limit:
                 response = JSONResponse(
                     status_code=413,
                     content=dict(

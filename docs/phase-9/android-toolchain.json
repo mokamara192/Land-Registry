@@ -1,0 +1,16 @@
+{
+  "recorded_at": "2026-09-28",
+  "jdk": "Temurin 17.0.20.1+1",
+  "commandLineTools": "15859902",
+  "archives": {
+    "jdkSha256": "e53a79c3c3d86865bd7e787903884331068e71321714ffd44f145785affc7cb0",
+    "commandToolsSha256": "90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a"
+  },
+  "sdkPackages": {
+    "ndk/27.1.12297006": "Pkg.Desc = Android NDK\nPkg.Revision = 27.1.12297006\nPkg.BaseRevision = 27.1.12297006\nPkg.ReleaseName = r27b",
+    "cmake/3.22.1": "Pkg.Revision = 3.22.1\nPkg.Path = cmake;3.22.1\nPkg.Desc = CMake 3.22.1",
+    "platforms/android-36": "Pkg.Desc=Android SDK Platform 16\nPkg.UserSrc=false\nPlatform.Version=16\nPlatform.CodeName=\nPkg.Revision=2\nAndroidVersion.ApiLevel=36\nAndroidVersion.ExtensionLevel=17\nAndroidVersion.IsBaseSdk=true\nLayoutlib.Api=15\nLayoutlib.Revision=1\nPlatform.MinToolsRev=22",
+    "build-tools/36.0.0": "Pkg.UserSrc=false\nPkg.Revision=36.0.0\n#Pkg.Revision=36.0.0 rc5",
+    "platform-tools": "Pkg.UserSrc=false\nPkg.Revision=37.0.1"
+  }
+}

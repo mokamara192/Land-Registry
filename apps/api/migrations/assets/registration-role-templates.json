@@ -1,0 +1,76 @@
+{
+  "version": 3,
+  "status": "Synthetic engineering templates; LEGAL VALIDATION REQUIRED",
+  "roles": [
+    {
+      "id": "3288d6fd-9009-5f0d-ab64-7a98ada7882b",
+      "code": "SURVEYOR",
+      "label": "Surveyor / field officer",
+      "revision": 3,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "survey.capture",
+        "survey.read",
+        "parcel.read",
+        "parcel.spatial.check",
+        "parcel.draft.manage",
+        "survey.review"
+      ]
+    },
+    {
+      "id": "e71ddf10-1950-5d2f-9092-24aee6cedb8e",
+      "code": "LAND_REGISTRATION_OFFICER",
+      "label": "Land registration officer",
+      "revision": 3,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.review",
+        "document.review",
+        "parcel.read",
+        "parcel.spatial.check",
+        "parcel.draft.manage",
+        "registration.intake",
+        "registration.read",
+        "registration.review",
+        "registration.approve",
+        "registration.register"
+      ]
+    },
+    {
+      "id": "120e6347-71c6-51a2-a14f-b2a52d97063d",
+      "code": "DISTRICT_LAND_ADMINISTRATOR",
+      "label": "District land administrator",
+      "revision": 3,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.assign",
+        "survey.assign",
+        "reports.read",
+        "parcel.read",
+        "parcel.spatial.check",
+        "registration.read",
+        "registration.assign",
+        "registration.approve",
+        "registration.register"
+      ]
+    },
+    {
+      "id": "65d94816-eb67-55b5-8e80-8f4819cebce3",
+      "code": "NATIONAL_ADMINISTRATOR",
+      "label": "National administrator",
+      "revision": 3,
+      "scope": "ADMINISTRATION",
+      "permissions": [
+        "iam.users.manage",
+        "iam.grants.manage",
+        "system.health.read",
+        "parcel.read",
+        "parcel.spatial.check",
+        "registration.read",
+        "registration.assign",
+        "registration.approve",
+        "registration.register"
+      ]
+    }
+  ]
+}

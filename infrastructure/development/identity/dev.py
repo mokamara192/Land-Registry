@@ -122,7 +122,7 @@ def profile(data):
             publicClient=True,
             standardFlowEnabled=True,
             serviceAccountsEnabled=False,
-            redirectUris=["http://127.0.0.1:8765/callback"],
+            redirectUris=["http://127.0.0.1:8765/callback", "sl-dlrbvp://oauth/callback"],
             webOrigins=[],
             attributes={"pkce.code.challenge.method": "S256"},
             protocolMappers=mappers,
@@ -354,6 +354,17 @@ def apply_browser_flow_requirements(admin, browser_flow):
 
 def configure_profile(admin):
     apply_browser_flow_requirements(admin, ensure_browser_flow(admin))
+    mobile = admin.request("GET", "clients", params={"clientId": "sl-dlrbvp-mobile"})
+    if len(mobile) != 1:
+        raise ValueError("Expected one mobile identity client")
+    expected_callbacks = ["http://127.0.0.1:8765/callback", "sl-dlrbvp://oauth/callback"]
+    existing_callbacks = mobile[0].get("redirectUris", [])
+    if existing_callbacks not in (expected_callbacks[:1], expected_callbacks):
+        raise ValueError("Unexpected mobile callback configuration; review required")
+    if existing_callbacks != expected_callbacks:
+        admin.request(
+            "PUT", "clients/" + mobile[0]["id"], json={"redirectUris": expected_callbacks}
+        )
     for client_id in ("sl-dlrbvp-dev-operator", "sl-dlrbvp-session-revoker"):
         client = admin.request("GET", "clients", params={"clientId": client_id})[0]
         admin.request("PUT", "clients/" + client["id"], json={"fullScopeAllowed": True})
@@ -604,6 +615,10 @@ def main():
             "configure",
             "test",
             "test-registry",
+            "test-parcels",
+            "test-registration",
+            "test-field",
+            "prepare-field-demo",
             "verify-preservation",
             "reconcile",
             "stop",
@@ -632,14 +647,30 @@ def main():
     elif action == "reconcile":
         verify()
         reconcile()
-    elif action in {"test", "test-registry"}:
+    elif action in {
+        "test",
+        "test-registry",
+        "test-parcels",
+        "test-registration",
+        "test-field",
+        "prepare-field-demo",
+    }:
         verify()
         if action == "test":
             from validation import main as validate
+        elif action == "test-registration":
+            from live_registration import main as validate
+        elif action in {"test-field", "prepare-field-demo"}:
+            from live_field import main as validate
         else:
             from live_registry import main as validate
 
-        validate()
+        if action == "prepare-field-demo":
+            validate(prepare_demo=True)
+        elif action == "test-parcels":
+            validate(parcel_checks=True)
+        else:
+            validate()
     else:
         verify()
 

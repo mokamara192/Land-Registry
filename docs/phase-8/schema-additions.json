@@ -1,0 +1,369 @@
+{
+  "recorded_at": "2026-09-27",
+  "status": "Synthetic registration; institutional/provider/legal gates remain open",
+  "revisions": [
+    "0009_registration",
+    "0010_registration_resolution",
+    "0011_registration_proof_read"
+  ],
+  "sqlReference": "../../apps/api/migrations/assets/registration-tables.sql",
+  "tables": [
+    {
+      "name": "workflow.registration_profiles",
+      "columns": [
+        {
+          "name": "policy_version_id",
+          "definition": "policy_version_id uuid PRIMARY KEY REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "validation_status",
+          "definition": "validation_status text NOT NULL CHECK(validation_status='SYNTHETIC_ONLY')"
+        },
+        {
+          "name": "tenure_type_ids",
+          "definition": "tenure_type_ids uuid[] NOT NULL CHECK(cardinality(tenure_type_ids) BETWEEN 1 AND 16)"
+        },
+        {
+          "name": "interest_models",
+          "definition": "interest_models text[] NOT NULL CHECK(cardinality(interest_models)>0 AND interest_models <@ ARRAY['SOLE','FRACTIONAL','UNDIVIDED','COLLECTIVE'])"
+        },
+        {
+          "name": "right_kinds",
+          "definition": "right_kinds text[] NOT NULL CHECK(cardinality(right_kinds)>0 AND right_kinds <@ ARRAY['OWNERSHIP','LEASE','OTHER_VALIDATED_RIGHT'])"
+        },
+        {
+          "name": "native_srid",
+          "definition": "native_srid integer NOT NULL REFERENCES gis.crs_definitions(srid)"
+        },
+        {
+          "name": "analysis_srid",
+          "definition": "analysis_srid integer NOT NULL REFERENCES gis.crs_definitions(srid)"
+        },
+        {
+          "name": "analysis_transformation_id",
+          "definition": "analysis_transformation_id uuid NOT NULL REFERENCES gis.transformations(id)"
+        },
+        {
+          "name": "search_transformation_id",
+          "definition": "search_transformation_id uuid NOT NULL REFERENCES gis.transformations(id)"
+        },
+        {
+          "name": "maximum_accuracy_m",
+          "definition": "maximum_accuracy_m numeric NOT NULL CHECK(maximum_accuracy_m>0 AND maximum_accuracy_m<'Infinity'::numeric)"
+        },
+        {
+          "name": "freshness_seconds",
+          "definition": "freshness_seconds integer NOT NULL CHECK(freshness_seconds BETWEEN 1 AND 86400)"
+        },
+        {
+          "name": "notice_seconds",
+          "definition": "notice_seconds integer NOT NULL CHECK(notice_seconds BETWEEN 0 AND 31536000)"
+        },
+        {
+          "name": "allow_holes",
+          "definition": "allow_holes boolean NOT NULL"
+        },
+        {
+          "name": "allow_multipart",
+          "definition": "allow_multipart boolean NOT NULL"
+        },
+        {
+          "name": "allow_touching",
+          "definition": "allow_touching boolean NOT NULL"
+        },
+        {
+          "name": "effect_mode",
+          "definition": "effect_mode text NOT NULL CHECK(effect_mode IN ('RECORDED_PENDING','ON_RECORDING'))"
+        },
+        {
+          "name": "required_external_checks",
+          "definition": "required_external_checks text[] NOT NULL CHECK(required_external_checks <@ ARRAY['IDENTITY','COURT','TAX','PAYMENT','ENCUMBRANCE','OTHER'])"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_profiles (\n policy_version_id uuid PRIMARY KEY REFERENCES workflow.policy_versions(id),\n validation_status text NOT NULL CHECK(validation_status='SYNTHETIC_ONLY'),\n tenure_type_ids uuid[] NOT NULL CHECK(cardinality(tenure_type_ids) BETWEEN 1 AND 16),\n interest_models text[] NOT NULL CHECK(cardinality(interest_models)>0 AND interest_models <@ ARRAY['SOLE','FRACTIONAL','UNDIVIDED','COLLECTIVE']),\n right_kinds text[] NOT NULL CHECK(cardinality(right_kinds)>0 AND right_kinds <@ ARRAY['OWNERSHIP','LEASE','OTHER_VALIDATED_RIGHT']),\n native_srid integer NOT NULL REFERENCES gis.crs_definitions(srid),\n analysis_srid integer NOT NULL REFERENCES gis.crs_definitions(srid),\n analysis_transformation_id uuid NOT NULL REFERENCES gis.transformations(id),\n search_transformation_id uuid NOT NULL REFERENCES gis.transformations(id),\n maximum_accuracy_m numeric NOT NULL CHECK(maximum_accuracy_m>0 AND maximum_accuracy_m<'Infinity'::numeric),\n freshness_seconds integer NOT NULL CHECK(freshness_seconds BETWEEN 1 AND 86400),\n notice_seconds integer NOT NULL CHECK(notice_seconds BETWEEN 0 AND 31536000),\n allow_holes boolean NOT NULL,\n allow_multipart boolean NOT NULL,\n allow_touching boolean NOT NULL,\n effect_mode text NOT NULL CHECK(effect_mode IN ('RECORDED_PENDING','ON_RECORDING')),\n required_external_checks text[] NOT NULL CHECK(required_external_checks <@ ARRAY['IDENTITY','COURT','TAX','PAYMENT','ENCUMBRANCE','OTHER']),\n created_at timestamptz NOT NULL DEFAULT clock_timestamp()\n);"
+    },
+    {
+      "name": "workflow.registration_cases",
+      "columns": [
+        {
+          "name": "case_id",
+          "definition": "case_id uuid PRIMARY KEY REFERENCES workflow.applications(case_id)"
+        },
+        {
+          "name": "parcel_id",
+          "definition": "parcel_id uuid NOT NULL REFERENCES registry.parcels(id)"
+        },
+        {
+          "name": "applicant_user_id",
+          "definition": "applicant_user_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "intake_draft_id",
+          "definition": "intake_draft_id uuid NOT NULL"
+        },
+        {
+          "name": "reviewer_id",
+          "definition": "reviewer_id uuid REFERENCES iam.users(id)"
+        },
+        {
+          "name": "survey_id",
+          "definition": "survey_id uuid REFERENCES field.surveys(id)"
+        },
+        {
+          "name": "survey_review_id",
+          "definition": "survey_review_id uuid"
+        },
+        {
+          "name": "document_review_id",
+          "definition": "document_review_id uuid"
+        },
+        {
+          "name": "approval_id",
+          "definition": "approval_id uuid REFERENCES workflow.decisions(id)"
+        },
+        {
+          "name": "approved_submission_id",
+          "definition": "approved_submission_id uuid"
+        },
+        {
+          "name": "notice_id",
+          "definition": "notice_id uuid REFERENCES workflow.public_notices(id)"
+        },
+        {
+          "name": "suspended_state",
+          "definition": "suspended_state text"
+        },
+        {
+          "name": "active",
+          "definition": "active boolean NOT NULL DEFAULT true"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_cases (\n case_id uuid PRIMARY KEY REFERENCES workflow.applications(case_id),\n parcel_id uuid NOT NULL REFERENCES registry.parcels(id),\n applicant_user_id uuid NOT NULL REFERENCES iam.users(id),\n intake_draft_id uuid NOT NULL,\n reviewer_id uuid REFERENCES iam.users(id),\n survey_id uuid REFERENCES field.surveys(id),\n survey_review_id uuid,\n document_review_id uuid,\n approval_id uuid REFERENCES workflow.decisions(id),\n approved_submission_id uuid,\n notice_id uuid REFERENCES workflow.public_notices(id),\n suspended_state text,\n active boolean NOT NULL DEFAULT true,\n created_at timestamptz NOT NULL DEFAULT clock_timestamp(),\n FOREIGN KEY(parcel_id,intake_draft_id) REFERENCES gis.parcel_draft_versions(parcel_id,id),\n FOREIGN KEY(case_id,approved_submission_id) REFERENCES workflow.application_versions(application_id,id)\n);"
+    },
+    {
+      "name": "workflow.registration_submissions",
+      "columns": [
+        {
+          "name": "application_version_id",
+          "definition": "application_version_id uuid PRIMARY KEY"
+        },
+        {
+          "name": "case_id",
+          "definition": "case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id)"
+        },
+        {
+          "name": "details",
+          "definition": "details jsonb NOT NULL CHECK(jsonb_typeof(details)='object' AND octet_length(details::text)<=14000)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_submissions (\n application_version_id uuid PRIMARY KEY,\n case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id),\n details jsonb NOT NULL CHECK(jsonb_typeof(details)='object' AND octet_length(details::text)<=14000),\n created_at timestamptz NOT NULL DEFAULT clock_timestamp(),\n FOREIGN KEY(case_id,application_version_id) REFERENCES workflow.application_versions(application_id,id)\n);"
+    },
+    {
+      "name": "workflow.registration_reviews",
+      "columns": [
+        {
+          "name": "id",
+          "definition": "id uuid PRIMARY KEY"
+        },
+        {
+          "name": "case_id",
+          "definition": "case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id)"
+        },
+        {
+          "name": "application_version_id",
+          "definition": "application_version_id uuid NOT NULL"
+        },
+        {
+          "name": "kind",
+          "definition": "kind text NOT NULL CHECK(kind IN ('SURVEY','DOCUMENTS'))"
+        },
+        {
+          "name": "actor_id",
+          "definition": "actor_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "manifest_id",
+          "definition": "manifest_id uuid NOT NULL REFERENCES evidence.manifests(id)"
+        },
+        {
+          "name": "survey_version_id",
+          "definition": "survey_version_id uuid REFERENCES field.survey_versions(id)"
+        },
+        {
+          "name": "proposal_id",
+          "definition": "proposal_id uuid REFERENCES gis.proposed_geometries(id)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_reviews (\n id uuid PRIMARY KEY,\n case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id),\n application_version_id uuid NOT NULL,\n kind text NOT NULL CHECK(kind IN ('SURVEY','DOCUMENTS')),\n actor_id uuid NOT NULL REFERENCES iam.users(id),\n manifest_id uuid NOT NULL REFERENCES evidence.manifests(id),\n survey_version_id uuid REFERENCES field.survey_versions(id),\n proposal_id uuid REFERENCES gis.proposed_geometries(id),\n created_at timestamptz NOT NULL DEFAULT clock_timestamp(),\n FOREIGN KEY(case_id,application_version_id) REFERENCES workflow.application_versions(application_id,id),\n UNIQUE(case_id,id),\n CHECK((kind='SURVEY' AND survey_version_id IS NOT NULL AND proposal_id IS NOT NULL) OR\n       (kind='DOCUMENTS' AND survey_version_id IS NULL AND proposal_id IS NULL))\n);"
+    },
+    {
+      "name": "workflow.registration_objection_resolutions",
+      "columns": [
+        {
+          "name": "objection_id",
+          "definition": "objection_id uuid PRIMARY KEY REFERENCES workflow.objections(id)"
+        },
+        {
+          "name": "case_id",
+          "definition": "case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id)"
+        },
+        {
+          "name": "application_version_id",
+          "definition": "application_version_id uuid NOT NULL"
+        },
+        {
+          "name": "decision_id",
+          "definition": "decision_id uuid NOT NULL REFERENCES workflow.decisions(id)"
+        },
+        {
+          "name": "outcome",
+          "definition": "outcome text NOT NULL CHECK(outcome IN ('CLEARED','CORRECTION_REQUIRED'))"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_objection_resolutions (\n objection_id uuid PRIMARY KEY REFERENCES workflow.objections(id),\n case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id),\n application_version_id uuid NOT NULL,\n decision_id uuid NOT NULL REFERENCES workflow.decisions(id),\n outcome text NOT NULL CHECK(outcome IN ('CLEARED','CORRECTION_REQUIRED')),\n created_at timestamptz NOT NULL DEFAULT clock_timestamp(),\n FOREIGN KEY(case_id,application_version_id) REFERENCES workflow.application_versions(application_id,id)\n);"
+    },
+    {
+      "name": "workflow.registration_commands",
+      "columns": [
+        {
+          "name": "principal_id",
+          "definition": "principal_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "operation_id",
+          "definition": "operation_id uuid NOT NULL"
+        },
+        {
+          "name": "case_id",
+          "definition": "case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id)"
+        },
+        {
+          "name": "action",
+          "definition": "action text NOT NULL"
+        },
+        {
+          "name": "payload",
+          "definition": "payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16384)"
+        },
+        {
+          "name": "manifest_id",
+          "definition": "manifest_id uuid NOT NULL REFERENCES evidence.manifests(id)"
+        },
+        {
+          "name": "result",
+          "definition": "result jsonb NOT NULL CHECK(jsonb_typeof(result)='object')"
+        },
+        {
+          "name": "audit_entry_id",
+          "definition": "audit_entry_id uuid NOT NULL REFERENCES ops.audit_entries(id)"
+        },
+        {
+          "name": "event_id",
+          "definition": "event_id uuid NOT NULL REFERENCES ops.domain_events(id)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "ddl": "CREATE TABLE workflow.registration_commands (\n principal_id uuid NOT NULL REFERENCES iam.users(id),\n operation_id uuid NOT NULL,\n case_id uuid NOT NULL REFERENCES workflow.registration_cases(case_id),\n action text NOT NULL,\n payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16384),\n manifest_id uuid NOT NULL REFERENCES evidence.manifests(id),\n result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),\n audit_entry_id uuid NOT NULL REFERENCES ops.audit_entries(id),\n event_id uuid NOT NULL REFERENCES ops.domain_events(id),\n created_at timestamptz NOT NULL DEFAULT clock_timestamp(),\n PRIMARY KEY(principal_id,operation_id)\n);"
+    }
+  ],
+  "existing_table_additions": [
+    {
+      "table": "workflow.objections",
+      "column": "received_by",
+      "definition": "uuid REFERENCES iam.users(id); nullable for historical rows"
+    },
+    {
+      "table": "workflow.objections",
+      "column": "application_version_id",
+      "definition": "uuid; composite FK (case_id,application_version_id) to application_versions(application_id,id)"
+    },
+    {
+      "table": "workflow.external_checks",
+      "column": "application_version_id",
+      "definition": "uuid; composite FK (case_id,application_version_id) to application_versions(application_id,id)"
+    }
+  ],
+  "indexes": [
+    "CREATE UNIQUE INDEX ix_registration_active_parcel ON workflow.registration_cases(parcel_id) WHERE active;",
+    "CREATE INDEX ix_registration_applicant ON workflow.registration_cases(applicant_user_id,case_id);",
+    "CREATE INDEX ix_registration_case_scope ON workflow.cases(jurisdiction_id,state_code,id) WHERE kind='REGISTRATION';",
+    "CREATE INDEX ix_registration_commands_case ON workflow.registration_commands(case_id,created_at);"
+  ],
+  "assets": [
+    {
+      "path": "../../apps/api/migrations/assets/registration-commands.sql",
+      "sha256": "226cf9c1df6ea598e9a05a53b5d405699a18320a202de3c8afaacc2aa0b0451b"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-guards.sql",
+      "sha256": "e9d3ec66242fa9200d915fee7e070e6a9fc731e6d86ee64b55d266ff15b006ab"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-parcel-link.sql",
+      "sha256": "d87242f84acbf5fa9dc87a88db8648439cd8c0f1452a95b78e1e6dfde1d9dd23"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-reads.sql",
+      "sha256": "16ea31ee7b20c1ab339bf3ed0e17b6478eaa335cb3d1d14907bba9053f41edb3"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-record.sql",
+      "sha256": "5f66d50f4c4da490a373314a141f554a9da03c3f163333db98877e8362c855d7"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-role-templates.json",
+      "sha256": "98954dc1155f68727ba2ce3329f25669f3a0b9844176ac93f3fa6f1173bde011"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-security.sql",
+      "sha256": "db71429ae74c72c0fc61cf1cdf168396df6c2e57aa70bd1370f877b58e9ab2f4"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-survey.sql",
+      "sha256": "079bbe37bbc768e059e7ef4b629efc28647806200a8da725ed5cfc8edc3dc40d"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-tables.sql",
+      "sha256": "302c07cdf44e8b53de668b942179b3dc1ed73f90fef70e6a37d4cb2c4c3f21d7"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/registration-task-resolution.sql",
+      "sha256": "da5c92da8f4d207539faf6327ac122cc834ac4a34c184902e03dd0aa36b476e0"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0009_registration.py",
+      "sha256": "e8565bd8cc9913df5755f87c89b57a8e9bffed19a7429d42202129be72af1cfb"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0010_registration_resolution.py",
+      "sha256": "9a70db76c76bdadb6d4b9137ada6d8153ac9cac2c49081dc5469daddada70872"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0011_registration_proof_visibility.py",
+      "sha256": "2ccb2b1dd24d904aa556188db7196b0687ed6bd3d64dcd379384df21ba967c41"
+    }
+  ]
+}

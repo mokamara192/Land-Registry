@@ -1,0 +1,51 @@
+{
+  "recorded_at": "2026-09-28",
+  "node": "24.20.0",
+  "python": "3.14.7",
+  "mobileDependencies": {
+    "@maplibre/maplibre-react-native": "11.4.0",
+    "@noble/curves": "2.4.0",
+    "expo": "57.0.25",
+    "expo-application": "57.0.3",
+    "expo-auth-session": "57.0.13",
+    "expo-build-properties": "57.0.22",
+    "expo-camera": "57.0.5",
+    "expo-crypto": "57.0.3",
+    "expo-dev-client": "57.0.19",
+    "expo-document-picker": "57.0.2",
+    "expo-file-system": "57.0.7",
+    "expo-local-authentication": "57.0.3",
+    "expo-location": "57.0.20",
+    "expo-network": "57.0.2",
+    "expo-secure-store": "57.0.4",
+    "expo-sqlite": "57.0.3",
+    "expo-web-browser": "57.0.3",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "5.7.0"
+  },
+  "mobileDevelopmentDependencies": {
+    "@types/geojson": "7946.0.16",
+    "@types/react": "19.2.4",
+    "typescript": "6.0.3"
+  },
+  "lockfiles": [
+    {
+      "path": "apps/mobile/package-lock.json",
+      "sha256": "8246e4d85bb69e0ef848a7f5267ca93f6e48b572f20db57b608fe1ad8b432f06"
+    },
+    {
+      "path": "apps/mobile/tools/contracts/package-lock.json",
+      "sha256": "ba3f52f60e838ef62058e4bb4e073717a6823bf2477b52fe5a3cc19e9133bd11"
+    },
+    {
+      "path": "apps/api/requirements-phase9.lock",
+      "sha256": "8363db244b454fc79b7e00fddc96408cdc4c1378bccacd29e61c2b1b7a8438e4"
+    },
+    {
+      "path": "infrastructure/development/evidence/compose.yaml",
+      "sha256": "c97295f4be6fa2a9ba62ca52923b67d955de7fb63981e73cabdd95a450bb3219"
+    }
+  ],
+  "validation": "Expo install --check and TypeScript pass; native/device validation recorded separately."
+}

@@ -1,0 +1,192 @@
+{
+  "recorded_at": "2026-09-27",
+  "status": "Synthetic preparation validated; legal/accepted-boundary gates remain open",
+  "revisions": [
+    "0007_parcel_preparation",
+    "0008_parcel_spatial_resolution"
+  ],
+  "sqlReference": "../../apps/api/migrations/assets/parcel-tables.sql",
+  "tables": [
+    {
+      "name": "gis.parcel_draft_versions",
+      "columns": [
+        {
+          "name": "id",
+          "definition": "id uuid PRIMARY KEY"
+        },
+        {
+          "name": "parcel_id",
+          "definition": "parcel_id uuid NOT NULL REFERENCES registry.parcels(id)"
+        },
+        {
+          "name": "revision",
+          "definition": "revision bigint NOT NULL CHECK(revision>0)"
+        },
+        {
+          "name": "predecessor_id",
+          "definition": "predecessor_id uuid"
+        },
+        {
+          "name": "action",
+          "definition": "action text NOT NULL CHECK(action IN ('CREATE','UPDATE','RETIRE'))"
+        },
+        {
+          "name": "jurisdiction_id",
+          "definition": "jurisdiction_id uuid NOT NULL REFERENCES ref.administrative_units(id)"
+        },
+        {
+          "name": "land_use_type_id",
+          "definition": "land_use_type_id uuid REFERENCES ref.land_use_types(id)"
+        },
+        {
+          "name": "geom",
+          "definition": "geom public.geometry(Geometry,4326) NOT NULL"
+        },
+        {
+          "name": "indicative_area_m2",
+          "definition": "indicative_area_m2 numeric(24,6) NOT NULL CHECK(indicative_area_m2>0)"
+        },
+        {
+          "name": "indicative_perimeter_m",
+          "definition": "indicative_perimeter_m numeric(24,6) NOT NULL CHECK(indicative_perimeter_m>0)"
+        },
+        {
+          "name": "actor_id",
+          "definition": "actor_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "policy_version_id",
+          "definition": "policy_version_id uuid NOT NULL REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "manifest_id",
+          "definition": "manifest_id uuid NOT NULL REFERENCES evidence.manifests(id)"
+        },
+        {
+          "name": "correlation_id",
+          "definition": "correlation_id uuid NOT NULL"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": [
+        "UNIQUE(parcel_id,id)",
+        "UNIQUE(parcel_id,revision)",
+        "FOREIGN KEY(parcel_id,predecessor_id) REFERENCES gis.parcel_draft_versions(parcel_id,id)",
+        "CHECK((revision=1 AND predecessor_id IS NULL AND action='CREATE') OR (revision>1 AND predecessor_id IS NOT NULL AND action IN ('UPDATE','RETIRE')))",
+        "CHECK(public.ST_NDims(geom)=2 AND public.GeometryType(geom) IN ('POLYGON','MULTIPOLYGON') AND NOT public.ST_IsEmpty(geom) AND public.ST_IsValid(geom) AND public.ST_NPoints(geom)<=500)"
+      ],
+      "forced_rls": true,
+      "immutable": true
+    },
+    {
+      "name": "registry.parcel_commands",
+      "columns": [
+        {
+          "name": "principal_id",
+          "definition": "principal_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "operation_id",
+          "definition": "operation_id uuid NOT NULL"
+        },
+        {
+          "name": "action",
+          "definition": "action text NOT NULL CHECK(action IN ('CREATE','UPDATE','RETIRE'))"
+        },
+        {
+          "name": "target_id",
+          "definition": "target_id uuid NOT NULL REFERENCES registry.parcels(id)"
+        },
+        {
+          "name": "payload",
+          "definition": "payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16384)"
+        },
+        {
+          "name": "policy_version_id",
+          "definition": "policy_version_id uuid NOT NULL REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "manifest_id",
+          "definition": "manifest_id uuid NOT NULL REFERENCES evidence.manifests(id)"
+        },
+        {
+          "name": "result",
+          "definition": "result jsonb NOT NULL CHECK(jsonb_typeof(result)='object')"
+        },
+        {
+          "name": "audit_entry_id",
+          "definition": "audit_entry_id uuid NOT NULL REFERENCES ops.audit_entries(id)"
+        },
+        {
+          "name": "event_id",
+          "definition": "event_id uuid NOT NULL REFERENCES ops.domain_events(id)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": [
+        "PRIMARY KEY(principal_id,operation_id)"
+      ],
+      "forced_rls": true,
+      "immutable": true
+    }
+  ],
+  "columns_added": [
+    {
+      "table": "registry.parcels",
+      "name": "current_draft_id",
+      "type": "uuid",
+      "nullable": true,
+      "parent_version_fk": "(id,current_draft_id) -> gis.parcel_draft_versions(parcel_id,id)",
+      "deferrable": "INITIALLY DEFERRED"
+    }
+  ],
+  "indexes": [
+    "ix_parcel_draft_geom (GiST geom)",
+    "ix_parcel_scope_state_id (jurisdiction_id,record_state,id)",
+    "ix_parcel_command_target (target_id,created_at)"
+  ],
+  "assets": [
+    {
+      "path": "../../apps/api/migrations/assets/parcel-functions.sql",
+      "sha256": "c8e172253fc308b234f1b341075d07895463fdc46411a56e5854fb9360341d8b"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-role-assignment.sql",
+      "sha256": "970320f295516c74a0ce89119185a750e3cf90ceeda666da0917ff8be0bf9cf7"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-role-templates.json",
+      "sha256": "49e8df9477557356f1371ddfd86b907bd9e84399ded45b73cf6fd37d83cfdd37"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-security.sql",
+      "sha256": "8daf5dcf738c0bb232849a5476887113dc60950a926ee6e7fea1dd27dabd738a"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-spatial-resolution.sql",
+      "sha256": "b19a7934a99933aac2fc51b0087ced3e827c4780f6e5aab4231c52bb584de2f5"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-spatial.sql",
+      "sha256": "a124a68adb4a5996e749d6b74ccf33b898a41745774d17769d25c1fa0d9e3dfa"
+    },
+    {
+      "path": "../../apps/api/migrations/assets/parcel-tables.sql",
+      "sha256": "7194c167c1f8566da322e74c2e2771ca222d40e22dbbf3f14c5a7d157ffdc4a2"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0007_parcel_preparation.py",
+      "sha256": "ca908aa6b23df3d0779eddebea1d7ffb0e94d3e311c65f82ec4726f39121cff3"
+    },
+    {
+      "path": "../../apps/api/migrations/versions/0008_parcel_spatial_resolution.py",
+      "sha256": "eb2d966ad15c257f6a7a70b06a435831a6d9ad48d0a5d6df2b3d8e7010897f2f"
+    }
+  ]
+}

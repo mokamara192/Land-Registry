@@ -1,5 +1,7 @@
 # Phase 6 — Identity and Access
 
+Subsequent status, 2026-09-27: Phase 7 was authorized and completed for synthetic parcel preparation/preliminary GIS. See the [Phase 7 validation and current handoff](../phase-7/traceability-and-handoff.md). The dated Phase 6 findings and then-current authorization statements below are preserved as history.
+
 Authorized 2026-09-24; completed for synthetic development on 2026-09-26. Actual Keycloak login/MFA, tokens, current session validation, scoped identity administration and revocation integration are implemented and validated. Institutional and production acceptance remain separate gates. Phase 7 is not authorized or started.
 
 ## Package and evidence

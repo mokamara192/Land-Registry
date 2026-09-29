@@ -1,0 +1,16 @@
+{
+  "recorded_at": "2026-09-28",
+  "kind": "JavaScript/Hermes export, not native binary or device evidence",
+  "artifacts": [
+    {
+      "path": "dist/_expo/static/js/android/index-3820620fc48fa744f0c070a4bd76c317.hbc",
+      "bytes": 2173768,
+      "sha256": "e098e00f786a55ff46ed710d6e68ded56cc438c28de63206fbeb2bf280148e6a"
+    },
+    {
+      "path": "dist/_expo/static/js/ios/index-dae71e41672f968b65bf7fecbbf4acfa.hbc",
+      "bytes": 2166052,
+      "sha256": "53e3c568014dcadf7335f8c5cbd9bbd139c996bdfb64b5a1d84c7d0f43f6155f"
+    }
+  ]
+}

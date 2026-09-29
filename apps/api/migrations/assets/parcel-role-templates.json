@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "status": "Synthetic engineering templates; LEGAL VALIDATION REQUIRED",
+  "roles": [
+    {
+      "id": "bf5fb7bc-51e4-5dae-9e54-8e3064dc5850",
+      "code": "SURVEYOR",
+      "label": "Surveyor / field officer",
+      "revision": 2,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "survey.capture",
+        "survey.read",
+        "parcel.read",
+        "parcel.spatial.check",
+        "parcel.draft.manage"
+      ]
+    },
+    {
+      "id": "2a9e0b3a-3f72-5e94-9654-c8f0e78f6e71",
+      "code": "LAND_REGISTRATION_OFFICER",
+      "label": "Land registration officer",
+      "revision": 2,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.review",
+        "document.review",
+        "parcel.read",
+        "parcel.spatial.check",
+        "parcel.draft.manage"
+      ]
+    },
+    {
+      "id": "31266c09-d5d6-595d-8dd9-65b0349d7e01",
+      "code": "DISTRICT_LAND_ADMINISTRATOR",
+      "label": "District land administrator",
+      "revision": 2,
+      "scope": "JURISDICTION",
+      "permissions": [
+        "case.assign",
+        "survey.assign",
+        "reports.read",
+        "parcel.read",
+        "parcel.spatial.check"
+      ]
+    },
+    {
+      "id": "3ae1c6c5-8c33-5e6e-ac2c-b095001a6b1b",
+      "code": "NATIONAL_ADMINISTRATOR",
+      "label": "National administrator",
+      "revision": 2,
+      "scope": "ADMINISTRATION",
+      "permissions": [
+        "iam.users.manage",
+        "iam.grants.manage",
+        "system.health.read",
+        "parcel.read",
+        "parcel.spatial.check"
+      ]
+    }
+  ]
+}

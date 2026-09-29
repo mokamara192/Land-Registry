@@ -1,0 +1,185 @@
+{
+  "recorded_at": "2026-09-28",
+  "status": "Synthetic development; native and institutional acceptance gates remain open",
+  "sqlReference": "../../apps/api/migrations/assets/field-tables.sql",
+  "sqlSha256": "187c06fbd1e68108063c36a6c262fc2e672702963e839fd4b20df0658bbd91a0",
+  "tables": [
+    {
+      "name": "field.mobile_profiles",
+      "columns": [
+        {
+          "name": "policy_version_id",
+          "definition": "policy_version_id uuid PRIMARY KEY REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "validation_status",
+          "definition": "validation_status text NOT NULL CHECK(validation_status='SYNTHETIC_ONLY')"
+        },
+        {
+          "name": "offline_seconds",
+          "definition": "offline_seconds integer NOT NULL CHECK(offline_seconds BETWEEN 60 AND 86400)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.mobile_challenges",
+      "columns": [
+        {
+          "name": "id",
+          "definition": "id uuid PRIMARY KEY"
+        },
+        {
+          "name": "user_id",
+          "definition": "user_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "public_key",
+          "definition": "public_key bytea NOT NULL CHECK(octet_length(public_key)=32)"
+        },
+        {
+          "name": "challenge",
+          "definition": "challenge text NOT NULL CHECK(length(challenge) BETWEEN 60 AND 300)"
+        },
+        {
+          "name": "expires_at",
+          "definition": "expires_at timestamptz NOT NULL"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.mobile_keys",
+      "columns": [
+        {
+          "name": "device_id",
+          "definition": "device_id uuid PRIMARY KEY REFERENCES field.devices(id)"
+        },
+        {
+          "name": "challenge_id",
+          "definition": "challenge_id uuid NOT NULL UNIQUE REFERENCES field.mobile_challenges(id)"
+        },
+        {
+          "name": "public_key",
+          "definition": "public_key bytea NOT NULL CHECK(octet_length(public_key)=32)"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "name": "field.mobile_uploads",
+      "columns": [
+        {
+          "name": "upload_id",
+          "definition": "upload_id uuid PRIMARY KEY REFERENCES evidence.upload_sessions(id)"
+        },
+        {
+          "name": "principal_id",
+          "definition": "principal_id uuid NOT NULL REFERENCES iam.users(id)"
+        },
+        {
+          "name": "device_id",
+          "definition": "device_id uuid NOT NULL REFERENCES field.devices(id)"
+        },
+        {
+          "name": "survey_id",
+          "definition": "survey_id uuid NOT NULL REFERENCES field.surveys(id)"
+        },
+        {
+          "name": "assignment_version",
+          "definition": "assignment_version bigint NOT NULL CHECK(assignment_version>0)"
+        },
+        {
+          "name": "policy_version_id",
+          "definition": "policy_version_id uuid NOT NULL REFERENCES workflow.policy_versions(id)"
+        },
+        {
+          "name": "file_id",
+          "definition": "file_id uuid NOT NULL"
+        },
+        {
+          "name": "media_type",
+          "definition": "media_type text NOT NULL CHECK(media_type IN ('image/jpeg','image/png','application/pdf'))"
+        },
+        {
+          "name": "purpose",
+          "definition": "purpose text NOT NULL CHECK(purpose IN ('PHOTO','SURVEY_PLAN'))"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": [
+        "UNIQUE(principal_id,device_id,survey_id,file_id)"
+      ]
+    },
+    {
+      "name": "field.mobile_chunks",
+      "columns": [
+        {
+          "name": "upload_id",
+          "definition": "upload_id uuid NOT NULL REFERENCES field.mobile_uploads(upload_id)"
+        },
+        {
+          "name": "offset_bytes",
+          "definition": "offset_bytes bigint NOT NULL CHECK(offset_bytes>=0)"
+        },
+        {
+          "name": "length_bytes",
+          "definition": "length_bytes integer NOT NULL CHECK(length_bytes BETWEEN 1 AND 262144)"
+        },
+        {
+          "name": "object_info",
+          "definition": "object_info jsonb NOT NULL CHECK(jsonb_typeof(object_info)='object')"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": [
+        "PRIMARY KEY(upload_id,offset_bytes)"
+      ]
+    },
+    {
+      "name": "field.mobile_receipts",
+      "columns": [
+        {
+          "name": "operation_id",
+          "definition": "operation_id uuid PRIMARY KEY REFERENCES field.sync_operations(id)"
+        },
+        {
+          "name": "receipt",
+          "definition": "receipt jsonb NOT NULL CHECK(jsonb_typeof(receipt)='object')"
+        },
+        {
+          "name": "created_at",
+          "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+        }
+      ],
+      "constraints": []
+    }
+  ],
+  "alterations": [
+    {
+      "table": "field.surveys",
+      "column": "submitted_version_id",
+      "type": "uuid",
+      "constraint": "FOREIGN KEY(id,submitted_version_id) REFERENCES field.survey_versions(survey_id,id) DEFERRABLE INITIALLY DEFERRED",
+      "purpose": "Submitted intake pointer independent of professional acceptance"
+    }
+  ]
+}

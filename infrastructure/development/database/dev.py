@@ -140,7 +140,7 @@ def prepare() -> None:
 
 def provision_roles(connection: psycopg.Connection) -> None:
     passwords = credentials()["passwords"]
-    for suffix in ("owner", "guard", "identity", *LOGINS):
+    for suffix in ("owner", "guard", "identity", "gis", "registration", "field", *LOGINS):
         name = "dlrbvp_" + suffix
         existing = connection.execute(
             "SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit "
@@ -169,6 +169,9 @@ def provision_roles(connection: psycopg.Connection) -> None:
     connection.execute("GRANT dlrbvp_owner TO dlrbvp_migrator")
     connection.execute("GRANT dlrbvp_guard TO dlrbvp_owner")
     connection.execute("GRANT dlrbvp_identity TO dlrbvp_owner")
+    connection.execute("GRANT dlrbvp_gis TO dlrbvp_owner")
+    connection.execute("GRANT dlrbvp_registration TO dlrbvp_owner")
+    connection.execute("GRANT dlrbvp_field TO dlrbvp_owner")
     for suffix in ("api", "worker", "session", "audit"):
         if connection.execute(
             "SELECT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=%s::regrole)",
@@ -268,7 +271,11 @@ def main() -> None:
     parser.add_argument(
         "command", choices=("up", "migrate", "status", "stop", "test", "verify-preservation")
     )
-    action = parser.parse_args().command
+    parser.add_argument("pytest_args", nargs=argparse.REMAINDER, help="Optional arguments for test")
+    args = parser.parse_args()
+    action = args.command
+    if args.pytest_args and action != "test":
+        parser.error("Extra arguments are supported only for test")
     if action == "stop":
         run(COMPOSE + ["stop"])
         print("Stopped; database volume and all credentials retained.")
@@ -330,7 +337,7 @@ def main() -> None:
             DLRBVP_TEST_DATABASE=name,
             DLRBVP_DEV_CREDENTIALS=str(RUNTIME / "credentials.json"),
         )
-        run([sys.executable, "-m", "pytest"], cwd=API, env=env)
+        run([sys.executable, "-m", "pytest", *args.pytest_args], cwd=API, env=env)
         print(f"Synthetic test database {name} retained; no databases were dropped.")
 
 

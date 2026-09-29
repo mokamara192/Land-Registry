@@ -1,0 +1,20 @@
+name: sl-dlrbvp-evidence-dev
+services:
+  storage:
+    image: chrislusf/seaweedfs:4.47@sha256:f83509b0721dfd8e2e07faf76c0a899f67a8a889c89abe2fa0a5227ba1320362
+    platform: linux/amd64
+    command: ["server", "-ip=storage", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweed/s3.json", "-volume.max=16", "-master.volumeSizeLimitMB=64"]
+    ports: ["127.0.0.1:58333:8333"]
+    volumes:
+      - storage-data:/data
+      - ./.runtime/s3.json:/etc/seaweed/s3.json:ro
+    restart: "no"
+  scanner:
+    image: clamav/clamav:1.5.3@sha256:afbacf91caa6e02cd3b86238a4b130255bc465c8928dfe505cae63ae22c7e966
+    platform: linux/amd64
+    ports: ["127.0.0.1:53310:3310"]
+    volumes: ["scanner-data:/var/lib/clamav"]
+    restart: "no"
+volumes:
+  storage-data:
+  scanner-data:

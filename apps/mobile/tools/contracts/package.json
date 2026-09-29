@@ -1,0 +1,6 @@
+{
+  "name": "field-contract-generator",
+  "private": true,
+  "description": "Isolated generator: its TS5 peer does not change the Expo TS6 application.",
+  "devDependencies": {"openapi-typescript": "7.13.0", "typescript": "5.9.3"}
+}

@@ -1,5 +1,6 @@
 """Exercise the real ASGI server on loopback, then shut it down without touching data."""
 
+import argparse
 import json
 import threading
 import time
@@ -15,7 +16,10 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def main():
-    settings = Settings(_env_file=ROOT / "infrastructure/development/identity/.runtime/api.env")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--field", action="store_true", help="Use the Phase 9 evidence environment")
+    profile = "evidence" if parser.parse_args().field else "identity"
+    settings = Settings(_env_file=ROOT / f"infrastructure/development/{profile}/.runtime/api.env")
     server = uvicorn.Server(
         uvicorn.Config(
             create_app(settings),
@@ -43,6 +47,10 @@ def main():
                 "/health/ready": 200,
                 "/api/v1/auth/me": 401,
                 "/api/v1/admin/health": 401,
+                "/api/v1/parcels": 401,
+                "/api/v1/maps/parcels": 401,
+                "/api/v1/applications": 401,
+                "/api/v1/field/assignments": 401,
                 "/openapi.json": 200,
             }
             for route, status in expected.items():
