@@ -1,0 +1,11 @@
+﻿400: * Session management
+936: * Secure session management
+983: * Device/session information where appropriate
+1389: Do not generate placeholder pseudo-code when implementation code is requested unless I explicitly request pseudo-code.
+1407: 5. Create implementation.
+1657: * Supersession
+1863: # 40. OUTPUT FORMAT FOR EACH DEVELOPMENT SESSION
+1865: At the beginning of each implementation step, return:
+1887: ## Implementation
+2155: After completing Phase 0, stop before writing production implementation code.
+DONE

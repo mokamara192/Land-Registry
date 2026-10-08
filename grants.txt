@@ -1,0 +1,15 @@
+﻿authorization.sql:80: foundation.has_permission(text,text,uuid) TO dlrbvp_api;
+authorization.sql:81: CREATE POLICY own_active_identity ON iam.users FOR SELECT TO dlrbvp_api
+authorization.sql:83: GRANT SELECT(id, issuer, subject, principal_kind, authorization_version) ON iam.users TO dlrbvp_api;
+field-submissions.sql:147: GRANT EXECUTE ON FUNCTION field.mobile(text,text) TO dlrbvp_api;
+field-submissions.sql:149: GRANT USAGE ON SCHEMA field TO dlrbvp_api;
+foundation-tables.sql:28: CREATE POLICY migration_version_api ON foundation.alembic_version FOR SELECT TO dlrbvp_api USING (true);
+foundation-tables.sql:34: GRANT USAGE ON SCHEMA foundation, iam TO dlrbvp_api;
+foundation-tables.sql:35: GRANT SELECT ON foundation.alembic_version TO dlrbvp_api;
+identity-access.sql:334: iam.identity_approve_change(uuid,uuid),iam.identity_capabilities() TO dlrbvp_api;
+identity-review-boundary.sql:45: GRANT EXECUTE ON FUNCTION iam.identity_review_change(uuid) TO dlrbvp_api;
+parcel-spatial.sql:104: TO dlrbvp_api;
+parcel-spatial.sql:106: GRANT USAGE ON SCHEMA gis TO dlrbvp_api;
+registration-reads.sql:63: workflow.registration_version(uuid,integer),workflow.registration_history(uuid,bigint,integer),workflow.registration_search(uuid,uuid,integer) TO dlrbvp_api;
+registration-reads.sql:65: GRANT USAGE ON SCHEMA workflow TO dlrbvp_api;
+DONE

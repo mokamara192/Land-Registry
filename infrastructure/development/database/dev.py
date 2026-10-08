@@ -140,7 +140,7 @@ def prepare() -> None:
 
 def provision_roles(connection: psycopg.Connection) -> None:
     passwords = credentials()["passwords"]
-    for suffix in ("owner", "guard", "identity", "gis", "registration", "field", *LOGINS):
+    for suffix in ("owner", "guard", "identity", "gis", "registration", "field", "citizen", *LOGINS):
         name = "dlrbvp_" + suffix
         existing = connection.execute(
             "SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit "
@@ -172,6 +172,7 @@ def provision_roles(connection: psycopg.Connection) -> None:
     connection.execute("GRANT dlrbvp_gis TO dlrbvp_owner")
     connection.execute("GRANT dlrbvp_registration TO dlrbvp_owner")
     connection.execute("GRANT dlrbvp_field TO dlrbvp_owner")
+    connection.execute("GRANT dlrbvp_citizen TO dlrbvp_owner")
     for suffix in ("api", "worker", "session", "audit"):
         if connection.execute(
             "SELECT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=%s::regrole)",

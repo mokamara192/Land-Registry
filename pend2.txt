@@ -1,0 +1,12 @@
+﻿docs\phase-9\mobile-api-and-security.md:48: Retries reuse exact operation/signature/manifest bytes. Receipt lookup recovers a lost response before attachments are retransmitted. A temporary HTTP quarantine/error remains retryable; only a committed conflict receipt establishes a material conflict state. Cursor pages bind user/device/assignment/policy and expiry. Cursor and receipt updates commit locally together, fence late workers and never overwrite drafts or remove pending work when a snapshot is requested.
+docs\phase-9\README.md:3: Authorized 2026-09-27, continued 2026-09-28. The shared React Native/TypeScript surveyor application for **Android and iOS** and its synthetic backend integration are implemented. Native build/device acceptance remains open, so Phase 9 is not yet fully accepted for field use. Phase 10 has not been authorized or started.
+docs\phase-9\traceability-and-handoff.md:3: Recorded 2026-09-28. The shared Android/iOS surveyor implementation and synthetic backend integration are delivered. **Native build/device acceptance remains open; Phase 9 is not yet fully accepted for field use.** Phase 10 is not authorized. Historical Phase 4–8 results and institutional/legal/operational gates retain their original meaning.
+apps\mobile\src\generated\field-api.d.ts:572: legalEffect: "NOT_RECORDED" | "OPERATIVE" | "PENDING_EFFECT";
+apps\mobile\src\generated\field-api.d.ts:577: proofStatus: "NOT_REQUESTED" | "PENDING_PREPARATION";
+apps\mobile\src\generated\field-api.d.ts:1211: legalEffect: "NOT_RECORDED" | "OPERATIVE" | "PENDING_EFFECT";
+apps\mobile\src\generated\field-api.d.ts:1216: proofStatus: "NOT_REQUESTED" | "PENDING_PREPARATION";
+apps\mobile\src\App.tsx:96: const pending = await work.vault.transaction(tx => tx.list<QueuedSurvey>("queue:"));
+apps\mobile\src\App.tsx:97: for (const submission of pending) {
+apps\mobile\src\App.tsx:117: <Card><Heading>{work.client ? "Online session" : "Offline workspace"}</Heading><Copy>{queue.filter(item => !["ACCEPTED", "CONFLICT"].includes(item.state)).length} submissions pending · {queue.filter(item => item.state === "CONFLICT").length} need review</Copy><Copy>Last assignment refresh: {lastRefresh ? new Date(lastRefresh).toLocaleString() : "Not refreshed"}</Copy>
+apps\mobile\src\App.tsx:129: <Button title="Synchronize pending submissions" disabled={busy || !work.client} onPress={() => run(sync)}/>
+DONE

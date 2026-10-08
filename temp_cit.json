@@ -1,0 +1,156 @@
+﻿[
+    {
+        "name":  "workflow.cases",
+        "owner":  "CMP-02",
+        "mode":  "mutable-root",
+        "purpose":  "Shared case coordination/authorization root; typed details stay in owning tables.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "kind text NOT NULL CHECK (kind IN (\u0027REGISTRATION\u0027,\u0027TRANSFER\u0027,\u0027DISPUTE\u0027,\u0027RESTRICTION\u0027,\u0027CORRECTION\u0027,\u0027CERTIFICATE\u0027,\u0027ADMINISTRATION\u0027))",
+                        "jurisdiction_id uuid NOT NULL",
+                        "policy_version_id uuid NOT NULL",
+                        "state_code text NOT NULL",
+                        "lock_version bigint NOT NULL CHECK (lock_version \u003e 0)",
+                        "prepared_by uuid NOT NULL",
+                        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                    ],
+        "constraints":  [
+
+                        ]
+    },
+    {
+        "name":  "workflow.applications",
+        "owner":  "CMP-02",
+        "mode":  "mutable-root",
+        "purpose":  "LandRegistrationApplication root; draft/proposed parcels do not reserve land.",
+        "columns":  [
+                        "case_id uuid PRIMARY KEY",
+                        "reference text NOT NULL UNIQUE",
+                        "applicant_party_id uuid NOT NULL",
+                        "current_version_id uuid"
+                    ],
+        "constraints":  [
+
+                        ]
+    },
+    {
+        "name":  "registry.land_rights",
+        "owner":  "CMP-05",
+        "mode":  "mutable-root",
+        "purpose":  "Stable right/right-set on one parcel; multiple layered rights may coexist.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "parcel_id uuid NOT NULL",
+                        "right_kind text NOT NULL CHECK (right_kind IN (\u0027OWNERSHIP\u0027,\u0027LEASE\u0027,\u0027OTHER_VALIDATED_RIGHT\u0027))",
+                        "record_head_id uuid",
+                        "operative_version_id uuid",
+                        "lock_version bigint NOT NULL CHECK (lock_version \u003e 0)",
+                        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                    ],
+        "constraints":  [
+                            "UNIQUE (parcel_id, id)"
+                        ]
+    },
+    {
+        "name":  "registry.right_versions",
+        "owner":  "CMP-05",
+        "mode":  "immutable",
+        "purpose":  "Complete approved rights snapshot; pending recording and operative legal effect remain distinct.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "right_id uuid NOT NULL",
+                        "revision integer NOT NULL CHECK (revision \u003e 0)",
+                        "predecessor_id uuid",
+                        "tenure_type_id uuid NOT NULL",
+                        "interest_model text NOT NULL CHECK (interest_model IN (\u0027SOLE\u0027,\u0027FRACTIONAL\u0027,\u0027UNDIVIDED\u0027,\u0027COLLECTIVE\u0027))",
+                        "right_state text NOT NULL CHECK (right_state IN (\u0027ACTIVE\u0027,\u0027CLOSED\u0027,\u0027SUSPENDED\u0027))",
+                        "claimed_valid_from timestamptz NOT NULL",
+                        "claimed_valid_until timestamptz",
+                        "decision_id uuid NOT NULL",
+                        "manifest_id uuid NOT NULL"
+                    ],
+        "constraints":  [
+                            "UNIQUE (right_id, revision)",
+                            "UNIQUE (right_id, id)",
+                            "CHECK ((revision = 1 AND predecessor_id IS NULL) OR (revision \u003e 1 AND predecessor_id IS NOT NULL))",
+                            "CHECK (claimed_valid_until IS NULL OR claimed_valid_until \u003e claimed_valid_from)"
+                        ]
+    },
+    {
+        "name":  "registry.ownership_interests",
+        "owner":  "CMP-05",
+        "mode":  "immutable",
+        "purpose":  "OwnershipInterest in a precise right version; exact fractions only where applicable.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "right_version_id uuid NOT NULL",
+                        "party_id uuid NOT NULL",
+                        "party_version_id uuid NOT NULL",
+                        "capacity_code text NOT NULL",
+                        "fraction_numerator numeric(38,0)",
+                        "fraction_denominator numeric(38,0)",
+                        "manifest_id uuid NOT NULL"
+                    ],
+        "constraints":  [
+                            "UNIQUE (right_version_id, party_id, capacity_code)",
+                            "CHECK ((fraction_numerator IS NULL AND fraction_denominator IS NULL) OR (fraction_numerator IS NOT NULL AND fraction_denominator IS NOT NULL AND fraction_numerator \u003e 0 AND fraction_denominator \u003e 0 AND fraction_numerator \u003c= fraction_denominator AND fraction_numerator \u003c\u003e \u0027NaN\u0027::numeric AND fraction_denominator \u003c\u003e \u0027NaN\u0027::numeric))"
+                        ]
+    },
+    {
+        "name":  "registry.certificates",
+        "owner":  "CMP-08",
+        "mode":  "mutable-root",
+        "purpose":  "Issuance coordination and publication root; lifecycle and proof processing are independent.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "parcel_id uuid NOT NULL",
+                        "case_id uuid NOT NULL",
+                        "verification_reference uuid NOT NULL UNIQUE",
+                        "official_number text UNIQUE",
+                        "predecessor_certificate_id uuid",
+                        "preparation_state text NOT NULL CHECK (preparation_state IN (\u0027AUTHORIZED\u0027,\u0027PREPARING\u0027,\u0027PENDING_PROOF\u0027,\u0027PREPARED\u0027,\u0027FAILED\u0027,\u0027INELIGIBLE\u0027))",
+                        "issued_at timestamptz",
+                        "published_at timestamptz",
+                        "current_lifecycle_event_id uuid",
+                        "signed_document_version_id uuid",
+                        "signature_id uuid",
+                        "template_document_version_id uuid NOT NULL",
+                        "issuance_decision_id uuid NOT NULL",
+                        "lock_version bigint NOT NULL CHECK (lock_version \u003e 0)",
+                        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                    ],
+        "constraints":  [
+                            "UNIQUE (parcel_id, id)",
+                            "CHECK (predecessor_certificate_id IS NULL OR predecessor_certificate_id \u003c\u003e id)",
+                            "CHECK (issued_at IS NULL OR (signed_document_version_id IS NOT NULL AND signature_id IS NOT NULL AND current_lifecycle_event_id IS NOT NULL))",
+                            "CHECK (published_at IS NULL OR (issued_at IS NOT NULL AND published_at \u003e= issued_at))"
+                        ]
+    },
+    {
+        "name":  "ops.notifications",
+        "owner":  "CMP-11",
+        "mode":  "mutable-technical",
+        "purpose":  "Notification receipt and delivery status; payload contains only approved minimal template context.",
+        "columns":  [
+                        "id uuid PRIMARY KEY",
+                        "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "domain_event_id uuid NOT NULL",
+                        "recipient_id uuid NOT NULL",
+                        "channel text NOT NULL CHECK (channel IN (\u0027IN_APP\u0027,\u0027EMAIL\u0027,\u0027PUSH\u0027,\u0027SMS\u0027))",
+                        "template_code text NOT NULL",
+                        "private_manifest_id uuid NOT NULL",
+                        "state text NOT NULL CHECK (state IN (\u0027PENDING\u0027,\u0027DELIVERED\u0027,\u0027FAILED\u0027,\u0027SUPPRESSED\u0027))",
+                        "read_at timestamptz",
+                        "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                        "delivery_job_id uuid"
+                    ],
+        "constraints":  [
+                            "UNIQUE (domain_event_id, recipient_id, channel, template_code)"
+                        ]
+    }
+]

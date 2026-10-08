@@ -1,0 +1,102 @@
+﻿{
+    "name":  "ops.notifications",
+    "owner":  "CMP-11",
+    "mode":  "mutable-technical",
+    "purpose":  "Notification receipt and delivery status; payload contains only approved minimal template context.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "domain_event_id uuid NOT NULL",
+                    "recipient_id uuid NOT NULL",
+                    "channel text NOT NULL CHECK (channel IN (\u0027IN_APP\u0027,\u0027EMAIL\u0027,\u0027PUSH\u0027,\u0027SMS\u0027))",
+                    "template_code text NOT NULL",
+                    "private_manifest_id uuid NOT NULL",
+                    "state text NOT NULL CHECK (state IN (\u0027PENDING\u0027,\u0027DELIVERED\u0027,\u0027FAILED\u0027,\u0027SUPPRESSED\u0027))",
+                    "read_at timestamptz",
+                    "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "delivery_job_id uuid"
+                ],
+    "constraints":  [
+                        "UNIQUE (domain_event_id, recipient_id, channel, template_code)"
+                    ]
+}
+{
+    "name":  "workflow.case_events",
+    "owner":  "CMP-02",
+    "mode":  "immutable",
+    "purpose":  "Attributable transitions, assignments and corrections; case.state_code is a rebuildable head.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "case_id uuid NOT NULL",
+                    "sequence bigint NOT NULL CHECK (sequence \u003e 0)",
+                    "from_state text",
+                    "to_state text NOT NULL",
+                    "action_code text NOT NULL",
+                    "actor_id uuid NOT NULL",
+                    "manifest_id uuid NOT NULL",
+                    "policy_version_id uuid NOT NULL"
+                ],
+    "constraints":  [
+                        "UNIQUE (case_id, sequence)"
+                    ]
+}
+{
+    "name":  "ops.notification_preferences",
+    "owner":  "CMP-11",
+    "mode":  "mutable-root",
+    "purpose":  "Versioned channel consent and protected destination/device evidence.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "user_id uuid NOT NULL",
+                    "channel text NOT NULL CHECK (channel IN (\u0027IN_APP\u0027,\u0027EMAIL\u0027,\u0027PUSH\u0027,\u0027SMS\u0027))",
+                    "revision bigint NOT NULL CHECK (revision \u003e 0)",
+                    "enabled boolean NOT NULL",
+                    "private_manifest_id uuid NOT NULL",
+                    "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                ],
+    "constraints":  [
+                        "UNIQUE (user_id, channel)"
+                    ]
+}
+{
+    "name":  "registry.verification_records",
+    "owner":  "CMP-08",
+    "mode":  "append-retained",
+    "purpose":  "Minimal VerificationRecord with observed lifecycle/confidence and approved retention; no public name search log.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "certificate_id uuid",
+                    "requester_id uuid",
+                    "outcome text NOT NULL CHECK (outcome IN (\u0027VERIFIED\u0027,\u0027ADVERSE\u0027,\u0027PENDING\u0027,\u0027UNAVAILABLE\u0027,\u0027INTEGRITY_FAILED\u0027,\u0027NOT_DISCLOSED\u0027))",
+                    "observed_lifecycle_event_id uuid",
+                    "policy_version_id uuid NOT NULL",
+                    "proof_checked_at timestamptz",
+                    "correlation_id uuid NOT NULL",
+                    "expires_at timestamptz NOT NULL"
+                ],
+    "constraints":  [
+                        "CHECK (observed_lifecycle_event_id IS NULL OR certificate_id IS NOT NULL)"
+                    ]
+}
+{
+    "name":  "workflow.case_parties",
+    "owner":  "CMP-02",
+    "mode":  "immutable",
+    "purpose":  "Attributed applicant/operator/witness/consent/representation evidence by version.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "case_id uuid NOT NULL",
+                    "party_id uuid NOT NULL",
+                    "party_version_id uuid NOT NULL",
+                    "capacity_code text NOT NULL",
+                    "representation_id uuid",
+                    "manifest_id uuid NOT NULL"
+                ],
+    "constraints":  [
+                        "UNIQUE (case_id, party_id, capacity_code, manifest_id)"
+                    ]
+}

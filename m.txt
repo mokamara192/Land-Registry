@@ -1,0 +1,49 @@
+﻿
+
+Length        : 0
+LastWriteTime : 10/6/2026 
+                9:47:53 PM
+
+
+
+
+
+ProcessId   : 69448
+CommandLine : "c:\Users\Sha
+              dooNinja\Docu
+              ments\Land Re
+              gistration\.p
+              robe-venv\Scr
+              ipts\python.e
+              xe" c:\Users\
+              ShadooNinja\.
+              kiro\extensio
+              ns\ms-python.
+              python-2026.4
+              .0-universal\
+              python_files\
+              run-jedi-lang
+              uage-server.p
+              y
+
+ProcessId   : 71084
+CommandLine : "c:\Users\Sha
+              dooNinja\Docu
+              ments\Land Re
+              gistration\.p
+              robe-venv\Scr
+              ipts\python.e
+              xe" c:\Users\
+              ShadooNinja\.
+              kiro\extensio
+              ns\ms-python.
+              python-2026.4
+              .0-universal\
+              python_files\
+              run-jedi-lang
+              uage-server.p
+              y
+
+
+
+DONE

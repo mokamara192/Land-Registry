@@ -11,6 +11,7 @@ from app.core.contracts import ERROR_RESPONSES, HealthResponse
 from app.core.errors import ServiceError
 from app.core.observability import BodyLimit, RequestMetadata, configure_logging
 from app.infrastructure.database import Database
+from app.modules.citizen.routes import router as citizen_router
 from app.modules.field.evidence import Evidence
 from app.modules.field.routes import router as field_router
 from app.modules.field.service import FieldService
@@ -107,5 +108,6 @@ def create_app(settings: Settings | None = None, *, database=None, verifier=None
     app.include_router(identity_administration)
     app.include_router(parcels_router)
     app.include_router(registration_router)
+    app.include_router(citizen_router)
     app.include_router(field_router)
     return app

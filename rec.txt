@@ -1,0 +1,62 @@
+﻿docker : 2026-10-06 
+21:45:59.370 UTC [40] LOG: 
+ redo starts at 0/46F6CFA0
+At line:1 char:1
++ docker logs --tail 8 sl-d
+lrbvp-foundation-dev-databa
+se-1 2>&1 | Out-F ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~
+    + CategoryInfo         
+     : NotSpecified: (202  
+  6-10-06 21:4...s at 0/   
+ 46F6CFA0:String) [], R    
+emoteException
+    + FullyQualifiedErrorI 
+   d : NativeCommandError
+ 
+2026-10-06 21:45:59.370 
+UTC [40] LOG:  invalid 
+record length at 
+0/46F6D0A8: expected at 
+least 24, got 0
+2026-10-06 21:45:59.370 
+UTC [40] LOG:  redo done 
+at 0/46F6D070 system 
+usage: CPU: user: 0.00 s, 
+system: 0.00 s, elapsed: 
+0.00 s
+2026-10-06 21:45:59.606 
+UTC [683] FATAL:  the 
+database system is not yet 
+accepting connections
+2026-10-06 21:45:59.606 
+UTC [683] DETAIL:  
+Consistent recovery state 
+has not been yet reached.
+2026-10-06 21:45:59.795 
+UTC [38] LOG:  checkpoint 
+starting: end-of-recovery 
+immediate wait
+2026-10-06 21:46:00.168 
+UTC [38] LOG:  checkpoint 
+complete: wrote 0 buffers 
+(0.0%), wrote 3 SLRU 
+buffers; 0 WAL file(s) 
+added, 0 removed, 0 
+recycled; write=0.083 s, 
+sync=0.066 s, total=0.445 
+s; sync files=2, 
+longest=0.037 s, 
+average=0.033 s; 
+distance=0 kB, estimate=0 
+kB; lsn=0/46F6D0A8, redo 
+lsn=0/46F6D0A8
+2026-10-06 21:46:00.207 
+UTC [1] LOG:  database 
+system is ready to accept 
+connections
+---hc---
+Up 3 minutes (healthy)
+DONE

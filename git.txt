@@ -1,0 +1,16 @@
+﻿?? .vscode/
+?? git.txt
+?? grants.txt
+?? guards.txt
+?? out1.txt
+?? out2.txt
+?? out3.txt
+?? temp_cit.json
+?? temp_oi.json
+?? temp_p.json
+?? temp_rc.json
+---LOG---
+fbc99a0 second
+761be66 second
+31ef2fa first commit
+DONE

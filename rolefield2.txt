@@ -1,0 +1,6 @@
+apps\api\migrations\assets\field-command-resolution.sql
+apps\api\migrations\assets\field-renewal-audit.sql
+apps\api\migrations\assets\field-resume-pages.sql
+apps\api\migrations\assets\field-security.sql
+apps\api\migrations\assets\field-submission-resolution.sql
+apps\api\migrations\assets\field-submissions.sql

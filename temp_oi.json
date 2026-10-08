@@ -1,0 +1,21 @@
+﻿{
+    "name":  "registry.ownership_interests",
+    "owner":  "CMP-05",
+    "mode":  "immutable",
+    "purpose":  "OwnershipInterest in a precise right version; exact fractions only where applicable.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "right_version_id uuid NOT NULL",
+                    "party_id uuid NOT NULL",
+                    "party_version_id uuid NOT NULL",
+                    "capacity_code text NOT NULL",
+                    "fraction_numerator numeric(38,0)",
+                    "fraction_denominator numeric(38,0)",
+                    "manifest_id uuid NOT NULL"
+                ],
+    "constraints":  [
+                        "UNIQUE (right_version_id, party_id, capacity_code)",
+                        "CHECK ((fraction_numerator IS NULL AND fraction_denominator IS NULL) OR (fraction_numerator IS NOT NULL AND fraction_denominator IS NOT NULL AND fraction_numerator \u003e 0 AND fraction_denominator \u003e 0 AND fraction_numerator \u003c= fraction_denominator AND fraction_numerator \u003c\u003e \u0027NaN\u0027::numeric AND fraction_denominator \u003c\u003e \u0027NaN\u0027::numeric))"
+                    ]
+}

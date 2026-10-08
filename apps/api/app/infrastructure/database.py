@@ -11,7 +11,7 @@ from app.core.config import Settings
 from app.core.errors import ServiceError, unavailable
 from app.modules.identity.tokens import Identity
 
-SCHEMA_HEAD = "0016_field_renewal_audit"
+SCHEMA_HEAD = "0017_citizen_projection"
 
 
 def sign_context(
@@ -80,7 +80,8 @@ class Database:
                         "pg_has_role(current_user,'dlrbvp_identity','MEMBER'), "
                         "pg_has_role(current_user,'dlrbvp_gis','MEMBER'), "
                         "pg_has_role(current_user,'dlrbvp_registration','MEMBER'), "
-                        "pg_has_role(current_user,'dlrbvp_field','MEMBER') "
+                        "pg_has_role(current_user,'dlrbvp_field','MEMBER'), "
+                        "pg_has_role(current_user,'dlrbvp_citizen','MEMBER') "
                         "FROM pg_roles WHERE rolname=current_user"
                     )
                 ).one()
@@ -89,7 +90,18 @@ class Database:
                 ).scalar_one()
                 if (
                     tuple(role)
-                    != ("dlrbvp_api", False, False, False, False, False, False, False, False)
+                    != (
+                        "dlrbvp_api",
+                        False,
+                        False,
+                        False,
+                        False,
+                        False,
+                        False,
+                        False,
+                        False,
+                        False,
+                    )
                     or version != SCHEMA_HEAD
                 ):
                     raise unavailable()

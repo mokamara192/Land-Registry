@@ -1,0 +1,31 @@
+﻿apps\api\.venv\Lib\site-packages\alembic\autogenerate\compare\constraints.py:405: # TODO: for plugins, let's do is_index_sig / is_uq_sig
+apps\api\.venv\Lib\site-packages\alembic\autogenerate\render.py:814: # TODO: for non-ascii colname, assign a "key"
+apps\api\.venv\Lib\site-packages\alembic\ddl\mssql.py:153: # TODO: see why these two alter_columns can't be called
+apps\api\.venv\Lib\site-packages\alembic\ddl\mssql.py:389: # TODO: there can also be a named constraint
+apps\api\.venv\Lib\site-packages\alembic\ddl\mysql.py:268: # TODO: this is not really covered anymore ?
+apps\api\.venv\Lib\site-packages\alembic\ddl\mysql.py:332: # TODO: if SQLA 1.0, make use of "duplicates_index"
+apps\api\.venv\Lib\site-packages\alembic\ddl\postgresql.py:146: # TODO: this seems quite a bad idea for a default that's a SQL
+apps\api\.venv\Lib\site-packages\alembic\operations\base.py:541: In a SQL script context, this value is ``None``. [TODO: verify this]
+apps\api\.venv\Lib\site-packages\alembic\operations\batch.py:292: # TODO: we are skipping unnamed reflected CheckConstraint
+apps\api\.venv\Lib\site-packages\alembic\operations\batch.py:758: raise NotImplementedError("TODO")
+apps\api\.venv\Lib\site-packages\alembic\operations\ops.py:1823: # TODO: make this a little simpler
+apps\api\.venv\Lib\site-packages\alembic\operations\schemaobj.py:135: # TODO: need event tests to ensure the event
+apps\api\.venv\Lib\site-packages\alembic\runtime\migration.py:1306: # TODO: we probably need to look for self.to_ inside of heads,
+apps\api\.venv\Lib\site-packages\alembic\script\base.py:507: todo_heads = [head.revision for head in filtered_heads]
+apps\api\.venv\Lib\site-packages\alembic\script\base.py:509: todo_heads,
+apps\api\.venv\Lib\site-packages\alembic\script\base.py:520: todo_heads = [head.revision for head in filtered_heads]
+apps\api\.venv\Lib\site-packages\alembic\script\base.py:522: todo_heads,
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:880: todo: Deque[Revision] = collections.deque()
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:883: todo.append(target)
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:887: while todo:
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:888: rev = todo.pop()
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:903: todo.append(next_rev)
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:939: todo = {d.revision for d in revisions}
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:946: {d.revision for d in heads if d.revision in todo},
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:971: if candidate in todo:
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:973: todo.remove(candidate)
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:983: if r in todo and r not in current_heads
+apps\api\.venv\Lib\site-packages\alembic\script\revision.py:1020: assert not todo
+apps\api\.venv\Lib\site-packages\alembic\testing\fixtures.py:257: # TODO: make this more flexible about
+apps\api\.venv\Lib\site-packages\alembic\testing\fixtures.py:350: # TODO: conditional comment support
+DONE

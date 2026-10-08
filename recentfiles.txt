@@ -1,0 +1,36 @@
+﻿
+LastWriteTime         Name              
+-------------         ----              
+10/6/2026 11:43:09 PM recentfiles.txt   
+10/6/2026 10:15:19 PM test_backend.log  
+10/6/2026 10:01:07 PM status.txt        
+10/6/2026 9:58:57 PM  testpid.txt       
+10/6/2026 9:57:26 PM  dtest.txt         
+10/6/2026 9:55:27 PM  m.txt             
+10/6/2026 9:52:59 PM  pyrun.txt         
+10/6/2026 9:51:17 PM  tick.txt          
+10/6/2026 9:47:21 PM  nodes.txt         
+10/6/2026 9:46:24 PM  rec.txt           
+10/6/2026 9:45:14 PM  hc.txt            
+10/6/2026 9:43:57 PM  up.log            
+10/6/2026 9:40:42 PM  dps.txt           
+10/6/2026 9:38:53 PM  insp2.txt         
+10/6/2026 9:36:17 PM  compose.txt       
+10/6/2026 9:36:14 PM  insp.txt          
+10/6/2026 9:34:26 PM  devpy.txt         
+10/6/2026 9:32:09 PM  pg.txt            
+10/6/2026 9:29:29 PM  quick.txt         
+10/6/2026 9:28:16 PM  py.txt            
+10/6/2026 9:26:33 PM  proc.txt          
+10/6/2026 9:25:37 PM  testpid_tc.txt    
+10/6/2026 9:24:58 PM  test_mobile.log   
+10/6/2026 9:24:46 PM  testpid_mobile.txt
+10/6/2026 9:24:13 PM  test_backend.err  
+10/6/2026 9:22:54 PM  docker.txt        
+10/6/2026 9:22:08 PM  run.txt           
+10/6/2026 9:19:17 PM  pend2.txt         
+10/6/2026 9:19:08 PM  kiro.txt          
+10/6/2026 9:17:26 PM  summgrant.txt     
+
+
+

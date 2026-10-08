@@ -1,0 +1,41 @@
+﻿field-command-resolution.sql:50: INSERT INTO field.mobile_challenges(id,user_id,public_key,challenge,expires_at)
+field-command-resolution.sql:57: IF challenge.public_key IS DISTINCT FROM decode(p->>'publicKey','base64') THEN RAISE EXCEPTION 'Key differs' USING ERRCODE='42501'; END IF;
+field-command-resolution.sql:62: INSERT INTO field.devices(id,user_id,public_key_evidence_id,state,key_version) VALUES(device,actor,document,'ACTIVE',1);
+field-command-resolution.sql:63: INSERT INTO field.mobile_keys(device_id,challenge_id,public_key) VALUES(device,challenge.id,challenge.public_key);
+field-command-resolution.sql:71: 'publicKey',encode(challenge.public_key,'base64'));
+field-command-resolution.sql:79: 'sequence',s.sync_sequence::text,'state',s.state,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(p->>'deviceId')::uuid));
+field-commands.sql:48: INSERT INTO field.mobile_challenges(id,user_id,public_key,challenge,expires_at)
+field-commands.sql:55: IF challenge.public_key IS DISTINCT FROM decode(p->>'publicKey','base64') THEN RAISE EXCEPTION 'Key differs' USING ERRCODE='42501'; END IF;
+field-commands.sql:60: INSERT INTO field.devices(id,user_id,public_key_evidence_id,state,key_version) VALUES(device,actor,document,'ACTIVE',1);
+field-commands.sql:61: INSERT INTO field.mobile_keys(device_id,challenge_id,public_key) VALUES(device,challenge.id,challenge.public_key);
+field-commands.sql:69: 'publicKey',encode(challenge.public_key,'base64'));
+field-commands.sql:77: 'sequence',s.sync_sequence::text,'state',s.state,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(p->>'deviceId')::uuid));
+field-renewal-audit.sql:51: INSERT INTO field.mobile_challenges(id,user_id,public_key,challenge,expires_at)
+field-renewal-audit.sql:58: IF challenge.public_key IS DISTINCT FROM decode(p->>'publicKey','base64') THEN RAISE EXCEPTION 'Key differs' USING ERRCODE='42501'; END IF;
+field-renewal-audit.sql:63: INSERT INTO field.devices(id,user_id,public_key_evidence_id,state,key_version) VALUES(device,actor,document,'ACTIVE',1);
+field-renewal-audit.sql:64: INSERT INTO field.mobile_keys(device_id,challenge_id,public_key) VALUES(device,challenge.id,challenge.public_key);
+field-renewal-audit.sql:72: 'publicKey',encode(challenge.public_key,'base64'));
+field-renewal-audit.sql:80: 'sequence',s.sync_sequence::text,'state',s.state,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(p->>'deviceId')::uuid));
+field-renewal-audit.sql:107: SELECT em.id INTO manifest FROM evidence.manifests em JOIN field.devices enrolled ON enrolled.public_key_evidence_id=em.manifest_document_version_id WHERE enrolled.id=upload.device_id AND em.schema_code='SL-DLRBVP_DEVICE_ENROLLMENT_V1';
+field-resume-pages.sql:51: INSERT INTO field.mobile_challenges(id,user_id,public_key,challenge,expires_at)
+field-resume-pages.sql:58: IF challenge.public_key IS DISTINCT FROM decode(p->>'publicKey','base64') THEN RAISE EXCEPTION 'Key differs' USING ERRCODE='42501'; END IF;
+field-resume-pages.sql:63: INSERT INTO field.devices(id,user_id,public_key_evidence_id,state,key_version) VALUES(device,actor,document,'ACTIVE',1);
+field-resume-pages.sql:64: INSERT INTO field.mobile_keys(device_id,challenge_id,public_key) VALUES(device,challenge.id,challenge.public_key);
+field-resume-pages.sql:72: 'publicKey',encode(challenge.public_key,'base64'));
+field-resume-pages.sql:80: 'sequence',s.sync_sequence::text,'state',s.state,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(p->>'deviceId')::uuid));
+field-resume-pages.sql:225: 'serverVersionId',s.submitted_version_id,'attachments',docs,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)); END IF;
+field-resume-pages.sql:226: IF p->>'keySha256' IS DISTINCT FROM (SELECT encode(public.digest(public_key,'sha256'),'hex') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)
+field-submission-resolution.sql:58: 'serverVersionId',s.submitted_version_id,'attachments',docs,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)); END IF;
+field-submission-resolution.sql:59: IF p->>'keySha256' IS DISTINCT FROM (SELECT encode(public.digest(public_key,'sha256'),'hex') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)
+field-submissions.sql:56: 'serverVersionId',s.submitted_version_id,'attachments',docs,'publicKey',(SELECT encode(public_key,'base64') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)); END IF;
+field-submissions.sql:57: IF p->>'keySha256' IS DISTINCT FROM (SELECT encode(public.digest(public_key,'sha256'),'hex') FROM field.mobile_keys WHERE device_id=(m->>'deviceId')::uuid)
+field-tables.sql:13: public_key bytea NOT NULL CHECK(octet_length(public_key)=32),
+field-tables.sql:20: public_key bytea NOT NULL CHECK(octet_length(public_key)=32),
+registration-commands.sql:163: INSERT INTO workflow.public_notices(id,case_id,approved_document_version_id,publication_manifest_id,opens_at,closes_at,policy_version_id)
+registration-commands.sql:165: UPDATE workflow.registration_cases SET notice_id=notice WHERE case_id=target; next_state:='PUBLIC_NOTICE';
+registration-commands.sql:167: IF c.state_code NOT IN ('PUBLIC_NOTICE','OBJECTION_RECEIVED','AWAITING_APPROVAL','APPROVED') THEN RAISE EXCEPTION 'Objection intake unavailable' USING ERRCODE='40001'; END IF;
+registration-commands.sql:181: WHEN profile.notice_seconds>0 THEN 'PUBLIC_NOTICE' ELSE 'DOCUMENT_VERIFICATION' END;
+registration-commands.sql:183: IF c.state_code NOT IN ('UNDER_REVIEW','SURVEY_REQUIRED','SURVEY_COMPLETED','DOCUMENT_VERIFICATION','PUBLIC_NOTICE','AWAITING_APPROVAL','APPROVED') THEN
+registration-commands.sql:187: IF c.state_code NOT IN ('DOCUMENT_VERIFICATION','PUBLIC_NOTICE') THEN RAISE EXCEPTION 'Readiness transition unavailable' USING ERRCODE='40001'; END IF;
+registration-security.sql:12: 'workflow.tasks','workflow.case_events','workflow.decisions','workflow.public_notices','workflow.objections',
+DONE

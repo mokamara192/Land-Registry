@@ -1,0 +1,23 @@
+﻿python.exe : usage: dev.py 
+[-h] {up,migrate,status,sto
+p,test,verify-preservation}
+ ...
+At line:1 char:1
++ & 'apps\api\.venv\Scripts
+\python.exe' 'infrastructur
+e/development/dat ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
+    + CategoryInfo         
+     : NotSpecified: (usa  
+  ge: dev.py [...eservat   
+ ion} ...:String) [], R    
+emoteException
+    + FullyQualifiedErrorI 
+   d : NativeCommandError
+ 
+dev.py: error: the 
+following arguments are 
+required: command
+EXIT=2

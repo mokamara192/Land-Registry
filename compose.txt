@@ -1,0 +1,2 @@
+﻿infrastructure\development\database\compose.yaml:12: "ports": ["127.0.0.1:55432:5432"],
+DONE

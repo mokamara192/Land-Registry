@@ -1,0 +1,7 @@
+
+> sl-dlrbvp-mobile@0.9.0 typecheck
+> tsc --noEmit
+
+src/native/citizen.ts(31,13): error TS7022: 'query' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+src/native/citizen.ts(34,13): error TS7022: 'page' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+EXIT=0 

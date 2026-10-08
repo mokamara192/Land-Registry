@@ -1,0 +1,11 @@
+﻿specs
+specs\sl-dlrbvp-phase0
+specs\sl-dlrbvp-phase1
+specs\sl-dlrbvp-phase0\.config.kiro
+specs\sl-dlrbvp-phase0\design.md
+specs\sl-dlrbvp-phase0\requirements.md
+specs\sl-dlrbvp-phase0\tasks.md
+specs\sl-dlrbvp-phase1\.config.kiro
+specs\sl-dlrbvp-phase1\design.md
+specs\sl-dlrbvp-phase1\requirements.md
+DONE

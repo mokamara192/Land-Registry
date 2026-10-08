@@ -9,6 +9,7 @@ import { saveDraft } from "./domain/surveys.ts";
 import { synchronize } from "./domain/sync.ts";
 import type { Assignment, Draft, QueuedSurvey } from "./domain/types.ts";
 import { SurveyEditor } from "./ui/SurveyEditor.tsx";
+import { CitizenWorkspace } from "./ui/CitizenWorkspace.tsx";
 import { Button, Card, Copy, Heading, Busy, styles } from "./ui/components.tsx";
 
 type OpenWork = { vault: Vault; principalId: string; session: Session | null; client: FieldClient | null };
@@ -18,6 +19,7 @@ export default function App() {
   const [assignments, setAssignments] = useState<Assignment[]>([]), [queue, setQueue] = useState<QueuedSurvey[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null), [lastRefresh, setLastRefresh] = useState<string | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [workspace, setWorkspace] = useState(false), [citizen, setCitizen] = useState(false);
   const [obscured, setObscured] = useState(AppState.currentState !== "active");
   const flush = useRef<() => Promise<unknown>>(async () => {});
   const background = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,15 +105,21 @@ export default function App() {
     await refreshLocal(work);
   }
   return <SafeAreaProvider><SafeAreaView style={styles.page}>
+    {citizen ? <CitizenWorkspace onExit={() => setCitizen(false)} obscured={obscured}/> :
     <View style={{ flex: 1, opacity: obscured ? 0 : 1 }} pointerEvents={obscured ? "none" : "auto"} accessibilityElementsHidden={obscured} importantForAccessibility={obscured ? "no-hide-descendants" : "auto"}>
-    <View style={styles.header}><Text style={styles.eyebrow}>SIERRA LEONE · LAND REGISTRY</Text><Text style={styles.title}>Field surveys</Text><Text style={styles.subtitle}>Synthetic development · surveyor workspace</Text></View>
+    <View style={styles.header}><Text style={styles.eyebrow}>SIERRA LEONE · LAND REGISTRY</Text>
+      <Text style={styles.title}>{workspace ? "Field surveys" : "Choose workspace"}</Text>
+      <Text style={styles.subtitle}>{workspace ? "Synthetic development · surveyor workspace" : "One application · permission-aware workspaces"}</Text></View>
     {work && draft ? <SurveyEditor key={draft.surveyId} initial={draft} vault={work.vault} principalId={work.principalId} obscured={obscured}
       registerFlush={value => { flush.current = value; }} onBack={() => { setDraft(null); void refreshLocal(work); }}/>
       : <ScrollView contentContainerStyle={styles.content}>
         {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
         {busy && <Busy message="Working… Saved evidence stays on this device."/>}
-        {!work ? <>
-          <Card><Heading>Your fieldwork, preserved</Heading><Copy>Sign in to prepare assigned surveys, then capture boundaries, photos and notes in the field.</Copy><Button title="Sign in securely" disabled={busy} onPress={() => run(() => open(true))}/><Button title="Unlock saved offline work" secondary disabled={busy} onPress={() => run(() => open(false))}/></Card>
+        {!workspace ? <>
+          <Card><Heading>Choose your workspace</Heading><Copy>Surveyors capture assigned fieldwork offline. Citizens follow applications, properties, certificates and updates, and verify certificate QR codes.</Copy><Button title="Citizen workspace" disabled={busy} onPress={() => setCitizen(true)}/><Button title="Surveyor workspace" secondary disabled={busy} onPress={() => setWorkspace(true)}/></Card>
+          <Copy>This choice only selects the interface. The registry decides what each signed-in account may see.</Copy>
+        </> : !work ? <>
+          <Card><Heading>Your fieldwork, preserved</Heading><Copy>Sign in to prepare assigned surveys, then capture boundaries, photos and notes in the field.</Copy><Button title="Sign in securely" disabled={busy} onPress={() => run(() => open(true))}/><Button title="Unlock saved offline work" secondary disabled={busy} onPress={() => run(() => open(false))}/><Button title="Switch workspace" secondary disabled={busy} onPress={() => setWorkspace(false)}/></Card>
           <Copy>Offline capture needs a prepared assignment and an unexpired authorization. Signing out locks saved work without deleting it.</Copy>
         </> : <>
           <Card><Heading>{work.client ? "Online session" : "Offline workspace"}</Heading><Copy>{queue.filter(item => !["ACCEPTED", "CONFLICT"].includes(item.state)).length} submissions pending · {queue.filter(item => item.state === "CONFLICT").length} need review</Copy><Copy>Last assignment refresh: {lastRefresh ? new Date(lastRefresh).toLocaleString() : "Not refreshed"}</Copy>
@@ -130,7 +138,7 @@ export default function App() {
           <Button title="Lock and sign out" secondary disabled={busy} onPress={() => run(lock)}/>
         </>}
       </ScrollView>}
-    </View>
-    {obscured && <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: "#f4f6ef", justifyContent: "center", padding: 24 }}><Text style={styles.title}>Fieldwork protected</Text></View>}
+    </View>}
+    {!citizen && obscured && <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: "#f4f6ef", justifyContent: "center", padding: 24 }}><Text style={styles.title}>Fieldwork protected</Text></View>}
   </SafeAreaView></SafeAreaProvider>;
 }

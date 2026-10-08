@@ -1,0 +1,41 @@
+589:        /** Envelope[Assignments] */
+590:        Envelope_Assignments_: {
+603:        /** Envelope[CasePage] */
+604:        Envelope_CasePage_: {
+617:        /** Envelope[CertificatePage] */
+618:        Envelope_CertificatePage_: {
+631:        /** Envelope[Challenge] */
+632:        Envelope_Challenge_: {
+645:        /** Envelope[ChunkReceipt] */
+646:        Envelope_ChunkReceipt_: {
+659:        /** Envelope[Delta] */
+660:        Envelope_Delta_: {
+673:        /** Envelope[Detail] */
+674:        Envelope_Detail_: {
+687:        /** Envelope[Device] */
+688:        Envelope_Device_: {
+701:        /** Envelope[HistoryPage] */
+702:        Envelope_HistoryPage_: {
+715:        /** Envelope[NotificationPage] */
+716:        Envelope_NotificationPage_: {
+729:        /** Envelope[OfflineGrant] */
+730:        Envelope_OfflineGrant_: {
+743:        /** Envelope[PropertyPage] */
+744:        Envelope_PropertyPage_: {
+757:        /** Envelope[Receipt] */
+758:        Envelope_Receipt_: {
+771:        /** Envelope[SubmissionVersion] */
+772:        Envelope_SubmissionVersion_: {
+785:        /** Envelope[Summary] */
+786:        Envelope_Summary_: {
+799:        /** Envelope[Union[Receipt, NoneType]] */
+800:        Envelope_Union_Receipt__NoneType__: {
+813:        /** Envelope[UploadStatus] */
+814:        Envelope_UploadStatus_: {
+827:        /** Envelope[VerificationResult] */
+828:        Envelope_VerificationResult_: {
+1519:                    "application/json": components["schemas"]["Envelope_CasePage_"];
+1587:                    "application/json": components["schemas"]["Envelope_PropertyPage_"];
+1655:                    "application/json": components["schemas"]["Envelope_CertificatePage_"];
+1723:                    "application/json": components["schemas"]["Envelope_NotificationPage_"];
+1790:                    "application/json": components["schemas"]["Envelope_VerificationResult_"];

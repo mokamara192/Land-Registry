@@ -1,0 +1,17 @@
+﻿C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\App.tsx
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\delta.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\geometry.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\offline.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\store.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\surveys.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\sync.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\domain\types.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\generated\field-api.d.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\native\auth.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\native\clock.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\native\config.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\native\transport.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\native\vault.ts
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\ui\BoundaryMap.tsx
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\ui\components.tsx
+C:\Users\ShadooNinja\Desktop\Digital Land Registry\apps\mobile\src\ui\SurveyEditor.tsx

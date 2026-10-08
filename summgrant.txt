@@ -1,0 +1,5 @@
+﻿registration-commands.sql:227: result:=workflow.registration_summary(target);
+registration-guards.sql:144: CREATE FUNCTION workflow.registration_summary(target uuid) RETURNS jsonb
+registration-reads.sql:5: result:=workflow.registration_summary(target);
+registration-reads.sql:46: SELECT COALESCE(jsonb_agg(workflow.registration_summary(id) ORDER BY id),'[]') INTO rows FROM
+DONE

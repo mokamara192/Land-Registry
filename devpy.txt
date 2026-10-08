@@ -1,0 +1,41 @@
+﻿3: import argparse
+4: import csv
+5: import hashlib
+6: import json
+7: import os
+8: import secrets
+9: import subprocess
+10: import sys
+11: import time
+12: import uuid
+13: from pathlib import Path
+15: import psycopg
+16: from psycopg import sql
+17: from sqlalchemy import URL
+70: def connection_options(database: str = "postgres", role: str = "postgres") -> dict:
+73: host="127.0.0.1",
+74: port=55432,
+78: connect_timeout=5,
+84: options = connection_options(database, role)
+89: host=options["host"],
+90: port=options["port"],
+131: environment="synthetic-development-only",
+141: def provision_roles(connection: psycopg.Connection) -> None:
+145: existing = connection.execute(
+160: connection.execute(
+164: connection.execute(
+169: connection.execute("GRANT dlrbvp_owner TO dlrbvp_migrator")
+170: connection.execute("GRANT dlrbvp_guard TO dlrbvp_owner")
+171: connection.execute("GRANT dlrbvp_identity TO dlrbvp_owner")
+172: connection.execute("GRANT dlrbvp_gis TO dlrbvp_owner")
+173: connection.execute("GRANT dlrbvp_registration TO dlrbvp_owner")
+174: connection.execute("GRANT dlrbvp_field TO dlrbvp_owner")
+176: if connection.execute(
+185: # Require the preserved credentials to work over the published TCP connection as well.
+188: with psycopg.connect(**connection_options()) as connection:
+189: connection.execute("SELECT 1")
+200: with psycopg.connect(**connection_options(), autocommit=True) as connection:
+201: provision_roles(connection)
+202: existing = connection.execute(
+208: connection.execute(
+DONE

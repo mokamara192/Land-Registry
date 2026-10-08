@@ -1,0 +1,21 @@
+﻿{
+    "name":  "registry.parcels",
+    "owner":  "CMP-03",
+    "mode":  "mutable-root",
+    "purpose":  "Stable Parcel identity and shared exclusive coordination row; pointers are derived current state.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "official_number text UNIQUE",
+                    "jurisdiction_id uuid NOT NULL",
+                    "land_use_type_id uuid",
+                    "record_state text NOT NULL CHECK (record_state IN (\u0027PROVISIONAL\u0027,\u0027REGISTERED\u0027,\u0027RETIRED\u0027,\u0027INCIDENT_HELD\u0027))",
+                    "current_boundary_id uuid",
+                    "lock_version bigint NOT NULL CHECK (lock_version \u003e 0)",
+                    "registered_decision_id uuid",
+                    "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                ],
+    "constraints":  [
+                        "CHECK (record_state \u003c\u003e \u0027REGISTERED\u0027 OR (official_number IS NOT NULL AND current_boundary_id IS NOT NULL AND registered_decision_id IS NOT NULL))"
+                    ]
+}

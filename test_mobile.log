@@ -1,0 +1,27 @@
+
+> sl-dlrbvp-mobile@0.9.0 test
+> node --experimental-strip-types --test tests/*.test.ts
+
+✔ delta snapshot keeps unsent work and commits cursor with scoped receipt (15.1235ms)
+✔ temporary quarantine response remains retryable without changing signed evidence (6.8516ms)
+✔ offline scope, expiry, reboot, monotonic and wall-clock rollback fail closed (1.62ms)
+✔ signed bytes exclude local paths and remain immutable when a draft changes (6.3485ms)
+✔ lost server acknowledgement recovers after local restart without uploading twice (13.1611ms)
+✔ revocation preserves work and does not upload; explicit later authorization can retry (3.4092ms)
+✔ a conflict keeps the exact signed candidate and its server version (5.7318ms)
+✔ late worker cannot replace a newer worker's committed receipt (2.9869ms)
+✔ an interrupted transaction does not acknowledge or erase queued work (1.4738ms)
+✔ boundary closure retains source observations and rejects fabricated/mixed frames (1.1027ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1205.0479
+npm notice
+npm notice New major version of npm available! 11.19.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice

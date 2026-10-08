@@ -38,7 +38,7 @@ export class Session {
     const tokens = await AuthSession.exchangeCodeAsync({ clientId: config.clientId, redirectUri: config.redirectUri,
       code: response.params.code, extraParams: { code_verifier: request.codeVerifier } }, discovery);
     const principal = await Session.identify(tokens.accessToken);
-    if (principal.principalKind !== "HUMAN") throw new Error("A surveyor account is required.");
+    if (principal.principalKind !== "HUMAN") throw new Error("A human registry account is required.");
     const session = new Session(principal, discovery); session.tokens = tokens;
     await session.persist();
     await SecureStore.setItemAsync(rememberKey, JSON.stringify({ principalId: principal.id, issuer: config.issuer }));

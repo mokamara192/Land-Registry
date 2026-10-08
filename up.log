@@ -1,0 +1,32 @@
+﻿python.exe :  Container sl-
+dlrbvp-foundation-dev-datab
+ase-1 Starting 
+At line:1 char:1
++ & 'apps\api\.venv\Scripts
+\python.exe' 'infrastructur
+e/development/dat ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
+    + CategoryInfo         
+     : NotSpecified: ( Co  
+  ntainer sl-d...ase-1 S   
+ tarting :String) [], R    
+emoteException
+    + FullyQualifiedErrorI 
+   d : NativeCommandError
+ 
+ Container sl-dlrbvp-founda
+tion-dev-database-1 
+Started 
+ Container sl-dlrbvp-founda
+tion-dev-database-1 
+Waiting 
+container sl-dlrbvp-foundat
+ion-dev-database-1 is 
+unhealthy
+Database operation failed 
+(CalledProcessError); 
+inspect restricted local 
+state.
+EXIT=1

@@ -1,0 +1,6 @@
+﻿project=sldlrbvp
+config=C:\Users\ShadooNinja\Documents\Land Registration\infrastructure\docker\compose.yaml
+workdir=C:\Users\ShadooNinja\Documents\Land Registration\infrastructure\docker
+hostport=5432
+created=2026-10-04T00:12:43.830558829Z
+DONE

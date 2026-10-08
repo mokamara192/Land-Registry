@@ -1,0 +1,6 @@
+3:import { CameraView, useCameraPermissions } from "expo-camera";
+21:  const [permission, requestPermission] = useCameraPermissions(), camera = useRef<CameraView>(null);
+75:    const picture = await camera.current?.takePictureAsync({ quality: 0.8, exif: false });
+140:      <CameraView ref={camera} style={{ flex: 1 }} facing="back" mode="picture"/>
+apps\mobile\src\domain\delta.ts
+apps\mobile\src\domain\types.ts

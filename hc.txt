@@ -1,0 +1,149 @@
+﻿Up 2 minutes (unhealthy)
+---logs---
+docker : 2026-10-06 
+21:44:17.810 UTC [346] 
+FATAL:  the database 
+system is starting up
+At line:1 char:176
++ ... tf8 hc.txt; docker 
+logs --tail 30 sl-dlrbvp-fo
+undation-dev-database-1 ...
++                 ~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo         
+     : NotSpecified: (202  
+  6-10-06 21:4... is sta   
+ rting up:String) [], R    
+emoteException
+    + FullyQualifiedErrorI 
+   d : NativeCommandError
+ 
+2026-10-06 21:44:19.003 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 100.00 s, 
+current path: 
+./base/176616/4157
+2026-10-06 21:44:20.448 
+UTC [354] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:22.746 
+UTC [362] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:25.029 
+UTC [370] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:27.432 
+UTC [378] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:29.007 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 110.01 s, 
+current path: 
+./base/138777/3602
+2026-10-06 21:44:29.670 
+UTC [387] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:32.092 
+UTC [395] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:34.254 
+UTC [403] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:36.585 
+UTC [411] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:38.937 
+UTC [419] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:38.997 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 120.00 s, 
+current path: 
+./base/242458/2601_fsm
+2026-10-06 21:44:41.142 
+UTC [427] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:43.400 
+UTC [435] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:45.909 
+UTC [443] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:48.367 
+UTC [451] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:49.009 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 130.01 s, 
+current path: 
+./base/49174/51575
+2026-10-06 21:44:50.629 
+UTC [459] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:53.002 
+UTC [467] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:55.193 
+UTC [475] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:57.426 
+UTC [483] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:44:59.010 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 140.01 s, 
+current path: 
+./base/117854/119523
+2026-10-06 21:45:00.083 
+UTC [490] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:45:02.396 
+UTC [498] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:45:04.841 
+UTC [506] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:45:07.499 
+UTC [514] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:45:09.004 
+UTC [40] LOG:  syncing 
+data directory (fsync), 
+elapsed time: 150.00 s, 
+current path: 
+./base/72315/76584
+2026-10-06 21:45:10.103 
+UTC [522] FATAL:  the 
+database system is 
+starting up
+2026-10-06 21:45:12.500 
+UTC [531] FATAL:  the 
+database system is 
+starting up

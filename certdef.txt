@@ -1,0 +1,31 @@
+﻿{
+    "name":  "registry.certificates",
+    "owner":  "CMP-08",
+    "mode":  "mutable-root",
+    "purpose":  "Issuance coordination and publication root; lifecycle and proof processing are independent.",
+    "columns":  [
+                    "id uuid PRIMARY KEY",
+                    "created_at timestamptz NOT NULL DEFAULT transaction_timestamp()",
+                    "parcel_id uuid NOT NULL",
+                    "case_id uuid NOT NULL",
+                    "verification_reference uuid NOT NULL UNIQUE",
+                    "official_number text UNIQUE",
+                    "predecessor_certificate_id uuid",
+                    "preparation_state text NOT NULL CHECK (preparation_state IN (\u0027AUTHORIZED\u0027,\u0027PREPARING\u0027,\u0027PENDING_PROOF\u0027,\u0027PREPARED\u0027,\u0027FAILED\u0027,\u0027INELIGIBLE\u0027))",
+                    "issued_at timestamptz",
+                    "published_at timestamptz",
+                    "current_lifecycle_event_id uuid",
+                    "signed_document_version_id uuid",
+                    "signature_id uuid",
+                    "template_document_version_id uuid NOT NULL",
+                    "issuance_decision_id uuid NOT NULL",
+                    "lock_version bigint NOT NULL CHECK (lock_version \u003e 0)",
+                    "updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()"
+                ],
+    "constraints":  [
+                        "UNIQUE (parcel_id, id)",
+                        "CHECK (predecessor_certificate_id IS NULL OR predecessor_certificate_id \u003c\u003e id)",
+                        "CHECK (issued_at IS NULL OR (signed_document_version_id IS NOT NULL AND signature_id IS NOT NULL AND current_lifecycle_event_id IS NOT NULL))",
+                        "CHECK (published_at IS NULL OR (issued_at IS NOT NULL AND published_at \u003e= issued_at))"
+                    ]
+}

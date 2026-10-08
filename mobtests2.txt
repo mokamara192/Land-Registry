@@ -1,0 +1,2 @@
+﻿apps\mobile\tests\offline.test.ts
+packages\contracts\field.openapi.json

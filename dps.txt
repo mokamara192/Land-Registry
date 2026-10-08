@@ -1,0 +1,31 @@
+﻿sldlrbvp-keycloak | Up 31 seconds (health: starting) | 127.0.0.1:8080->8080/tcp, 127.0.0.1:9090->9000/tcp
+sldlrbvp-postgres | Up 2 days (healthy) | 127.0.0.1:5432->5432/tcp
+sl-dlrbvp-evidence-dev-storage-1 | Exited (255) 2 days ago | 7333/tcp, 8080/tcp, 8888/tcp, 9333/tcp, 18080/tcp, 18888/tcp, 19333/tcp, 127.0.0.1:58333->8333/tcp
+sl-dlrbvp-evidence-dev-scanner-1 | Exited (255) 2 days ago | 7357/tcp, 127.0.0.1:53310->3310/tcp
+sl-dlrbvp-identity-dev-keycloak-1 | Exited (255) 2 days ago | 8443/tcp, 127.0.0.1:8080->8080/tcp, 9000/tcp
+sl-dlrbvp-foundation-dev-database-1 | Exited (255) 2 days ago | 127.0.0.1:55432->5432/tcp
+sl-dlrbvp-fabric-dev-peer0.registry-1 | Exited (255) 2 days ago | 127.0.0.1:7051->7051/tcp
+sl-dlrbvp-fabric-dev-peer0.district-1 | Exited (255) 2 days ago | 127.0.0.1:9051->7051/tcp
+sl-dlrbvp-fabric-dev-orderer0.orderer-1 | Exited (255) 2 days ago | 127.0.0.1:7050->7050/tcp
+buildx_buildkit_default | Up 2 days | 
+sl-dlrbvp-fabric-dev-ca.admin-1 | Exited (255) 2 days ago | 7054/tcp
+sl-dlrbvp-fabric-dev-ca.orderer-1 | Exited (255) 2 days ago | 7054/tcp
+sl-dlrbvp-fabric-dev-ca.registry-1 | Exited (255) 2 days ago | 7054/tcp
+sl-dlrbvp-fabric-dev-ca.district-1 | Exited (255) 2 days ago | 7054/tcp
+---volumes---
+0cbf4e341355098c850611d68bd2ed587852a59a821f69a95d7560d83a8630dc
+6cee48697012fe13efdd89bd27de96ce6c294f1f923d31673af1e1d396741d3b
+256ff4a528b02a02663a13c208a800239bad189fd94957bb0e96849d6e8ed50d
+buildx_buildkit_default_state
+d8aa78837fef5dfd3742fd06776dcb146d86aef8fe439ca2636828c19de5e776
+d09027dd39993371203d27fae862b8a0c6fbd97aef7a0468b311324bb85dd553
+e2372a3d5fef49b595ff40c740126782379328b82538d18e28a2c4a9fe78f0bb
+ef56d39dd9b48e9b206628ae4b408b7efb8e56152db5a5997684d3ed4601f9f2
+sl-dlrbvp-evidence-dev_scanner-data
+sl-dlrbvp-evidence-dev_storage-data
+sl-dlrbvp-fabric-dev_district-ledger
+sl-dlrbvp-fabric-dev_orderer-ledger
+sl-dlrbvp-fabric-dev_registry-ledger
+sl-dlrbvp-foundation-dev_foundation-data
+sldlrbvp-postgres-data
+DONE

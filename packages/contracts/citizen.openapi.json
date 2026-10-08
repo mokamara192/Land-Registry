@@ -1,0 +1,3662 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SL-DLRBVP Foundation API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/citizen/applications": {
+      "get": {
+        "tags": [
+          "citizen"
+        ],
+        "summary": "Applications",
+        "operationId": "applications_api_v1_citizen_applications_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_CasePage_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/citizen/properties": {
+      "get": {
+        "tags": [
+          "citizen"
+        ],
+        "summary": "Properties",
+        "operationId": "properties_api_v1_citizen_properties_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PropertyPage_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/citizen/certificates": {
+      "get": {
+        "tags": [
+          "citizen"
+        ],
+        "summary": "Certificates",
+        "operationId": "certificates_api_v1_citizen_certificates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_CertificatePage_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/citizen/notifications": {
+      "get": {
+        "tags": [
+          "citizen"
+        ],
+        "summary": "Notifications",
+        "operationId": "notifications_api_v1_citizen_notifications_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NotificationPage_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/citizen/verify/{reference}": {
+      "get": {
+        "tags": [
+          "citizen"
+        ],
+        "summary": "Verify",
+        "operationId": "verify_api_v1_citizen_verify__reference__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_VerificationResult_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AcceptSurvey": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "ACCEPT_SURVEY",
+            "title": "Action"
+          },
+          "surveyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Surveyversionid"
+          },
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Proposalid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "surveyVersionId",
+          "proposalId"
+        ],
+        "title": "AcceptSurvey"
+      },
+      "AnalyzeGeometry": {
+        "properties": {
+          "jurisdictionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jurisdictionid"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Geometry"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Geometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jurisdictionId",
+          "geometry"
+        ],
+        "title": "AnalyzeGeometry"
+      },
+      "AssignReviewer": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "ASSIGN_REVIEWER",
+            "title": "Action"
+          },
+          "reviewerId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reviewerid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "reviewerId"
+        ],
+        "title": "AssignReviewer"
+      },
+      "AssignSurvey": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "ASSIGN_SURVEY",
+            "title": "Action"
+          },
+          "surveyorId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Surveyorid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "surveyorId"
+        ],
+        "title": "AssignSurvey"
+      },
+      "Assignment": {
+        "properties": {
+          "surveyId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Surveyid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "assignmentVersion": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Assignmentversion"
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "submittedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedversionid"
+          },
+          "acceptedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedversionid"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "surveyId",
+          "caseId",
+          "parcelId",
+          "reference",
+          "assignmentVersion",
+          "policyVersionId",
+          "submittedVersionId",
+          "acceptedVersionId",
+          "state",
+          "version"
+        ],
+        "title": "Assignment"
+      },
+      "Assignments": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "type": "array",
+            "title": "Assignments"
+          },
+          "nextSurveyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextsurveyid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignments"
+        ],
+        "title": "Assignments"
+      },
+      "CasePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
+        ],
+        "title": "CasePage"
+      },
+      "Certificate": {
+        "properties": {
+          "certificateId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Certificateid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "certificateNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificatenumber"
+          },
+          "preparationState": {
+            "type": "string",
+            "enum": [
+              "AUTHORIZED",
+              "PREPARING",
+              "PENDING_PROOF",
+              "PREPARED",
+              "FAILED",
+              "INELIGIBLE"
+            ],
+            "title": "Preparationstate"
+          },
+          "issuedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedat"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "lifecycleState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "VALID",
+                  "SUSPENDED",
+                  "REVOKED",
+                  "SUPERSEDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifecyclestate"
+          },
+          "verificationReference": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Verificationreference"
+          },
+          "syntheticOnly": {
+            "type": "boolean",
+            "const": true,
+            "title": "Syntheticonly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "certificateId",
+          "caseId",
+          "parcelId",
+          "certificateNumber",
+          "preparationState",
+          "issuedAt",
+          "publishedAt",
+          "lifecycleState",
+          "verificationReference",
+          "syntheticOnly"
+        ],
+        "title": "Certificate"
+      },
+      "CertificatePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Certificate"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
+        ],
+        "title": "CertificatePage"
+      },
+      "Challenge": {
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Challengeid"
+          },
+          "bytes": {
+            "type": "string",
+            "title": "Bytes"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "challengeId",
+          "bytes",
+          "expiresAt"
+        ],
+        "title": "Challenge"
+      },
+      "ChangeRequest": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "PROVISION_USER",
+              "GRANT_ROLE",
+              "REVOKE_GRANT",
+              "DISABLE_USER",
+              "ENABLE_USER"
+            ],
+            "title": "Action"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Targetid"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload",
+            "description": "Closed action-specific fields; see Phase 6 API contracts."
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "action",
+          "targetId",
+          "payload",
+          "policyVersionId",
+          "manifestId"
+        ],
+        "title": "ChangeRequest"
+      },
+      "ChangeResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "ChangeResult"
+      },
+      "ChunkReceipt": {
+        "properties": {
+          "completedLength": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Completedlength"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "completedLength"
+        ],
+        "title": "ChunkReceipt"
+      },
+      "Command": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "policyVersionId",
+          "manifestId"
+        ],
+        "title": "Command"
+      },
+      "CreateApplication": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "const": "0",
+            "title": "Expectedversion",
+            "default": "0"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "applicantUserId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Applicantuserid"
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "expectedParcelVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedparcelversion"
+          },
+          "details": {
+            "$ref": "#/components/schemas/app__modules__registration__models__Submission"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "manifestId",
+          "caseId",
+          "parcelId",
+          "applicantUserId",
+          "policyVersionId",
+          "expectedParcelVersion",
+          "details"
+        ],
+        "title": "CreateApplication"
+      },
+      "CreateParcel": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "jurisdictionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jurisdictionid"
+          },
+          "landUseTypeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landusetypeid"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Geometry"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "policyVersionId",
+          "manifestId",
+          "jurisdictionId",
+          "geometry",
+          "parcelId"
+        ],
+        "title": "CreateParcel"
+      },
+      "Delta": {
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cursor"
+          },
+          "snapshotRequired": {
+            "type": "boolean",
+            "title": "Snapshotrequired"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          },
+          "sequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Sequence"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DeltaChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "submittedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedversionid"
+          },
+          "acceptedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedversionid"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cursor",
+          "snapshotRequired",
+          "hasMore",
+          "sequence",
+          "changes",
+          "submittedVersionId",
+          "acceptedVersionId",
+          "state"
+        ],
+        "title": "Delta"
+      },
+      "DeltaChange": {
+        "properties": {
+          "sequence": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Sequence"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Receipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "sequence",
+          "kind",
+          "receipt"
+        ],
+        "title": "DeltaChange"
+      },
+      "DeltaRequest": {
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deviceid"
+          },
+          "assignmentVersion": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Assignmentversion"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deviceId",
+          "assignmentVersion"
+        ],
+        "title": "DeltaRequest"
+      },
+      "Detail": {
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "UNDER_REVIEW",
+              "SURVEY_REQUIRED",
+              "SURVEY_COMPLETED",
+              "DOCUMENT_VERIFICATION",
+              "PUBLIC_NOTICE",
+              "OBJECTION_RECEIVED",
+              "CORRECTION_REQUIRED",
+              "AWAITING_APPROVAL",
+              "APPROVED",
+              "REGISTERED",
+              "REJECTED",
+              "CANCELLED",
+              "SUSPENDED"
+            ],
+            "title": "State"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Version"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "applicationVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Applicationversionid"
+          },
+          "surveyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surveyid"
+          },
+          "noticeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noticeid"
+          },
+          "officialNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officialnumber"
+          },
+          "recordState": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL",
+              "REGISTERED",
+              "RETIRED",
+              "INCIDENT_HELD"
+            ],
+            "title": "Recordstate"
+          },
+          "legalEffect": {
+            "type": "string",
+            "enum": [
+              "NOT_RECORDED",
+              "OPERATIVE",
+              "PENDING_EFFECT"
+            ],
+            "title": "Legaleffect"
+          },
+          "proofStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_REQUESTED",
+              "PENDING_PREPARATION"
+            ],
+            "title": "Proofstatus"
+          },
+          "certificateStatus": {
+            "type": "string",
+            "const": "NOT_PREPARED",
+            "title": "Certificatestatus"
+          },
+          "syntheticOnly": {
+            "type": "boolean",
+            "const": true,
+            "title": "Syntheticonly"
+          },
+          "objectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectionid"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionVersion"
+          },
+          "recentObjections": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectionReference"
+            },
+            "type": "array",
+            "title": "Recentobjections"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "caseId",
+          "reference",
+          "state",
+          "version",
+          "parcelId",
+          "applicationVersionId",
+          "surveyId",
+          "noticeId",
+          "officialNumber",
+          "recordState",
+          "legalEffect",
+          "proofStatus",
+          "certificateStatus",
+          "syntheticOnly",
+          "submission",
+          "recentObjections"
+        ],
+        "title": "Detail"
+      },
+      "Device": {
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deviceid"
+          },
+          "keyVersion": {
+            "type": "string",
+            "const": "1",
+            "title": "Keyversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deviceId",
+          "keyVersion"
+        ],
+        "title": "Device"
+      },
+      "DeviceChallenge": {
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Publickey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "publicKey"
+        ],
+        "title": "DeviceChallenge"
+      },
+      "DeviceEnrollment": {
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Publickey"
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Challengeid"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 88,
+            "minLength": 88,
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "publicKey",
+          "challengeId",
+          "signature"
+        ],
+        "title": "DeviceEnrollment"
+      },
+      "Envelope_Assignments_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Assignments"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Assignments]"
+      },
+      "Envelope_CasePage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CasePage"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[CasePage]"
+      },
+      "Envelope_CertificatePage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CertificatePage"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[CertificatePage]"
+      },
+      "Envelope_Challenge_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Challenge"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Challenge]"
+      },
+      "Envelope_ChunkReceipt_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChunkReceipt"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[ChunkReceipt]"
+      },
+      "Envelope_Delta_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Delta"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Delta]"
+      },
+      "Envelope_Detail_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Detail"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Detail]"
+      },
+      "Envelope_Device_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Device"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Device]"
+      },
+      "Envelope_HistoryPage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HistoryPage"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[HistoryPage]"
+      },
+      "Envelope_NotificationPage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/NotificationPage"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[NotificationPage]"
+      },
+      "Envelope_OfflineGrant_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OfflineGrant"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[OfflineGrant]"
+      },
+      "Envelope_PropertyPage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PropertyPage"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[PropertyPage]"
+      },
+      "Envelope_Receipt_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Receipt]"
+      },
+      "Envelope_SubmissionVersion_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubmissionVersion"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[SubmissionVersion]"
+      },
+      "Envelope_Summary_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Summary]"
+      },
+      "Envelope_Union_Receipt__NoneType__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Receipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[Union[Receipt, NoneType]]"
+      },
+      "Envelope_UploadStatus_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UploadStatus"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[UploadStatus]"
+      },
+      "Envelope_VerificationResult_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/VerificationResult"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Envelope[VerificationResult]"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false,
+            "title": "Success"
+          },
+          "error": {
+            "$ref": "#/components/schemas/SafeError"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "correlationId"
+        ],
+        "title": "ErrorResponse"
+      },
+      "Geometry": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Polygon",
+              "MultiPolygon"
+            ],
+            "title": "Type"
+          },
+          "coordinates": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array",
+                    "maxItems": 2,
+                    "minItems": 2
+                  },
+                  "type": "array",
+                  "maxItems": 500,
+                  "minItems": 4
+                },
+                "type": "array",
+                "maxItems": 16,
+                "minItems": 1
+              },
+              {
+                "items": {
+                  "items": {
+                    "items": {
+                      "prefixItems": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "type": "array",
+                      "maxItems": 2,
+                      "minItems": 2
+                    },
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 4
+                  },
+                  "type": "array",
+                  "maxItems": 16,
+                  "minItems": 1
+                },
+                "type": "array",
+                "maxItems": 16,
+                "minItems": 1
+              }
+            ],
+            "title": "Coordinates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "Geometry"
+      },
+      "GrantRequest": {
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deviceid"
+          },
+          "assignmentVersion": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Assignmentversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deviceId",
+          "assignmentVersion"
+        ],
+        "title": "GrantRequest"
+      },
+      "HealthResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "HealthResponse"
+      },
+      "HealthStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "alive",
+              "ready"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthStatus"
+      },
+      "HistoryItem": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Version"
+          },
+          "fromState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DRAFT",
+                  "SUBMITTED",
+                  "UNDER_REVIEW",
+                  "SURVEY_REQUIRED",
+                  "SURVEY_COMPLETED",
+                  "DOCUMENT_VERIFICATION",
+                  "PUBLIC_NOTICE",
+                  "OBJECTION_RECEIVED",
+                  "CORRECTION_REQUIRED",
+                  "AWAITING_APPROVAL",
+                  "APPROVED",
+                  "REGISTERED",
+                  "REJECTED",
+                  "CANCELLED",
+                  "SUSPENDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromstate"
+          },
+          "toState": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "UNDER_REVIEW",
+              "SURVEY_REQUIRED",
+              "SURVEY_COMPLETED",
+              "DOCUMENT_VERIFICATION",
+              "PUBLIC_NOTICE",
+              "OBJECTION_RECEIVED",
+              "CORRECTION_REQUIRED",
+              "AWAITING_APPROVAL",
+              "APPROVED",
+              "REGISTERED",
+              "REJECTED",
+              "CANCELLED",
+              "SUSPENDED"
+            ],
+            "title": "Tostate"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recordedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "fromState",
+          "toState",
+          "action",
+          "recordedAt"
+        ],
+        "title": "HistoryItem"
+      },
+      "HistoryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore"
+        ],
+        "title": "HistoryPage"
+      },
+      "Holder": {
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Partyid"
+          },
+          "partyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Partyversionid"
+          },
+          "capacityCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+            "title": "Capacitycode"
+          },
+          "fractionNumerator": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,17}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fractionnumerator"
+          },
+          "fractionDenominator": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,17}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fractiondenominator"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partyId",
+          "partyVersionId",
+          "capacityCode"
+        ],
+        "title": "Holder"
+      },
+      "IdentityResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "IdentityResponse"
+      },
+      "Notification": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "sequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Sequence"
+          },
+          "fromState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DRAFT",
+                  "SUBMITTED",
+                  "UNDER_REVIEW",
+                  "SURVEY_REQUIRED",
+                  "SURVEY_COMPLETED",
+                  "DOCUMENT_VERIFICATION",
+                  "PUBLIC_NOTICE",
+                  "OBJECTION_RECEIVED",
+                  "CORRECTION_REQUIRED",
+                  "AWAITING_APPROVAL",
+                  "APPROVED",
+                  "REGISTERED",
+                  "REJECTED",
+                  "CANCELLED",
+                  "SUSPENDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromstate"
+          },
+          "toState": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "UNDER_REVIEW",
+              "SURVEY_REQUIRED",
+              "SURVEY_COMPLETED",
+              "DOCUMENT_VERIFICATION",
+              "PUBLIC_NOTICE",
+              "OBJECTION_RECEIVED",
+              "CORRECTION_REQUIRED",
+              "AWAITING_APPROVAL",
+              "APPROVED",
+              "REGISTERED",
+              "REJECTED",
+              "CANCELLED",
+              "SUSPENDED"
+            ],
+            "title": "Tostate"
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Action"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recordedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "caseId",
+          "reference",
+          "sequence",
+          "fromState",
+          "toState",
+          "action",
+          "recordedAt"
+        ],
+        "title": "Notification"
+      },
+      "NotificationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
+        ],
+        "title": "NotificationPage"
+      },
+      "ObjectionReference": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CLEARED",
+                  "CORRECTION_REQUIRED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "outcome"
+        ],
+        "title": "ObjectionReference"
+      },
+      "OfflineGrant": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "publicKey": {
+            "type": "string",
+            "title": "Publickey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "publicKey"
+        ],
+        "title": "OfflineGrant"
+      },
+      "Principal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "principalKind": {
+            "type": "string",
+            "enum": [
+              "HUMAN",
+              "SERVICE"
+            ],
+            "title": "Principalkind"
+          },
+          "authorizationVersion": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "title": "Authorizationversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "principalKind",
+          "authorizationVersion"
+        ],
+        "title": "Principal"
+      },
+      "Property": {
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entryid"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "officialNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officialnumber"
+          },
+          "recordState": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL",
+              "REGISTERED",
+              "RETIRED",
+              "INCIDENT_HELD"
+            ],
+            "title": "Recordstate"
+          },
+          "rightId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rightid"
+          },
+          "rightKind": {
+            "type": "string",
+            "enum": [
+              "OWNERSHIP",
+              "LEASE",
+              "OTHER_VALIDATED_RIGHT"
+            ],
+            "title": "Rightkind"
+          },
+          "interestModel": {
+            "type": "string",
+            "enum": [
+              "SOLE",
+              "FRACTIONAL",
+              "UNDIVIDED",
+              "COLLECTIVE"
+            ],
+            "title": "Interestmodel"
+          },
+          "tenureTypeId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenuretypeid"
+          },
+          "tenureTypeLabel": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Tenuretypelabel"
+          },
+          "capacityCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+            "title": "Capacitycode"
+          },
+          "fractionNumerator": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,17})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fractionnumerator"
+          },
+          "fractionDenominator": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,17})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fractiondenominator"
+          },
+          "legalEffect": {
+            "type": "string",
+            "enum": [
+              "OPERATIVE",
+              "PENDING_EFFECT"
+            ],
+            "title": "Legaleffect"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entryId",
+          "parcelId",
+          "officialNumber",
+          "recordState",
+          "rightId",
+          "rightKind",
+          "interestModel",
+          "tenureTypeId",
+          "tenureTypeLabel",
+          "capacityCode",
+          "fractionNumerator",
+          "fractionDenominator",
+          "legalEffect"
+        ],
+        "title": "Property"
+      },
+      "PropertyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Property"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
+        ],
+        "title": "PropertyPage"
+      },
+      "PublishNotice": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "PUBLISH_NOTICE",
+            "title": "Action"
+          },
+          "documentVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Documentversionid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "documentVersionId"
+        ],
+        "title": "PublishNotice"
+      },
+      "Receipt": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "surveyId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Surveyid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "CONFLICT",
+              "SERVER_VALIDATING",
+              "AUTHORIZATION_REQUIRED"
+            ],
+            "title": "State"
+          },
+          "versionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versionid"
+          },
+          "serverVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serverversionid"
+          },
+          "sequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Sequence"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "surveyId",
+          "state",
+          "versionId",
+          "serverVersionId",
+          "sequence",
+          "reason"
+        ],
+        "title": "Receipt"
+      },
+      "RecordObjection": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "RECORD_OBJECTION",
+            "title": "Action"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Partyid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "partyId"
+        ],
+        "title": "RecordObjection"
+      },
+      "ResolveObjection": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "RESOLVE_OBJECTION",
+            "title": "Action"
+          },
+          "objectionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Objectionid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "CLEARED",
+              "CORRECTION_REQUIRED"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "objectionId",
+          "outcome"
+        ],
+        "title": "ResolveObjection"
+      },
+      "Result": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "Private allowlisted parcel, history, analysis or GeoJSON result."
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "data",
+          "correlationId"
+        ],
+        "title": "Result"
+      },
+      "Revise": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "const": "REVISE",
+            "title": "Action"
+          },
+          "details": {
+            "$ref": "#/components/schemas/app__modules__registration__models__Submission"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action",
+          "details"
+        ],
+        "title": "Revise"
+      },
+      "Right": {
+        "properties": {
+          "rightId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rightid"
+          },
+          "rightKind": {
+            "type": "string",
+            "enum": [
+              "OWNERSHIP",
+              "LEASE",
+              "OTHER_VALIDATED_RIGHT"
+            ],
+            "title": "Rightkind"
+          },
+          "tenureTypeId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenuretypeid"
+          },
+          "interestModel": {
+            "type": "string",
+            "enum": [
+              "SOLE",
+              "FRACTIONAL",
+              "UNDIVIDED",
+              "COLLECTIVE"
+            ],
+            "title": "Interestmodel"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/Holder"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Holders"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rightId",
+          "rightKind",
+          "tenureTypeId",
+          "interestModel",
+          "holders"
+        ],
+        "title": "Right"
+      },
+      "SafeError": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SafeError"
+      },
+      "Submission-Output": {
+        "properties": {
+          "rights": {
+            "items": {
+              "$ref": "#/components/schemas/Right"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Rights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rights"
+        ],
+        "title": "Submission"
+      },
+      "SubmissionVersion": {
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Versionid"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Revision"
+          },
+          "details": {
+            "$ref": "#/components/schemas/Submission-Output"
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "versionId",
+          "revision",
+          "details",
+          "submittedAt"
+        ],
+        "title": "SubmissionVersion"
+      },
+      "Summary": {
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "UNDER_REVIEW",
+              "SURVEY_REQUIRED",
+              "SURVEY_COMPLETED",
+              "DOCUMENT_VERIFICATION",
+              "PUBLIC_NOTICE",
+              "OBJECTION_RECEIVED",
+              "CORRECTION_REQUIRED",
+              "AWAITING_APPROVAL",
+              "APPROVED",
+              "REGISTERED",
+              "REJECTED",
+              "CANCELLED",
+              "SUSPENDED"
+            ],
+            "title": "State"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Version"
+          },
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parcelid"
+          },
+          "applicationVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Applicationversionid"
+          },
+          "surveyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surveyid"
+          },
+          "noticeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noticeid"
+          },
+          "officialNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officialnumber"
+          },
+          "recordState": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL",
+              "REGISTERED",
+              "RETIRED",
+              "INCIDENT_HELD"
+            ],
+            "title": "Recordstate"
+          },
+          "legalEffect": {
+            "type": "string",
+            "enum": [
+              "NOT_RECORDED",
+              "OPERATIVE",
+              "PENDING_EFFECT"
+            ],
+            "title": "Legaleffect"
+          },
+          "proofStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_REQUESTED",
+              "PENDING_PREPARATION"
+            ],
+            "title": "Proofstatus"
+          },
+          "certificateStatus": {
+            "type": "string",
+            "const": "NOT_PREPARED",
+            "title": "Certificatestatus"
+          },
+          "syntheticOnly": {
+            "type": "boolean",
+            "const": true,
+            "title": "Syntheticonly"
+          },
+          "objectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectionid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "caseId",
+          "reference",
+          "state",
+          "version",
+          "parcelId",
+          "applicationVersionId",
+          "surveyId",
+          "noticeId",
+          "officialNumber",
+          "recordState",
+          "legalEffect",
+          "proofStatus",
+          "certificateStatus",
+          "syntheticOnly"
+        ],
+        "title": "Summary"
+      },
+      "Transition": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "SUBMIT",
+              "VERIFY_DOCUMENTS",
+              "REQUEST_CORRECTION",
+              "READY_FOR_APPROVAL",
+              "APPROVE",
+              "REGISTER",
+              "REJECT",
+              "WITHDRAW",
+              "SUSPEND",
+              "RESUME"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "manifestId",
+          "action"
+        ],
+        "title": "Transition"
+      },
+      "UploadRequest": {
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deviceid"
+          },
+          "assignmentVersion": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Assignmentversion"
+          },
+          "fileId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fileid"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256"
+          },
+          "byteLength": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Bytelength"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "application/pdf"
+            ],
+            "title": "Mediatype"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "PHOTO",
+              "SURVEY_PLAN"
+            ],
+            "title": "Purpose"
+          },
+          "surveyId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Surveyid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deviceId",
+          "assignmentVersion",
+          "fileId",
+          "sha256",
+          "byteLength",
+          "mediaType",
+          "purpose",
+          "surveyId"
+        ],
+        "title": "UploadRequest"
+      },
+      "UploadStatus": {
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Uploadid"
+          },
+          "completedLength": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Completedlength"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "UPLOADING",
+              "QUARANTINED",
+              "VALIDATING",
+              "FINALIZED",
+              "REJECTED",
+              "EXPIRED"
+            ],
+            "title": "State"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uploadId",
+          "completedLength",
+          "state"
+        ],
+        "title": "UploadStatus"
+      },
+      "VerificationResult": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reference"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "ADVERSE",
+              "PENDING",
+              "NOT_DISCLOSED",
+              "NOT_FOUND"
+            ],
+            "title": "Outcome"
+          },
+          "certificateNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificatenumber"
+          },
+          "preparationState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AUTHORIZED",
+                  "PREPARING",
+                  "PENDING_PROOF",
+                  "PREPARED",
+                  "FAILED",
+                  "INELIGIBLE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparationstate"
+          },
+          "lifecycleState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "VALID",
+                  "SUSPENDED",
+                  "REVOKED",
+                  "SUPERSEDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifecyclestate"
+          },
+          "issuedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedat"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "proofCheckedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proofcheckedat"
+          },
+          "syntheticOnly": {
+            "type": "boolean",
+            "const": true,
+            "title": "Syntheticonly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "outcome",
+          "certificateNumber",
+          "preparationState",
+          "lifecycleState",
+          "issuedAt",
+          "publishedAt",
+          "proofCheckedAt",
+          "syntheticOnly"
+        ],
+        "title": "VerificationResult"
+      },
+      "WriteParcel": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "title": "Expectedversion"
+          },
+          "policyVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyversionid"
+          },
+          "manifestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Manifestid"
+          },
+          "jurisdictionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jurisdictionid"
+          },
+          "landUseTypeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landusetypeid"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Geometry"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "policyVersionId",
+          "manifestId",
+          "jurisdictionId",
+          "geometry"
+        ],
+        "title": "WriteParcel"
+      },
+      "app__modules__field__models__Submission": {
+        "properties": {
+          "manifest": {
+            "type": "string",
+            "maxLength": 1048576,
+            "minLength": 1,
+            "title": "Manifest"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 88,
+            "minLength": 88,
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "manifest",
+          "signature"
+        ],
+        "title": "Submission"
+      },
+      "app__modules__registration__models__Submission": {
+        "properties": {
+          "rights": {
+            "items": {
+              "$ref": "#/components/schemas/Right"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Rights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rights"
+        ],
+        "title": "Submission"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Configured Keycloak RS256 access token.",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

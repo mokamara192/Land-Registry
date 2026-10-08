@@ -1,0 +1,49 @@
+﻿9: import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import psycopg
+34: def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def credentials() -> dict:
+    return json.loads((RUNTIME / "credentials.json").read_text(encoding="utf-8"))
+
+35:     return subprocess.run(args, check=True, **kwargs)
+
+
+def credentials() -> dict:
+    return json.loads((RUNTIME / "credentials.json").read_text(encoding="utf-8"))
+
+
+274:     parser.add_argument("pytest_args", nargs=argparse.REMAINDER, help="Optional arguments for test")
+    args = parser.parse_args()
+    action = args.command
+    if args.pytest_args and action != "test":
+        parser.error("Extra arguments are supported only for test")
+    if action == "stop":
+        run(COMPOSE + ["stop"])
+277:     if args.pytest_args and action != "test":
+        parser.error("Extra arguments are supported only for test")
+    if action == "stop":
+        run(COMPOSE + ["stop"])
+        print("Stopped; database volume and all credentials retained.")
+        return
+    if action == "status":
+340:         run([sys.executable, "-m", "pytest", *args.pytest_args], cwd=API, env=env)
+        print(f"Synthetic test database {name} retained; no databases were dropped.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+347:     except (psycopg.Error, subprocess.CalledProcessError) as error:
+        # Avoid connection strings, SQL parameters and generated secrets in output.
+        print(
+            f"Database operation failed ({type(error).__name__}); inspect restricted local state.",
+            file=sys.stderr,
+        )
+        sys.exit(1)

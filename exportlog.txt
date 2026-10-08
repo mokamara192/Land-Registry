@@ -1,0 +1,2 @@
+Exported citizen OpenAPI contract; no service connections or credentials used.
+EXIT=0 
