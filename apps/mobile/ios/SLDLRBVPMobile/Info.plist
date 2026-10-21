@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>SL-DLRBVP (Prototype)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+	  <!-- Do not change NSAllowsArbitraryLoads to true, or you will risk app rejection! -->
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!--
+		Permission usage descriptions. iOS rejects a build that requests a
+		permission without one, and it terminates the app at the point of
+		request if the string is empty.
+
+		These are maintained from PR1-M1 even though the features that use them
+		land in PR1-M5, because ADR-0011 requires iOS configuration to be kept
+		current rather than allowed to drift while Android is the hands-on
+		validation platform.
+	-->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SL-DLRBVP uses your location to record parcel boundary points during a field survey. This is a prototype using synthetic data.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SL-DLRBVP records parcel boundary points while a survey is in progress, including when the app is in the background. This is a prototype using synthetic data.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SL-DLRBVP uses the camera to photograph parcels during a survey and to scan certificate QR codes. This is a prototype using synthetic data.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>SL-DLRBVP can save survey photographs to your photo library. This is a prototype using synthetic data.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>SL-DLRBVP uses device authentication to protect locally stored survey data. This is a prototype using synthetic data.</string>
+	<!--
+		OIDC redirect scheme (PR1-M2, ADR-0005).
+
+		react-native-app-auth returns from the system browser via
+		sldlrbvp://oauth2redirect. iOS only routes that back to this app if the
+		scheme is declared here. Must match the redirectUrl in
+		src/features/auth/authService.ts, the Android manifest placeholder, and
+		a registered redirect URI on the sl-dlrbvp-mobile Keycloak client.
+	-->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.sldlrbvpmobile.oauth</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sldlrbvp</string>
+			</array>
+		</dict>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+</dict>
+</plist>

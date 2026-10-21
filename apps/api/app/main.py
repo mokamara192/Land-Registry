@@ -1,0 +1,134 @@
+"""SL-DLRBVP API application factory.
+
+PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
+legally register land and does not issue legally binding Sierra Leone land
+titles.
+
+PR1-M1 scope: configuration, structured logging, error handling, dependency
+wiring and health/readiness checks. No authentication enforcement (PR1-M2), no
+schema or ORM models (PR1-M3), no business endpoints.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.v1.routers import auth as auth_router
+from app.api.v1.routers import health as health_router
+from app.core.config import get_settings
+from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging, get_logger
+from app.core.middleware import CorrelationIdMiddleware
+from app.core.security import warm_jwks_cache
+from app.db.session import dispose_engine, init_engine
+from app.services.storage import init_object_storage
+
+DESCRIPTION = """
+**Sierra Leone Digital Land Registry & Blockchain Verification Platform** — Prototype Release 1.
+
+> **PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE.**
+> This API does not legally register land and does not issue legally binding
+> Sierra Leone land titles. All users, parcels, documents and certificates are
+> synthetic demonstration data.
+
+Milestone **PR1-M1 (Foundation)** exposes health and readiness endpoints only.
+Authentication and role enforcement arrive in PR1-M2; the database schema and
+GIS validation in PR1-M3.
+"""
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialise dependencies on startup and release them on shutdown."""
+    settings = get_settings()
+    configure_logging(level=settings.api_log_level, log_format=settings.api_log_format)
+    logger = get_logger(__name__)
+
+    logger.info(
+        "api_starting",
+        version=__version__,
+        environment=settings.sl_environment,
+        prototype_mode=settings.sl_prototype_mode,
+        gis_storage_srid=settings.gis_storage_srid,
+        gis_measurement_srid=settings.gis_measurement_srid,
+        owner_name_disclosure=settings.public_owner_name_disclosure.value,
+        fabric_enabled=settings.fabric_enabled,
+    )
+
+    if not settings.is_prototype:
+        # Loud warning rather than a hard failure: a future environment may
+        # legitimately differ, but it must never happen silently.
+        logger.warning(
+            "prototype_mode_disabled",
+            detail=(
+                "SL_PROTOTYPE_MODE/SL_ENVIRONMENT indicate this is not a prototype "
+                "environment. PR1 is not approved for real data."
+            ),
+        )
+
+    init_engine(settings)
+    storage = init_object_storage(settings)
+
+    # Pre-fetch the realm's signing keys so the first authenticated request does
+    # not pay for the JWKS round trip. Best effort: a failure here only means a
+    # cold cache, and Keycloak may still be starting.
+    await warm_jwks_cache(settings)
+
+    # Provision buckets here rather than in an init container: the service that
+    # owns them owns their creation, and the operation is idempotent.
+    try:
+        await storage.ensure_buckets()
+    except Exception as exc:
+        logger.error(
+            "bucket_provisioning_error_at_startup",
+            exception_type=type(exc).__name__,
+            detail="Readiness will report object_storage as down until this resolves.",
+        )
+
+    logger.info("api_started")
+    try:
+        yield
+    finally:
+        await dispose_engine()
+        logger.info("api_stopped")
+
+
+def create_app() -> FastAPI:
+    """Build the FastAPI application."""
+    settings = get_settings()
+
+    app = FastAPI(
+        title="SL-DLRBVP API (Prototype Release 1)",
+        version=__version__,
+        description=DESCRIPTION,
+        lifespan=lifespan,
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        contact={"name": "SL-DLRBVP engineering team"},
+    )
+
+    # Correlation IDs first so every later layer and log line carries one.
+    app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Correlation-Id", "Idempotency-Key"],
+        expose_headers=["X-Correlation-Id"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(health_router.router)
+    app.include_router(auth_router.router)
+
+    return app
+
+
+app = create_app()

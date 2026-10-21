@@ -1,0 +1,206 @@
+{
+  "realm": "sl-dlrbvp",
+  "displayName": "SL-DLRBVP (Prototype)",
+  "displayNameHtml": "<strong>SL-DLRBVP</strong> &mdash; Prototype. Synthetic data only.",
+  "enabled": true,
+
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": false,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+
+  "accessTokenLifespan": 900,
+  "accessTokenLifespanForImplicitFlow": 900,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 28800,
+  "offlineSessionIdleTimeout": 28800,
+  "accessCodeLifespan": 60,
+  "accessCodeLifespanUserAction": 300,
+  "actionTokenGeneratedByUserLifespan": 300,
+
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "waitIncrementSeconds": 60,
+  "failureFactor": 10,
+
+  "passwordPolicy": "length(12) and upperCase(1) and lowerCase(1) and digits(1) and notUsername(undefined)",
+
+  "roles": {
+    "realm": [
+      {
+        "name": "citizen",
+        "description": "Citizen / Landowner. Submits applications, tracks status, views own property and certificates, requests transfers.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "surveyor",
+        "description": "Surveyor. Works assigned surveys, captures GPS boundaries offline, submits surveys.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "land_officer",
+        "description": "Land Officer. Reviews applications, assigns surveyors, approves or rejects, registers land and ownership.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "district_admin",
+        "description": "District Administrator. Manages district caseload, assigns cases, reviews officer activity and audit logs.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "national_admin",
+        "description": "National Administrator. Manages users, roles, districts and reference data; views system-wide records.",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+
+  "clients": [
+    {
+      "clientId": "sl-dlrbvp-api",
+      "name": "SL-DLRBVP API (bearer-only resource server)",
+      "description": "The FastAPI resource server. Issues no tokens and starts no flows; it only validates bearer tokens.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    },
+
+    {
+      "clientId": "sl-dlrbvp-web",
+      "name": "SL-DLRBVP Web Portal (confidential)",
+      "description": "Next.js officer/admin portal. Confidential client: the authorization code is exchanged server-side so the browser never holds a raw access token (ADR-0005).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"],
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback",
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "sl-dlrbvp-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "sl-dlrbvp-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+
+    {
+      "clientId": "sl-dlrbvp-mobile",
+      "name": "SL-DLRBVP Mobile (public, PKCE)",
+      "description": "One shared React Native app for citizens and surveyors. Public client with PKCE and no secret; tokens live in Keychain/Keystore (ADR-0001, ADR-0005).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"],
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "sldlrbvp://oauth2redirect",
+        "sldlrbvp://oauth2redirect/*",
+        "http://localhost:8081/*"
+      ],
+      "webOrigins": ["*"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "sldlrbvp://oauth2logout##sldlrbvp://oauth2redirect"
+      },
+      "protocolMappers": [
+        {
+          "name": "sl-dlrbvp-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "sl-dlrbvp-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+
+    {
+      "clientId": "sl-dlrbvp-test-harness",
+      "name": "SL-DLRBVP Test Harness (PROTOTYPE ONLY - must not exist in production)",
+      "description": "Automated auth tests only. Not an application client. Delete before any non-prototype deployment. See infrastructure/docker/keycloak/README.md",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"],
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "sl-dlrbvp-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "sl-dlrbvp-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+
+  "groups": [],
+  "users": []
+}

@@ -1,0 +1,16 @@
+packages:
+  - 'apps/web'
+  - 'apps/mobile'
+  - 'packages/*'
+  - 'blockchain/chaincode/*'
+
+# React Native's Metro bundler and the Gradle/CocoaPods build expect a flat
+# node_modules tree. Hoisted linking keeps the mobile app buildable while still
+# giving us a single workspace lockfile.
+nodeLinker: hoisted
+
+# pnpm blocks dependency build scripts by default. Each entry below is an
+# explicit decision, not a convenience: review any addition.
+#   unrs-resolver  native module resolver used by the ESLint import plugin
+allowBuilds:
+  unrs-resolver: true

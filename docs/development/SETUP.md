@@ -1,0 +1,379 @@
+# Development setup
+
+Gets you from a clean machine to a running SL-DLRBVP development stack.
+
+> **PROTOTYPE.** Synthetic data only. The stack is not TLS-terminated, not hardened and
+> not suitable for real data.
+
+Current state: **PR1-M2 — Authentication & roles.** Health checks, Keycloak provisioning,
+API RBAC, the web BFF login and the mobile PKCE logic are in place; there are no business
+features yet. The database schema arrives in PR1-M3.
+
+---
+
+## 1. Prerequisites
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Docker Desktop (or Engine + Compose v2) | 29.8.0 / Compose v5.5.1 | Allow it ~8 GB RAM for the `core` profile |
+| Node.js | 24.20.0 (see `.nvmrc`) | 22 LTS or newer |
+| pnpm | 12.10.1 | `npm install -g pnpm@12.10.1`, or `corepack pnpm <cmd>` |
+| Python | 3.10+ on the host (3.12+ for API development) | Runs the canonical `pnpm health` check (standard library only). On Linux/WSL/macOS this is `python3`; on Windows `python` or `py -3`. The API container uses 3.13 |
+| Git | 2.51+ | |
+| PowerShell | optional | **Not** required for `pnpm health`. The audit and browser-E2E scripts in `infrastructure/scripts/*.ps1` run under Windows PowerShell 5.1 (`powershell.exe`) or PowerShell 7 (`pwsh`) |
+| Android Studio | — | Needed from PR1-M5 for device work |
+| Xcode (macOS) | — | Needed to clear `IOS DEVICE VALIDATION PENDING` labels (ADR-0011) |
+
+Disk: roughly 10 GB for images and volumes.
+
+### A note on pnpm
+
+If `corepack enable` fails with `EPERM` on Windows, it is trying to write into
+`C:\Program Files\nodejs`. Either run it from an elevated shell, or install pnpm through
+npm instead:
+
+```powershell
+npm install -g --allow-scripts=pnpm pnpm@12.10.1
+```
+
+---
+
+## 2. Configure the environment
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then edit `.env` and change every value marked `change-me`:
+
+| Variable | Note |
+|---|---|
+| `POSTGRES_PASSWORD` | Used by both the API and Keycloak |
+| `KEYCLOAK_ADMIN_PASSWORD` | Keycloak bootstrap admin |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | **Must match** `infrastructure/docker/objectstore/s3-config.json` |
+
+`.env` is git-ignored. Only `.env.example`, which holds placeholders, is committed. Never
+commit a real credential.
+
+Compose fails fast with a readable message if a required variable is missing, rather than
+starting a service with an empty password.
+
+---
+
+## 3. Start the stack
+
+```powershell
+docker compose --profile core up -d --build
+```
+
+Services in the `core` profile:
+
+| Service | Host port | Purpose |
+|---|---|---|
+| `postgis` | 5432 | PostgreSQL 16 + PostGIS 3.5 |
+| `keycloak` | 8080 (9000 management) | Identity. Realm and roles are configured in PR1-M2 |
+| `objectstore` | 8333 (9333 admin) | S3-compatible object storage (ADR-0012) |
+| `api` | 8000 | FastAPI |
+| `web` | 3000 | Next.js portal |
+| `keycloak-db-init` | — | One-shot: creates Keycloak's database. Exits 0 |
+
+Hyperledger Fabric is a **separate** `fabric` profile, not started here. It adds peers,
+CouchDB and an orderer, roughly doubling the memory footprint, and is not needed before
+PR1-M7.
+
+First build takes several minutes. `keycloak` needs about a minute to become healthy.
+
+---
+
+## 4. Verify
+
+### Canonical health check (any OS, no PowerShell)
+
+```sh
+pnpm health
+# equivalent, without pnpm:
+python3 infrastructure/scripts/health_check.py     # Linux, WSL, macOS
+python  infrastructure/scripts/health_check.py     # Windows
+```
+
+`infrastructure/scripts/health_check.py` uses only the Python standard library and the
+Docker CLI. `pnpm health` launches it through `infrastructure/scripts/run-python.mjs`,
+which picks `python3`, `python` or `py -3` as appropriate for the platform and returns the
+checker's exit code unchanged.
+
+`infrastructure/scripts/health-check.ps1` remains as a **Windows convenience wrapper** that
+delegates to the same Python file; the checks exist in one place only.
+
+This is an end-to-end check, not a container-status read: it confirms the API reaches
+PostGIS, Keycloak and object storage, that the identity provider issues usable tokens,
+and that the web app reaches the API server-side. A container reporting "healthy" does
+not prove any of that.
+
+Expected result: **30 checks passed**, exit code 0.
+
+### Audits and browser E2E (PowerShell 5.1 or 7)
+
+```powershell
+# Git ignore rules and staged-secret audit
+powershell -NoProfile -File ./infrastructure/scripts/git-ignore-audit.ps1
+
+# Secret leakage across payloads, logs and exported configuration
+powershell -NoProfile -File ./infrastructure/scripts/secret-audit.ps1
+
+# Browser OIDC login / role routing / refresh / logout
+powershell -NoProfile -File ./infrastructure/scripts/web-auth-e2e.ps1
+```
+
+`pwsh` works in place of `powershell` on Linux and macOS. Write any captured output from
+these runs **outside** the repository: an E2E transcript can contain tokens and cookies.
+`.gitignore` excludes the common capture patterns as a backstop, not as permission.
+
+Useful URLs:
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Web portal |
+| http://localhost:3000/status | Live readiness of every dependency |
+| http://localhost:8000/docs | OpenAPI / Swagger UI |
+| http://localhost:8000/health | Liveness |
+| http://localhost:8000/health/ready | Readiness, with per-dependency detail |
+| http://localhost:8080 | Keycloak admin console |
+
+### Reading readiness
+
+From PR1-M2, readiness reports these dependencies:
+
+| Check | Expected | Meaning |
+|---|---|---|
+| `database` | up | PostGIS present, required SRIDs available |
+| `keycloak` | up | Realm discovery document reachable |
+| `identity_usable` | up | **A real token was minted and its claims asserted** |
+| `object_storage` | up | All three prototype buckets present |
+| `blockchain_fabric` | skipped | Delivered in PR1-M7 |
+
+`identity_usable` is the important one. A Keycloak container answering its own health
+endpoint is not sufficient: PR1-M2 was blocked by a realm that was structurally healthy
+and functionally unusable, issuing tokens that carried no roles. This check mints a real
+token for `aminata.citizen` and asserts the claims authorisation depends on, so that
+failure mode cannot pass readiness again (ADR-0013).
+
+It reports `skipped` outside prototype mode, where the credentials it needs are
+deliberately absent.
+
+---
+
+## 4a. Keycloak realm and provisioning (PR1-M2)
+
+Realm **creation** happens by import on first Keycloak start. Realm **configuration** is
+applied afterwards by the `keycloak-init` provisioner, which reconciles desired versus
+actual state over the Admin REST API and fails loudly if the end state is wrong.
+
+```powershell
+# Re-run provisioning (idempotent: a second run applies no changes)
+docker compose --profile core up keycloak-init
+
+# Read-only report of the EFFECTIVE Keycloak configuration
+docker compose --profile tools run --rm keycloak-diagnose
+```
+
+A healthy provisioning run ends with:
+
+```
+provision: changes applied: 0
+provision: Keycloak provisioning verified. Identity provider is ready.
+```
+
+### Synthetic test users
+
+Created by provisioning. All synthetic; the shared password is
+`KEYCLOAK_DEMO_USER_PASSWORD` in your `.env`.
+
+| Username | Role | Use |
+|---|---|---|
+| `aminata.citizen` | `citizen` | Citizen flows; also the readiness probe user |
+| `ibrahim.citizen` | `citizen` | Second citizen, for transfer scenarios |
+| `musa.surveyor` | `surveyor` | Survey flows |
+| `fatmata.officer` | `land_officer` | Officer review and approval |
+| `saidu.district` | `district_admin` | District administration |
+| `admin.national` | `national_admin` | National administration |
+| `noroles.test` | *(none)* | Proves authentication alone grants nothing |
+
+Officers and administrators sign in at http://localhost:3000/sign-in. Citizens and
+surveyors use the mobile app.
+
+### Rebuilding the realm
+
+Import does **not** overwrite an existing realm, so a change to
+`infrastructure/docker/keycloak/import/realm-sl-dlrbvp.json` needs the realm rebuilt:
+
+```powershell
+docker compose --profile core down
+docker volume rm sl-dlrbvp-postgis-data   # destroys ALL data, including the registry DB
+docker compose --profile core up -d
+```
+
+Changes to client-scope links, role scope mappings, secrets or users do **not** need this:
+re-running `keycloak-init` reconciles them.
+
+### Running the authentication tests
+
+They need real tokens, so the test-harness credentials are passed at exec time rather than
+being baked into the API service:
+
+```powershell
+docker compose --profile core exec `
+  -e KEYCLOAK_TEST_CLIENT_SECRET=$env:KEYCLOAK_TEST_CLIENT_SECRET `
+  -e KEYCLOAK_DEMO_USER_PASSWORD=$env:KEYCLOAK_DEMO_USER_PASSWORD `
+  api python -m pytest tests/integration -q
+```
+
+---
+
+## 5. Install workspace dependencies
+
+Needed for local (non-container) development of the web and mobile apps.
+
+```powershell
+pnpm install
+```
+
+| Command | Effect |
+|---|---|
+| `pnpm run typecheck` | Typechecks every workspace package |
+| `pnpm run lint` | Lints every workspace package |
+| `pnpm run test` | Runs all JS/TS tests |
+| `pnpm run format` | Prettier across the repo |
+| `pnpm web:dev` | Next.js dev server on :3000 |
+| `pnpm mobile:start` | Metro bundler |
+
+`pnpm peers check` reports unmet ESLint 10 peer ranges for three Next.js lint plugins.
+Linting works; the plugins have not yet declared ESLint 10 support. See
+`apps/mobile/docs/DEPENDENCIES.md`.
+
+---
+
+## 6. API development
+
+The API runs in Docker. To work on it directly:
+
+```powershell
+cd apps/api
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+Set `POSTGRES_HOST=localhost`, `KEYCLOAK_INTERNAL_URL=http://localhost:8080` and
+`S3_INTERNAL_ENDPOINT=http://localhost:8333` so the service reaches the containers from
+the host, then:
+
+```powershell
+uvicorn app.main:app --reload --port 8000
+```
+
+Tests, format and lint, in the container. The image bakes the source in, so **rebuild
+first** or the gates describe an older tree:
+
+```powershell
+docker compose --profile core up -d --build api
+docker compose --profile core exec api python -m ruff format --check .   # format gate
+docker compose --profile core exec api python -m ruff check .            # lint gate
+docker compose --profile core exec api python -m pytest -q
+```
+
+Both Ruff gates are required and separate (`AGENTS.md` §6.1). The formatter targets 100
+columns; E501 fails only above 120.
+
+---
+
+## 7. Mobile development
+
+One shared React Native + TypeScript app for Android and iOS (ADR-0001). Android is the
+PR1 hands-on validation platform; iOS parity is maintained in code and configuration
+(ADR-0011).
+
+```powershell
+pnpm --filter @sl-dlrbvp/mobile typecheck
+pnpm --filter @sl-dlrbvp/mobile lint
+pnpm --filter @sl-dlrbvp/mobile test
+pnpm mobile:start          # Metro
+pnpm mobile:android        # requires Android Studio / a connected device
+```
+
+To check the bundle without a device or emulator:
+
+```powershell
+cd apps/mobile
+npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output ../../tmp-android.bundle
+```
+
+### Reaching the API from the device
+
+Host resolution differs per platform, which is why `src/config/env.ts` branches on
+`Platform.OS`:
+
+| Target | API base URL |
+|---|---|
+| Android emulator | `http://10.0.2.2:8000` |
+| iOS simulator | `http://localhost:8000` |
+| Physical device | Your machine's LAN IP, e.g. `http://192.168.1.20:8000` — edit `src/config/env.ts` |
+
+Before adding any mobile dependency, record its two-platform check in
+`apps/mobile/docs/DEPENDENCIES.md` (ADR-0011 constraint 4).
+
+---
+
+## 8. Common operations
+
+| Task | Command |
+|---|---|
+| Stop, keep data | `docker compose --profile core down` |
+| Stop, destroy data | `docker compose --profile core down -v` |
+| Follow logs | `docker compose --profile core logs -f` |
+| Logs for one service | `docker compose --profile core logs -f api` |
+| Rebuild one service | `docker compose --profile core up -d --build api` |
+| Database shell | `docker compose --profile core exec postgis psql -U sl_dlrbvp_app -d sl_dlrbvp` |
+
+---
+
+## 9. Troubleshooting
+
+**A host port is already in use.** Every port is configurable in `.env`
+(`API_HOST_PORT`, `WEB_HOST_PORT`, `POSTGRES_HOST_PORT`, `KEYCLOAK_HOST_PORT`,
+`S3_HOST_PORT`). Change it and re-run `up -d`.
+
+**`POSTGRES_PASSWORD is required`.** You have no `.env`. See step 2.
+
+**Keycloak restarts repeatedly.** It needs its database, created by `keycloak-db-init`.
+Check `docker compose --profile core logs keycloak-db-init`; it should have exited 0.
+
+**`object_storage` reports down.** Usually `S3_ACCESS_KEY`/`S3_SECRET_KEY` in `.env` not
+matching `infrastructure/docker/objectstore/s3-config.json`. Fix both, then
+`docker compose --profile core up -d --force-recreate objectstore api`.
+
+**`pnpm install` fails with "Access is denied" renaming a staging directory.** A Windows
+file lock, usually antivirus or an editor indexing `node_modules`. Re-run the install.
+
+**Metro cannot resolve `@sl-dlrbvp/*`.** Metro does not follow symlinks or look outside
+the project root by default. `apps/mobile/metro.config.js` sets `watchFolders` and
+`nodeModulesPaths` for the workspace; if you changed it, that is the cause.
+
+**A Docker build cannot reach the npm or PyPI registry.** Check proxy settings in Docker
+Desktop. The API and web images install dependencies at build time.
+
+**`identity_usable` reports down.** Run `docker compose --profile core up keycloak-init`
+and read its output. If it reports missing client scopes, the realm was built from an older
+import file — rebuild the realm as described above. The read-only
+`keycloak-diagnose` service shows the effective configuration.
+
+**Login redirects to Keycloak and then fails.** Check that `KEYCLOAK_WEB_CLIENT_SECRET` in
+`.env` matches what provisioning applied; re-running `keycloak-init` reapplies it. Also
+confirm `WEB_SESSION_SECRET` is set, or the portal cannot sign its session cookie.
+
+**Sign-in loops back to the sign-in page.** PR1 LIMITATION: the web session store is
+process-local memory, valid only for the single-process prototype deployment, so
+restarting the web container invalidates every session. Sign in again. Never run more than
+one web instance against it (`docs/security/SESSION-STORE.md`).
+
+**`pnpm health` says no Python interpreter was found.** Install Python 3.10+ and make sure
+`python3` (Linux/macOS/WSL) or `python` / `py` (Windows) is on `PATH`.

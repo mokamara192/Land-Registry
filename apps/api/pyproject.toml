@@ -1,0 +1,84 @@
+[project]
+name = "sl-dlrbvp-api"
+version = "0.1.0"
+description = "SL-DLRBVP Prototype Release 1 backend. PROTOTYPE ONLY: synthetic data, not legally authoritative."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.142.4",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.13.5",
+    "pydantic-settings==2.15.0",
+    "sqlalchemy[asyncio]==2.1.4",
+    "asyncpg==0.32.0",
+    "geoalchemy2==0.20.0",
+    "alembic==1.20.0",
+    "structlog==26.1.0",
+    "httpx==0.28.1",
+    "pyjwt[crypto]==2.15.1",
+    "boto3==1.42.7",
+    "python-multipart==0.0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+    "ruff==0.16.10",
+]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+# FORMATTER TARGET. `ruff format` wraps code at this width.
+line-length = 100
+target-version = "py312"
+src = ["app", "tests"]
+
+[tool.ruff.lint.pycodestyle]
+# HARD CEILING, enforced by E501 as a lint error.
+#
+# Two different numbers on purpose. The formatter aims for 100, but it will not
+# break a line it cannot break safely — most often a statement carrying a
+# trailing `# type: ignore[...]` comment, which must stay on the same line to
+# keep working. Leaving E501 at 100 therefore put the two tools in direct
+# conflict: `ruff format` produced lines that `ruff check` then rejected, so
+# only one of the two gates could ever pass.
+#
+# 100 is the style target; 120 is the limit that is actually an error.
+max-line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "ASYNC",
+    "S",   # flake8-bandit (security)
+    "C4",
+    "SIM",
+    "RUF",
+]
+ignore = [
+    "S101",  # assert is fine in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+# The S3 compatibility gate must fetch presigned URLs with a plain HTTP client
+# and no SDK in the path, because that is exactly how a browser or mobile client
+# will use them. S310 (audit urlopen) is therefore expected here: the URLs come
+# from the storage service, not from user input.
+"tests/integration/test_s3_compatibility.py" = ["S101", "S310"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"

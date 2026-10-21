@@ -1,0 +1,111 @@
+#  SL-DLRBVP — root .gitignore
+#  Secrets must never be committed. Only .env.example belongs in Git.
+
+# ---------- Secrets & environment ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+!android/app/debug.keystore
+secrets/
+.secrets/
+
+# ---------- Node / JS / TS ----------
+node_modules/
+.pnpm-store/
+.pnp.*
+*.tsbuildinfo
+dist/
+build/
+coverage/
+.turbo/
+.eslintcache
+
+# ---------- Next.js ----------
+.next/
+out/
+next-env.d.ts
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# ---------- React Native / mobile ----------
+# Android build output
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+apps/mobile/android/.cxx/
+*.apk
+*.aab
+# iOS build output (ios/ project config itself IS tracked — see ADR-0011)
+apps/mobile/ios/Pods/
+apps/mobile/ios/build/
+apps/mobile/ios/*.xcworkspace/xcuserdata/
+apps/mobile/ios/*.xcodeproj/xcuserdata/
+apps/mobile/ios/.xcode.env.local
+*.ipa
+# Metro / RN caches
+.metro-health-check*
+apps/mobile/.expo/
+
+# ---------- Hyperledger Fabric (generated crypto & artifacts) ----------
+blockchain/network/crypto-config/
+blockchain/network/organizations/
+blockchain/network/channel-artifacts/
+blockchain/network/system-genesis-block/
+blockchain/wallet/
+*.block
+*.tx
+
+# ---------- Local data & volumes ----------
+.data/
+tmp/
+temp/
+
+# ---------- Logs ----------
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- Editors & OS ----------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Scratch ----------
+tmp-*
+
+# ---------- Generated test / verification output ----------
+# Captured command output from verification runs. These can contain JWTs,
+# ID/access/refresh tokens, cookies, authorization codes or credentials, so
+# they must never be committed. Write such captures outside the repository.
+*.out
+*.err
+e2e-*.txt
+*-run.txt
+test-results/
+playwright-report/
+junit*.xml
+.jest-cache/

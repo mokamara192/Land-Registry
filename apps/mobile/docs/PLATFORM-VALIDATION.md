@@ -1,0 +1,130 @@
+# Platform validation status
+
+Required by **ADR-0011** (Android-first device validation with maintained iOS parity).
+
+Android is the approved hands-on validation platform for PR1. iOS parity is maintained
+in code and configuration, and anything not exercised on iOS is labelled
+**`IOS DEVICE VALIDATION PENDING`** here and in the milestone report.
+
+> No feature may be represented as validated on a platform until it has actually been
+> built and run there. Nothing in this document claims native validation has occurred.
+
+Last updated: 2026-10-21 (PR1-M2 final verification sweep)
+
+---
+
+## Headline status
+
+| Item | Status |
+|---|---|
+| **Android physical/native build validation** | **PENDING** — no Gradle build, no device or emulator run. Non-blocking for M2 (ADR-0011) |
+| **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run. Non-blocking for M2 (ADR-0011) |
+| **Shared React Native TypeScript tests** | **PASSING** — 39 tests in 3 suites |
+| **Android Metro bundle** | **PASSING** |
+| **iOS Metro bundle** | **PASSING** |
+
+Neither Android Studio/Gradle nor macOS/Xcode was available in the development
+environment, so no native binary has been produced on either platform. The JavaScript
+bundle building successfully for both platforms proves module resolution, TypeScript
+compilation and Babel transformation — it does **not** prove the native layer links,
+launches or behaves correctly.
+
+---
+
+## PR1-M2 detail
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Shared TypeScript compiles (`tsc --noEmit`) | ✅ Verified | ✅ Verified | Platform-independent; one typecheck covers both |
+| Lint clean (ESLint 10) | ✅ Verified | ✅ Verified | Shared configuration |
+| Shared logic unit tests | ✅ Verified | ✅ Verified | 39 Jest tests, no device required |
+| Metro bundles the app | ✅ Verified | ✅ Verified | `react-native bundle` succeeded for both platforms |
+| Workspace package resolution (`@sl-dlrbvp/*`) | ✅ Verified | ✅ Verified | Proven by the successful bundles |
+| OIDC PKCE flow logic | ✅ Unit-tested | ✅ Unit-tested | Single-flight refresh, rotation persistence, fail-closed on refresh failure, provider-response normalisation (`toAuthTokens`: absent refresh/ID token, sign-in without refresh token refused) |
+| Secure token storage logic | ✅ Unit-tested | ✅ Unit-tested | Keychain adapter mocked; round-trip, clear and partial-session handling |
+| Native build (Gradle / Xcode) | ⚠️ **Not run** | ⚠️ **Not run** | Neither toolchain available |
+| App launches on device/emulator | ⚠️ **Not run** | ⚠️ **Not run** | `IOS DEVICE VALIDATION PENDING` |
+| Real sign-in through the system browser | ⚠️ **Not run** | ⚠️ **Not run** | Requires a running app; logic is unit-tested only |
+| OIDC redirect returns to the app | ⚠️ **Not run** | ⚠️ **Not run** | Configuration is in place on both platforms, untested |
+| Keychain/Keystore persistence across restart | ⚠️ **Not run** | ⚠️ **Not run** | Adapter is mocked in tests |
+| Permission prompts | n/a | n/a | No permission is requested before PR1-M5 |
+
+### What the unit tests do and do not prove
+
+They prove the platform-independent logic is correct: that a refresh at expiry happens
+once for concurrent callers, that a rotated refresh token is persisted, that a failed
+refresh clears the session instead of looping, that no client secret is embedded, and
+that a half-written session is not treated as usable.
+
+They do not prove that `react-native-app-auth` opens a browser on a real device, that the
+redirect returns to the app, or that the OS keystore persists anything. Those require a
+native build.
+
+---
+
+## Platform configuration maintained at PR1-M2
+
+Kept current per ADR-0011 constraint 5, even though the consuming features arrive later.
+
+### Android
+
+- `android/app/build.gradle` — `manifestPlaceholders = [appAuthRedirectScheme: "sldlrbvp"]`.
+  The AppAuth dependency declares this placeholder; without it the Gradle build cannot
+  resolve the redirect scheme.
+- `android/app/src/main/AndroidManifest.xml` — `VIEW` intent filter for
+  `sldlrbvp://oauth2redirect`, with `BROWSABLE` and `DEFAULT` categories. The existing
+  `launchMode="singleTask"` is what lets the redirect resume the activity rather than
+  launching a second copy.
+
+### iOS
+
+- `ios/SLDLRBVPMobile/Info.plist` — `CFBundleURLTypes` registers the `sldlrbvp` scheme;
+  display name is `SL-DLRBVP (Prototype)`; usage descriptions present for location
+  (when-in-use and always), camera, photo library and Face ID, each stating prototype
+  status. iOS terminates an app that requests a permission with an empty usage string, so
+  these cannot be left blank until M5.
+- `ios/SLDLRBVPMobile/AppDelegate.swift` — conforms to
+  `RNAppAuthAuthorizationFlowManager` and forwards `application(_:open:options:)` to
+  `authorizationFlowManagerDelegate`. Without this the sign-in silently never completes.
+  `IOS DEVICE VALIDATION PENDING`: written alongside the Android implementation as
+  ADR-0011 requires, never compiled.
+- `NSAppTransportSecurity` — `NSAllowsArbitraryLoads` remains `false`;
+  `NSAllowsLocalNetworking` is `true` so a simulator can reach the local development API
+  over HTTP. Production requires TLS.
+- `ios/Podfile`, `ios/.xcode.env`, `ios/SLDLRBVPMobile.xcodeproj` are tracked in Git. Only
+  build output (`Pods/`, `build/`, `xcuserdata/`) is ignored.
+- CocoaPods has **not** been installed; `pod install` requires macOS.
+
+---
+
+## iOS smoke test definition
+
+From ADR-0011. All steps must pass before any `IOS DEVICE VALIDATION PENDING` label is
+removed:
+
+1. Install a development build on a physical device or simulator.
+2. Launch the app.
+3. Complete sign-in through the system browser and confirm the redirect returns.
+4. Grant location, camera and photo-library permissions.
+5. Capture at least four GNSS points.
+6. Take one photograph.
+7. Confirm the encrypted local database is created and survives a force-quit.
+8. Confirm the outbox drains on reconnect.
+9. Confirm the map renders the captured polygon while offline.
+
+Step 3 is exercisable from PR1-M2. Steps 4–9 depend on PR1-M5.
+
+An equivalent Android device sequence is required before Android is reported as
+device-validated.
+
+---
+
+## Validation log
+
+| Date | Platform | Environment | Scope | Result |
+|---|---|---|---|---|
+| 2026-10-08 | Both | Windows, Node 24.20.0 | Typecheck, lint, 11 unit tests, Metro bundle (android + ios) | Pass |
+| 2026-10-14 | Both | Windows, Node 24.20.0 | Typecheck, lint, 31 unit tests incl. OIDC logic, Metro bundle (android + ios) | Pass |
+| 2026-10-21 | Both | Windows, Node 24.22.0, clean `pnpm install --frozen-lockfile` | Typecheck (after test typing fix), lint, 39 unit tests, Metro release bundle android (1,442,547 B) + ios (1,436,694 B) | Pass |
+| — | Android | — | Gradle build and device launch | **Not yet run** |
+| — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

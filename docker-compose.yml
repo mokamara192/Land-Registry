@@ -1,0 +1,360 @@
+# =============================================================================
+#  SL-DLRBVP — Prototype Release 1 — development environment
+#
+#  PROTOTYPE / LOCAL DEVELOPMENT ONLY. Synthetic data. Not hardened, not
+#  TLS-terminated, not suitable for real data.
+#
+#  Profiles
+#    core    PostGIS, Keycloak, object storage, API, web   (PR1-M1 onwards)
+#    fabric  Hyperledger Fabric development network        (PR1-M7)
+#
+#  Usage
+#    docker compose --profile core up -d
+#    docker compose --profile core down          (keep data)
+#    docker compose --profile core down -v       (destroy data)
+#
+#  Fabric is a separate profile deliberately: it adds peers, CouchDB and an
+#  orderer, which together roughly double the memory footprint. It is not
+#  needed before PR1-M7.
+# =============================================================================
+
+name: sl-dlrbvp
+
+x-restart-policy: &restart-policy
+  restart: unless-stopped
+
+x-logging: &default-logging
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL + PostGIS — system of record (ADR-0002)
+  # ---------------------------------------------------------------------------
+  postgis:
+    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    container_name: sl-dlrbvp-postgis
+    profiles: ['core']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sl_dlrbvp}
+      POSTGRES_USER: ${POSTGRES_USER:-sl_dlrbvp_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - copy .env.example to .env}
+      # Deterministic collation so ordering is stable across machines.
+      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
+    ports:
+      - '${POSTGRES_HOST_PORT:-5432}:5432'
+    volumes:
+      - postgis-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgis/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Checks the actual database and that PostGIS loaded, not just the port.
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-sl_dlrbvp_app} -d ${POSTGRES_DB:-sl_dlrbvp} && psql -U ${POSTGRES_USER:-sl_dlrbvp_app} -d ${POSTGRES_DB:-sl_dlrbvp} -tAc "SELECT postgis_version()" > /dev/null',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # Keycloak — identity provider (ADR-0005)
+  # Realm, roles and clients are configured in PR1-M2. M1 only starts it.
+  # ---------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0@sha256:b0f60d489d51c5d113390bdf5461d4c06e6051be026c05549f2e1e10ec352bcc
+    container_name: sl-dlrbvp-keycloak
+    profiles: ['core']
+    <<: [*restart-policy, *default-logging]
+    # --import-realm imports /opt/keycloak/data/import/*.json on first start.
+    # It does not overwrite an existing realm, so restarts are safe.
+    command: ['start-dev', '--http-port=8080', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required - copy .env.example to .env}
+      # Keycloak keeps its own schema in the same PostGIS instance. Separate
+      # database, shared server: fine for a prototype, documented as such.
+      KC_DB: postgres
+      # tcpKeepAlive guards against pooled connections going stale while the
+      # stack sits idle (a long pause, or the Docker VM suspending), which
+      # otherwise surfaces as HTTP 500 from Keycloak with
+      # "This connection has been closed" in its log.
+      KC_DB_URL: jdbc:postgresql://postgis:5432/${KEYCLOAK_DB:-keycloak}?tcpKeepAlive=true
+      KC_DB_USERNAME: ${POSTGRES_USER:-sl_dlrbvp_app}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      KC_DB_POOL_INITIAL_SIZE: '2'
+      KC_DB_POOL_MIN_SIZE: '2'
+      KC_DB_POOL_MAX_SIZE: '10'
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'false'
+      KC_HTTP_ENABLED: 'true'
+      # Pin the hostname so the `iss` claim is deterministic. Without this,
+      # Keycloak derives the issuer from the request host, so a token fetched
+      # via localhost:8080 and one fetched via keycloak:8080 carry different
+      # issuers and only one of them can pass validation.
+      # BACKCHANNEL_DYNAMIC lets services inside the network still reach it as
+      # http://keycloak:8080 (for JWKS) while the issuer stays stable.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KC_HOSTNAME_STRICT: 'false'
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+    ports:
+      - '${KEYCLOAK_HOST_PORT:-8080}:8080'
+      - '${KEYCLOAK_MGMT_HOST_PORT:-9000}:9000'
+    volumes:
+      - ./infrastructure/docker/keycloak/import:/opt/keycloak/data/import:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+      keycloak-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # Keycloak 26 serves health on the management port and ships no curl,
+      # so probe via its bundled JRE-independent shell utilities.
+      test:
+        [
+          'CMD-SHELL',
+          'exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && cat <&3 | grep -q "\"status\": \"UP\""',
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # One-shot: create Keycloak's database inside the same PostgreSQL server.
+  # ---------------------------------------------------------------------------
+  keycloak-db-init:
+    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    container_name: sl-dlrbvp-keycloak-db-init
+    profiles: ['core']
+    restart: 'no'
+    entrypoint: ['/bin/bash', '/scripts/create-keycloak-db.sh']
+    environment:
+      PGHOST: postgis
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER:-sl_dlrbvp_app}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      KEYCLOAK_DB: ${KEYCLOAK_DB:-keycloak}
+    volumes:
+      - ./infrastructure/docker/postgis/scripts:/scripts:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # One-shot: apply everything that must not be committed to Git — client
+  # secrets and synthetic test users. Idempotent. See
+  # infrastructure/docker/keycloak/README.md
+  # ---------------------------------------------------------------------------
+  keycloak-init:
+    image: python:3.13-slim
+    container_name: sl-dlrbvp-keycloak-init
+    profiles: ['core']
+    restart: 'no'
+    working_dir: /provision
+    # Standard library only, so provisioning never depends on a package
+    # registry being reachable.
+    command: ['python', '/provision/provision.py']
+    environment: &keycloak-provision-env
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-sl-dlrbvp}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
+      KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?KEYCLOAK_WEB_CLIENT_SECRET is required - copy .env.example to .env}
+      KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?KEYCLOAK_TEST_CLIENT_SECRET is required}
+      KEYCLOAK_TEST_CLIENT_ID: ${KEYCLOAK_TEST_CLIENT_ID:-sl-dlrbvp-test-harness}
+      KEYCLOAK_DEMO_USER_PASSWORD: ${KEYCLOAK_DEMO_USER_PASSWORD:?KEYCLOAK_DEMO_USER_PASSWORD is required}
+      PYTHONPATH: /provision
+      PYTHONDONTWRITEBYTECODE: '1'
+    volumes:
+      - ./infrastructure/docker/keycloak/provision:/provision:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # Read-only diagnostic for the identity provider's EFFECTIVE configuration.
+  # Not part of `up`; run on demand:
+  #   docker compose --profile core run --rm keycloak-diagnose
+  # ---------------------------------------------------------------------------
+  keycloak-diagnose:
+    image: python:3.13-slim
+    profiles: ['tools']
+    restart: 'no'
+    working_dir: /provision
+    command: ['python', '/provision/diagnose.py']
+    environment: *keycloak-provision-env
+    volumes:
+      - ./infrastructure/docker/keycloak/provision:/provision:ro
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # Object storage — S3-compatible (ADR-0012)
+  # SeaweedFS replaces MinIO, whose community images were withdrawn. Access is
+  # exclusively through the S3 API so the code stays portable.
+  # ---------------------------------------------------------------------------
+  objectstore:
+    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    container_name: sl-dlrbvp-objectstore
+    profiles: ['core']
+    <<: [*restart-policy, *default-logging]
+    command:
+      - 'server'
+      - '-dir=/data'
+      - '-master.volumeSizeLimitMB=256'
+      - '-volume.max=0'
+      - '-s3'
+      - '-s3.port=8333'
+      - '-s3.config=/etc/seaweedfs/s3-config.json'
+      - '-filer'
+    ports:
+      - '${S3_HOST_PORT:-8333}:8333'
+      - '${S3_ADMIN_HOST_PORT:-9333}:9333'
+    volumes:
+      - objectstore-data:/data
+      - ./infrastructure/docker/objectstore/s3-config.json:/etc/seaweedfs/s3-config.json:ro
+    healthcheck:
+      # SeaweedFS binds to the container IP, not loopback, so probe via the
+      # service hostname. Two assertions: the master has a leader, and the S3
+      # API is speaking HTTP. S3 answers 403 to an unsigned request, which
+      # proves the listener is up, so we check for an HTTP response rather
+      # than for success.
+      test:
+        [
+          'CMD-SHELL',
+          'wget -q -O - http://objectstore:9333/cluster/status | grep -q ''"IsLeader":true'' && wget -q -S -O /dev/null http://objectstore:8333/ 2>&1 | grep -q "HTTP/1.1"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # API — FastAPI
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: sl-dlrbvp/api:0.1.0
+    container_name: sl-dlrbvp-api
+    profiles: ['core']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      SL_ENVIRONMENT: ${SL_ENVIRONMENT:-prototype}
+      SL_PROTOTYPE_MODE: ${SL_PROTOTYPE_MODE:-true}
+      CERTIFICATE_ISSUING_AUTHORITY: ${CERTIFICATE_ISSUING_AUTHORITY:-SL-DLRBVP Prototype Registry Authority}
+
+      POSTGRES_HOST: postgis
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ${POSTGRES_DB:-sl_dlrbvp}
+      POSTGRES_USER: ${POSTGRES_USER:-sl_dlrbvp_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+
+      GIS_STORAGE_SRID: ${GIS_STORAGE_SRID:-4326}
+      GIS_MEASUREMENT_SRID: ${GIS_MEASUREMENT_SRID:-32628}
+      GIS_MEASUREMENT_ZONE_MIN_LON: ${GIS_MEASUREMENT_ZONE_MIN_LON:--18.0}
+      GIS_MEASUREMENT_ZONE_MAX_LON: ${GIS_MEASUREMENT_ZONE_MAX_LON:--12.0}
+
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-sl-dlrbvp}
+      KEYCLOAK_API_AUDIENCE: ${KEYCLOAK_API_AUDIENCE:-sl-dlrbvp-api}
+
+      S3_INTERNAL_ENDPOINT: http://objectstore:8333
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_BUCKET_DOCUMENTS: ${S3_BUCKET_DOCUMENTS:-sl-dlrbvp-documents}
+      S3_BUCKET_PHOTOS: ${S3_BUCKET_PHOTOS:-sl-dlrbvp-survey-photos}
+      S3_BUCKET_CERTIFICATES: ${S3_BUCKET_CERTIFICATES:-sl-dlrbvp-certificates}
+
+      API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
+      API_LOG_FORMAT: ${API_LOG_FORMAT:-json}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+
+      PUBLIC_OWNER_NAME_DISCLOSURE: ${PUBLIC_OWNER_NAME_DISCLOSURE:-MASKED}
+      FABRIC_ENABLED: ${FABRIC_ENABLED:-false}
+
+      # PROTOTYPE ONLY. Lets readiness mint a real token and prove the realm is
+      # actually usable rather than merely running — the gap that blocked
+      # PR1-M2. Absent outside the prototype, where the probe reports
+      # "skipped". See app/services/identity_readiness.py and SECURITY.md.
+      KEYCLOAK_TEST_CLIENT_ID: ${KEYCLOAK_TEST_CLIENT_ID:-sl-dlrbvp-test-harness}
+      KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:-}
+      KEYCLOAK_PROBE_USER_PASSWORD: ${KEYCLOAK_DEMO_USER_PASSWORD:-}
+    ports:
+      - '${API_HOST_PORT:-8000}:8000'
+    depends_on:
+      postgis:
+        condition: service_healthy
+      objectstore:
+        condition: service_healthy
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # Web — Next.js officer / admin / public portal
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: ./apps/web/Dockerfile
+    image: sl-dlrbvp/web:0.1.0
+    container_name: sl-dlrbvp-web
+    profiles: ['core']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      NEXT_PUBLIC_PROTOTYPE_BANNER: ${NEXT_PUBLIC_PROTOTYPE_BANNER:-true}
+
+      # --- OIDC backend-for-frontend (PR1-M2, ADR-0005) ---
+      # The browser is redirected to Keycloak's PUBLIC url, while the code
+      # exchange happens server-side over the internal network.
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      # Back-channel base for the code exchange and token refresh. Inside this
+      # container KEYCLOAK_PUBLIC_URL (localhost:8080) is its OWN loopback, so
+      # the exchange must target the compose service name instead.
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-sl-dlrbvp}
+      KEYCLOAK_WEB_CLIENT_ID: ${KEYCLOAK_WEB_CLIENT_ID:-sl-dlrbvp-web}
+      # Confidential client secret. Stays on the server; never sent to a browser.
+      KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?KEYCLOAK_WEB_CLIENT_SECRET is required - copy .env.example to .env}
+      # Signs the session cookie, which carries only a session id, never a token.
+      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?WEB_SESSION_SECRET is required - copy .env.example to .env}
+    ports:
+      - '${WEB_HOST_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ['CMD-SHELL', 'node -e "fetch(''http://localhost:3000/api/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [sl-dlrbvp]
+
+networks:
+  sl-dlrbvp:
+    name: sl-dlrbvp-network
+    driver: bridge
+
+volumes:
+  postgis-data:
+    name: sl-dlrbvp-postgis-data
+  objectstore-data:
+    name: sl-dlrbvp-objectstore-data

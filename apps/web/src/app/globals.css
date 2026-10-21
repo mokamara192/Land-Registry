@@ -1,0 +1,281 @@
+/* ---------------------------------------------------------------------------
+   SL-DLRBVP web — base styles.
+   Restrained, government-service look. Accessible contrast, visible focus,
+   no reliance on colour alone to convey status.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --colour-ink: #10243a;
+  --colour-ink-muted: #4a5f75;
+  --colour-surface: #ffffff;
+  --colour-page: #f3f5f8;
+  --colour-border: #cdd7e2;
+  --colour-accent: #0b5033;
+  --colour-accent-dark: #073822;
+  --colour-up: #1b6b3a;
+  --colour-degraded: #8a5a00;
+  --colour-down: #a4262c;
+  --colour-skipped: #55657a;
+  --colour-warning-bg: #fff4d6;
+  --colour-warning-border: #a97c0b;
+  --radius: 6px;
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'Consolas', 'Liberation Mono', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--colour-page);
+  color: var(--colour-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: var(--colour-accent);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+/* --------------------------------- banner -------------------------------- */
+
+.prototype-banner {
+  background: var(--colour-warning-bg);
+  border-bottom: 3px solid var(--colour-warning-border);
+  color: #3d2c00;
+  padding: 0.6rem 1rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.prototype-banner strong {
+  letter-spacing: 0.08em;
+  border: 2px solid var(--colour-warning-border);
+  border-radius: var(--radius);
+  padding: 0 0.4rem;
+}
+
+/* --------------------------------- header -------------------------------- */
+
+.site-header {
+  background: var(--colour-accent);
+  color: #ffffff;
+  padding: 1.25rem 1rem;
+}
+
+.site-header__inner {
+  max-width: 68rem;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.site-header__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.site-header__subtitle {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+  opacity: 0.92;
+}
+
+.site-header__tagline {
+  margin: 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+/* ---------------------------------- main --------------------------------- */
+
+.site-main {
+  flex: 1;
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 3rem;
+}
+
+.site-footer {
+  background: #0d1b2a;
+  color: #c6d2de;
+  font-size: 0.78rem;
+  padding: 1rem;
+}
+
+.site-footer p {
+  max-width: 68rem;
+  margin: 0 auto;
+}
+
+/* --------------------------------- blocks -------------------------------- */
+
+.card {
+  background: var(--colour-surface);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+
+.page-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.75rem;
+}
+
+.page-intro {
+  margin: 0 0 1.75rem;
+  color: var(--colour-ink-muted);
+  max-width: 52rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.table caption {
+  text-align: left;
+  color: var(--colour-ink-muted);
+  font-size: 0.82rem;
+  padding-bottom: 0.5rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--colour-border);
+  vertical-align: top;
+}
+
+.table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--colour-ink-muted);
+}
+
+.table td.numeric {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+/* --------------------------------- status -------------------------------- */
+
+.badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.badge--up {
+  color: var(--colour-up);
+}
+.badge--degraded {
+  color: var(--colour-degraded);
+}
+.badge--down {
+  color: var(--colour-down);
+}
+.badge--skipped {
+  color: var(--colour-skipped);
+}
+
+.summary {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.summary__verdict {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.notice {
+  border-left: 4px solid var(--colour-warning-border);
+  background: #fffaf0;
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.notice--error {
+  border-left-color: var(--colour-down);
+  background: #fdf3f3;
+}
+
+.definition-list {
+  display: grid;
+  grid-template-columns: minmax(12rem, max-content) 1fr;
+  gap: 0.45rem 1.25rem;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.definition-list dt {
+  color: var(--colour-ink-muted);
+}
+
+.definition-list dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  word-break: break-word;
+}
+
+@media (max-width: 40rem) {
+  .definition-list {
+    grid-template-columns: 1fr;
+    gap: 0.1rem 0;
+  }
+  .definition-list dd {
+    margin-bottom: 0.6rem;
+  }
+}

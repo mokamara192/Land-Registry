@@ -1,0 +1,45 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+      android:name=".MainApplication"
+      android:label="@string/app_name"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:allowBackup="false"
+      android:theme="@style/AppTheme"
+      android:usesCleartextTraffic="${usesCleartextTraffic}"
+      android:supportsRtl="true">
+      <activity
+        android:name=".MainActivity"
+        android:label="@string/app_name"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+
+        <!--
+          OIDC redirect (PR1-M2, ADR-0005).
+
+          After sign-in, Keycloak redirects to sldlrbvp://oauth2redirect, which
+          this filter hands back to the app. The scheme must match the
+          redirectUrl in src/features/auth/authService.ts and a registered
+          redirect URI on the sl-dlrbvp-mobile Keycloak client.
+
+          launchMode="singleTask" above is what lets the redirect resume this
+          activity rather than starting a second copy of the app.
+        -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="sldlrbvp" android:host="oauth2redirect" />
+        </intent-filter>
+      </activity>
+    </application>
+</manifest>

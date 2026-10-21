@@ -1,0 +1,40 @@
+# Architecture Decision Records
+
+Every architectural decision that constrains future work is recorded here. Format:
+context, decision, consequences, alternatives considered.
+
+Rules:
+- Any change to the mandated technology stack, mobile architecture, API conventions,
+  database naming, blockchain model, repository layout or authentication model requires a
+  new ADR **before** implementation.
+- ADRs are immutable once accepted. A reversal is a new ADR that supersedes the old one.
+- Numbering is sequential and never reused.
+
+An accepted ADR may carry an **Amendments** section when an approver directs a
+correction. The amendment records the previous value, the new value and the reason, so the
+history stays visible rather than being quietly rewritten. ADR-0002 carries one.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](ADR-0001-single-react-native-app.md) | One shared React Native app for Android and iOS | Accepted |
+| [0002](ADR-0002-postgis-geometry-and-crs.md) | PostGIS geometry storage and CRS strategy | Accepted |
+| [0003](ADR-0003-fabric-topology-and-anchoring.md) | Hyperledger Fabric topology and hash-only anchoring | Accepted |
+| [0004](ADR-0004-mobile-offline-persistence.md) | Encrypted SQLite (SQLCipher via OP-SQLite) for offline survey data | Accepted |
+| [0005](ADR-0005-authentication-model.md) | Keycloak OIDC with web BFF session and mobile PKCE | Accepted |
+| [0006](ADR-0006-modular-monolith-api.md) | Modular monolith API instead of microservices | Accepted |
+| [0007](ADR-0007-certificate-generation-and-hashing.md) | Certificate rendering and canonical record hashing | Accepted |
+| [0008](ADR-0008-monorepo-layout.md) | Monorepo layout and tooling | Accepted |
+| [0009](ADR-0009-national-cadastral-crs-strategy.md) | National cadastral CRS strategy (follow-up requirement) | Open — deferred beyond PR1 |
+| [0010](ADR-0010-public-verification-data-minimisation.md) | Public verification data minimisation and owner-name masking | Accepted |
+| [0011](ADR-0011-android-first-device-validation.md) | Android-first device validation with maintained iOS parity | Accepted |
+| [0012](ADR-0012-object-storage.md) | S3-compatible object storage: SeaweedFS replaces MinIO | Accepted (amended: version/digest pinning + S3 compatibility gate) |
+| [0013](ADR-0013-keycloak-realm-provisioning.md) | Keycloak realm provisioning: import creates, reconciliation configures | Accepted — idempotency re-verified at the PR1-M2 final sweep |
+
+### Recorded limitations (not ADRs)
+
+Accepted constraints that are not architectural decisions but must not be forgotten:
+
+| Record | Summary |
+|---|---|
+| [`SESSION-STORE.md`](../../security/SESSION-STORE.md) | **PR1 LIMITATION:** the web session store is process-local memory, valid only for the single-process prototype deployment. Multi-instance deployment requires a shared server-side store, and replacing it needs an ADR first |
+| [`PLATFORM-VALIDATION.md`](../../../apps/mobile/docs/PLATFORM-VALIDATION.md) | Android and iOS physical/native build validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking for M2 under ADR-0011 |

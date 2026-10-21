@@ -1,0 +1,146 @@
+# SL-DLRBVP — Sierra Leone Digital Land Registry & Blockchain Verification Platform
+
+**Prototype Release 1 (PR1)**
+*Secure Land. Verified Ownership. Transparent Transactions.*
+
+---
+
+> ## ⚠ PROTOTYPE NOTICE
+>
+> This is a **technical prototype**. It does **not** legally register land and does
+> **not** issue legally binding Sierra Leone land titles. All users, parcels, documents
+> and certificates are **synthetic demonstration data**.
+>
+> Certificates produced by this system are marked
+> **"PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE"** and are issued under the placeholder
+> label **"SL-DLRBVP Prototype Registry Authority"**. No real authority's name or branding
+> is used, and nothing here is officially issued.
+>
+> Prototype geography is limited to synthetic **Western Area Urban** and **Western Area
+> Rural** boundaries, which are not authoritative administrative geometry.
+>
+> The blockchain record is an integrity and audit witness, not a legal determination of
+> ownership. Every legal or institutional uncertainty in this project is marked
+> **LEGAL VALIDATION REQUIRED** and must be confirmed with the relevant Sierra Leone
+> authorities and qualified legal counsel.
+
+---
+
+## What this is
+
+One complete, working vertical slice of a national land registration platform, built on
+the architecture and technology stack intended for production:
+
+> Citizen application → document submission → survey assignment → offline field survey →
+> parcel mapping → server-side GIS validation → officer review → approval → parcel
+> registration → ownership registration → blockchain anchoring → certificate issuance →
+> QR verification → ownership transfer → preserved ownership history.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Mobile | React Native + TypeScript (one shared app, Android + iOS, role-aware) |
+| Web | Next.js + React + TypeScript |
+| Backend | Python + FastAPI (Pydantic, SQLAlchemy, Alembic, OpenAPI) |
+| Database | PostgreSQL + PostGIS |
+| Blockchain | Hyperledger Fabric (permissioned) |
+| Identity | Keycloak (OIDC / OAuth 2.0, RBAC) |
+| Object storage | S3-compatible (SeaweedFS in PR1 — see ADR-0012) |
+| Infrastructure | Docker + Docker Compose |
+
+## Roles
+
+Citizen/Landowner · Surveyor · Land Officer · District Administrator ·
+National Administrator · Public User (unauthenticated verification)
+
+---
+
+## Project status
+
+| Milestone | Scope | Status |
+|---|---|---|
+| **PR1-M0** | Planning & readiness | **Approved** (CRS correction applied) |
+| **PR1-M1** | Foundation: monorepo, Docker Compose, app starters, health checks | **COMPLETE — corrective verification passed** (Git foundation fixed in M2) |
+| **PR1-M2** | Authentication & roles | **COMPLETE** — final verification sweep green; Android/iOS native validation pending (non-blocking, ADR-0011) |
+| PR1-M3 | Database & GIS | Not started |
+| PR1-M4 | Citizen registration | Not started |
+| PR1-M5 | Surveyor mobile workflow (offline) | Not started |
+| PR1-M6 | Officer portal | Not started |
+| PR1-M7 | Blockchain | Not started |
+| PR1-M8 | Certificates & verification | Not started |
+| PR1-M9 | Ownership transfer | Not started |
+| PR1-M10 | Testing & demo readiness | Not started |
+
+Implemented so far: the development stack and health checks (M1), and authentication and
+role-based access across API, web and mobile (M2). There are no land-registry business
+features yet; those begin in PR1-M3.
+
+**PR1 limitation:** the web session store is process-local memory and is valid only for
+the single-process prototype deployment. It is not production-ready
+([`docs/security/SESSION-STORE.md`](docs/security/SESSION-STORE.md)).
+
+Native mobile validation: Android physical/native build **PENDING**; iOS physical/native
+build **PENDING** — `IOS DEVICE VALIDATION PENDING`. Non-blocking for M2 under ADR-0011.
+
+## Quick start
+
+Full instructions: [`docs/development/SETUP.md`](docs/development/SETUP.md).
+
+```powershell
+# 1. Configure (then edit .env and change every "change-me" value)
+Copy-Item .env.example .env
+
+# 2. Start PostGIS, Keycloak, object storage, API and web
+docker compose --profile core up -d --build
+
+# 3. Verify end to end (expects 30 checks passed). Cross-platform: needs Python 3.10+,
+#    not PowerShell. Without pnpm: python3 infrastructure/scripts/health_check.py
+pnpm health
+```
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Web portal |
+| http://localhost:3000/sign-in | Officer and administrator sign-in |
+| http://localhost:3000/status | Live readiness of every dependency |
+| http://localhost:8000/docs | OpenAPI / Swagger UI |
+| http://localhost:8000/health/ready | Readiness, with per-dependency detail |
+| http://localhost:8080 | Keycloak admin console |
+
+Synthetic test accounts are listed in
+[`infrastructure/docker/keycloak/README.md`](infrastructure/docker/keycloak/README.md);
+their shared password is `KEYCLOAK_DEMO_USER_PASSWORD` in your `.env`.
+
+Hyperledger Fabric is a separate `fabric` compose profile and is not needed before
+PR1-M7, so `blockchain_fabric` reports *skipped* in readiness.
+
+For workspace development (`pnpm install`, typecheck, lint, test, mobile bundling) see the
+setup guide.
+
+---
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [`docs/prototype/PR1-M0-PLANNING.md`](docs/prototype/PR1-M0-PLANNING.md) | The full plan: objective, scope, assumptions, workflows, milestones, acceptance criteria, risks, Definition of Done |
+| [`docs/prototype/PR1-SCOPE.md`](docs/prototype/PR1-SCOPE.md) | Authoritative in-scope and out-of-scope list |
+| [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) | System architecture, component responsibilities, invariants |
+| [`docs/architecture/adr/`](docs/architecture/adr/README.md) | Architecture Decision Records |
+| [`docs/database/DATABASE.md`](docs/database/DATABASE.md) | Entity overview, conventions, spatial rules |
+| [`docs/api/API.md`](docs/api/API.md) | API conventions and planned endpoint surface |
+| [`docs/blockchain/BLOCKCHAIN.md`](docs/blockchain/BLOCKCHAIN.md) | Fabric topology, chaincode contract, on/off-chain rule |
+| [`docs/security/SECURITY.md`](docs/security/SECURITY.md) | Security baseline and known prototype weaknesses |
+| [`docs/security/SESSION-STORE.md`](docs/security/SESSION-STORE.md) | PR1 limitation: process-local web session store, and the production requirement |
+| [`apps/mobile/docs/PLATFORM-VALIDATION.md`](apps/mobile/docs/PLATFORM-VALIDATION.md) | Android / iOS validation status (ADR-0011) |
+| [`docs/prototype/DEMO-GUIDE.md`](docs/prototype/DEMO-GUIDE.md) | Demonstration scenarios |
+| [`docs/development/SETUP.md`](docs/development/SETUP.md) | Development setup, verification and troubleshooting |
+| [`infrastructure/docker/keycloak/README.md`](infrastructure/docker/keycloak/README.md) | Realm, roles, clients, provisioning and test accounts |
+| [`AGENTS.md`](AGENTS.md) | Working rules and locked decisions for contributors |
+
+## Contributing
+
+Read `AGENTS.md` first. Work proceeds one milestone at a time with an approval gate
+between milestones. Locked architectural decisions must not change without a new ADR.
+No secret, credential or real personal datum may be committed.

@@ -1,0 +1,70 @@
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+
+import { useAuth } from '../features/auth/AuthContext';
+import { CitizenHomeScreen } from '../screens/citizen/CitizenHomeScreen';
+import { SignInScreen } from '../screens/shared/SignInScreen';
+import { SurveyorHomeScreen } from '../screens/surveyor/SurveyorHomeScreen';
+import { NoAccessScreen } from '../screens/shared/NoAccessScreen';
+import { theme } from '../theme';
+
+/**
+ * Role-aware navigation (ADR-0001).
+ *
+ * The role comes from `/api/v1/me`, so the server decides what this user is.
+ * The device never decodes the token to award itself a role, and these branches
+ * are a user-experience concern only: every screen's data call is authorised
+ * again by the API.
+ *
+ * PR1-M2 shows one landing screen per role. The full citizen and surveyor
+ * stacks arrive in PR1-M4 and PR1-M5, when there are screens to navigate to.
+ * A stack navigator added now would have a single route in it.
+ */
+export function RootNavigator() {
+  const { status, principal, error } = useAuth();
+
+  if (status === 'checking') {
+    return (
+      <View style={styles.centre}>
+        <ActivityIndicator accessibilityLabel="Checking your sign-in status" />
+        <Text style={styles.caption}>Checking your sign-in status…</Text>
+      </View>
+    );
+  }
+
+  if (status === 'error') {
+    return <SignInScreen errorMessage={error} />;
+  }
+
+  if (status === 'signed_out' || principal === null) {
+    return <SignInScreen errorMessage={null} />;
+  }
+
+  switch (principal.primaryRole) {
+    case 'citizen':
+      return <CitizenHomeScreen />;
+    case 'surveyor':
+      return <SurveyorHomeScreen />;
+    case 'land_officer':
+    case 'district_admin':
+    case 'national_admin':
+      // Officer and administrator work is a web-portal experience by design
+      // (PR1-M0 §5). Saying so beats showing an empty citizen dashboard.
+      return <NoAccessScreen reason="web_portal_role" />;
+    default:
+      return <NoAccessScreen reason="no_role" />;
+  }
+}
+
+const styles = StyleSheet.create({
+  centre: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colour.page,
+    gap: theme.spacing.sm,
+  },
+  caption: {
+    fontSize: theme.fontSize.small,
+    color: theme.colour.inkMuted,
+  },
+});

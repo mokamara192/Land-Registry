@@ -1,0 +1,211 @@
+# SECURITY — SL-DLRBVP PR1
+
+**Status:** Baseline set at PR1-M0. Updated at every milestone.
+**Planning source:** `docs/prototype/PR1-M0-PLANNING.md` §17 · **Decisions:** ADR-0005, ADR-0004
+
+> PROTOTYPE. Synthetic data only. This baseline is prototype-grade. A formal threat model,
+> penetration test and security review are required before any pilot with real data.
+
+---
+
+## 1. Controls implemented in PR1
+
+### Identity and access
+- Keycloak OIDC as the sole identity authority; the API stores no passwords.
+- RS256 JWT verification against cached JWKS with rotation handling; `iss`, `aud`, `exp`,
+  `nbf`, `azp` all checked. RS256 is the only accepted algorithm, which blocks `alg: none`
+  and HMAC-confusion attacks.
+- `azp` must name a known client, so a token minted through an unrecognised client is
+  refused even if it is otherwise valid.
+- **Roles come from `realm_access.roles` and from nowhere else.** The API never infers,
+  defaults or synthesises a role. A token without roles authorises nothing. This is why
+  the PR1-M2 scope defect was visible rather than silently permissive (ADR-0013).
+- Least privilege at the client level: `fullScopeAllowed` is disabled on every Keycloak
+  client, and each interactive client has an explicit realm-role scope mapping for exactly
+  the five authenticated PR1 roles (ADR-0013).
+- There is no Keycloak role named `public`. Public access is the absence of
+  authentication, and provisioning fails if such a role appears.
+- Web: confidential client, server-side token exchange, httpOnly + Secure + SameSite
+  cookie session. The browser never holds a raw access token.
+- Mobile: public client with PKCE; tokens in Keychain/Keystore, never AsyncStorage.
+- Refresh-token rotation with single-flight refresh; reuse of a rotated token kills the
+  session.
+- Access token 15 min, refresh 8 h. RP-initiated logout on sign-out.
+
+### Authorisation
+- Explicit role guard on every non-public endpoint; a missing guard is a defect.
+- Ownership checks on all citizen-scoped resources.
+- Mandatory district scoping for `land_officer` and `district_admin`, derived from the
+  user record — never from client input.
+- No actor may approve its own submission.
+- Client-side route and screen guards are UX only and are never the security boundary.
+
+### Public disclosure and data minimisation (ADR-0010)
+- Public verification returns a minimised projection: parcel ID, certificate number,
+  registration status, certificate status, parcel area, general location
+  (district/chiefdom/community only), blockchain integrity status, encumbrance/restriction
+  flag, successor certificate number when superseded, registration date and issuing
+  authority.
+- **The owner's name is masked server-side by default** (`M****** O**** K*****`),
+  controlled by `PUBLIC_OWNER_NAME_DISCLOSURE` (default `MASKED`; `FIXED`, `HIDDEN` and
+  `FULL` available). The full name is never transmitted to a public client.
+- Public and authenticated responses use **separate schemas**, so a public endpoint cannot
+  serialise an authenticated projection.
+- Never public: national ID references, contact details, street addresses, precise
+  geometry or coordinates, documents, survey photos, officer notes, applicant or
+  transferee details, audit records, encumbrance holders.
+- Full owner names are visible only to the owner of record, to `land_officer` and
+  `district_admin` in district scope, and to `national_admin`.
+
+### Input and data handling
+- Pydantic v2 validation on every request; unknown fields rejected.
+- Zod mirrors on web and mobile for fast feedback, with the server remaining authoritative.
+- SQLAlchemy parameter binding throughout; no string-concatenated SQL, including PostGIS
+  calls.
+- Upload allowlist (PDF, JPEG, PNG) verified by magic bytes, not extension; 10 MB
+  document / 8 MB photo caps; per-application count cap; filename sanitisation.
+- Opaque randomised object keys (secure object references); no enumerable paths.
+- Object storage buckets are private; downloads use presigned URLs valid ≤5 minutes, issued only
+  after an authorisation check.
+- SHA-256 recorded for every stored object.
+
+### Transport and configuration
+- TLS-ready configuration; HSTS, secure cookies and TLS termination documented for
+  deployment. Plain HTTP only on local loopback during development.
+- Configuration exclusively through environment variables, validated at startup.
+- `.env.example` contains placeholders only; `.env` is git-ignored. No secret value is
+  ever committed.
+
+### Application hardening
+- Rate limiting on public verification, authentication proxy routes and uploads, per IP
+  and per subject.
+- Sanitised error responses carrying a stable error code and correlation ID; no stack
+  traces, SQL text or internal paths returned.
+- Structured JSON logging with PII and token redaction filters.
+- Idempotency keys on submission, sync and transfer endpoints to prevent duplicate
+  state-changing effects.
+
+### Mobile
+- SQLCipher AES-256 encryption for the local survey database.
+- Database key generated on device, stored in Keystore/Keychain with device-only,
+  unlocked-access protection; never in JS storage, bundles or logs.
+- Screenshot suppression on certificate and document screens.
+- No sensitive values in device logs.
+
+### Ledger privacy
+- Hash-and-reference payloads only. Chaincode enforces 64-char lowercase hex on hash
+  arguments, blocking accidental PII anchoring.
+- Full geometry, documents, photos and personal records remain off-chain.
+
+### Session handling in the web portal (PR1-M2)
+- The browser holds **only** a signed session identifier in an httpOnly cookie. Access and
+  refresh tokens never leave the server, so an XSS flaw in the portal cannot exfiltrate a
+  usable token.
+- The cookie is HMAC-SHA256 signed, verified with a constant-time comparison. It is signed
+  rather than encrypted, which is sufficient precisely because it carries no secret —
+  tokens live in the server-side store.
+- `SameSite=Lax`, deliberately not `Strict`: the OIDC flow returns the user by a top-level
+  cross-site redirect, and `Strict` would withhold the cookie on that navigation so every
+  sign-in would fail. CSRF on the callback is handled explicitly by the `state` parameter
+  instead.
+- `Secure` is set when `NODE_ENV=production`. Local development runs over plain HTTP on
+  loopback, where a Secure cookie would never be sent at all. Any network-reachable
+  deployment must run in production mode with TLS termination — listed as a known
+  weakness below.
+- PKCE S256 and the `state` parameter are both generated server-side and stored in an
+  httpOnly cookie with a ten-minute lifetime. A mismatched or absent state is refused.
+- Logout clears the server-side session and performs RP-initiated logout at Keycloak, so
+  the identity-provider session ends too. Replaying a logged-out session cookie is
+  refused, verified by `infrastructure/scripts/web-auth-e2e.ps1`. That test is
+  non-vacuous: it fails if no cookie was captured, and first proves the same replayed
+  value IS accepted while the session is live (positive control).
+- The E2E harness keeps its own cookie jar instead of .NET `CookieContainer`, because
+  `CookieContainer` will not return a `Secure` cookie for an `http://localhost` request.
+  The manual jar is what lets the harness assert the literal `HttpOnly`, `Secure` and
+  `SameSite=Lax` attributes of the production-mode image over the local HTTP prototype.
+  Do not replace it (rationale in the script header).
+
+### Verification artefacts
+- Captured verification output (E2E transcripts, debug logs) can contain JWTs, cookies,
+  authorization codes or passwords. Such captures are written **outside** the repository,
+  and `.gitignore` excludes `*.out`, `*.err`, `*.log`, `tmp-*`, `e2e-*.txt`,
+  `*-run.txt`, `test-results/` and `playwright-report/`.
+- PR1-M2 incident (synthetic data): an E2E transcript `e2e-run.out` in the working tree
+  contained an ID token for the synthetic user `fatmata.officer`. It was never committed
+  (the repository had no commits). The token is treated as compromised: the file was
+  deleted, the token had already expired, and every Keycloak session for that user was
+  terminated through the Admin API (`POST /users/{id}/logout`, 204; 0 sessions
+  remaining).
+
+### Identity-provider readiness (PR1-M2)
+- `identity_usable` is a **required** readiness dependency. A Keycloak container answering
+  its own health endpoint is explicitly not sufficient: PR1-M2 was blocked by a realm that
+  was structurally healthy and functionally unusable.
+- Readiness mints a real token for a synthetic user and asserts the claims authorisation
+  depends on. That single act functionally proves the realm, clients, client-scope links,
+  roles and test users.
+- The probe holds **no Keycloak administrative credentials**. Granting the API admin rights
+  to introspect configuration would be a worse security position than the problem it
+  solves.
+- No token, claim value or secret is written to logs or to the readiness response. Failures
+  report an HTTP status and an OAuth error code only.
+
+### Audit
+- Append-only `audit_logs`; the application database role has no UPDATE or DELETE grant.
+- Authorisation denials are logged as security events with the subject, the path, the roles
+  held and the roles required, ready to become `audit_logs` rows in PR1-M3.
+- Logged events: login, application submitted, survey assigned, survey submitted,
+  application approved, application rejected, correction requested, parcel registered,
+  ownership registered, certificate issued, certificate revoked/suspended/superseded,
+  transfer requested, transfer approved/rejected, blockchain transaction submitted,
+  verification attempted, authorisation denied, admin user/role change.
+- Every record carries actor, role, event type, target type and ID, previous state, new
+  state, correlation ID, hashed client IP and timestamp.
+
+### Dependencies
+- Pinned versions with committed lockfiles.
+- No deprecated packages. Realm is specifically excluded on these grounds (ADR-0004).
+
+---
+
+## 2. Deliberately deferred (documented, not silently skipped)
+
+MFA, formal threat model sign-off, third-party penetration test, WAF, field-level database
+encryption, KMS/HSM-backed key management, SIEM integration, automated dependency and
+container scanning in CI, secret rotation automation, production certificate management.
+
+All are prerequisites for handling real data; none are PR1 acceptance criteria.
+
+---
+
+## 3. Prototype data rule
+
+PR1 must never contain real personal data. `persons.is_synthetic` defaults to true, the
+seed loader refuses to run against a database not flagged as prototype, and every client
+surface carries a prototype banner.
+
+Certificates prominently carry **"PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE"** and are
+issued under the placeholder label **"SL-DLRBVP Prototype Registry Authority"**. The name
+or branding of any real authority must never be used in a way that could imply official
+issuance.
+
+Seed geography is confined to Western Area Urban and Western Area Rural with synthetic
+boundaries, which are not authoritative administrative geometry.
+
+---
+
+## 4. Known prototype weaknesses (accepted for PR1)
+
+| Weakness | Accepted because | Must change before production |
+|---|---|---|
+| Fabric test crypto material and single orderer | Development network only | Yes |
+| Self-service citizen registration with no identity proofing | Synthetic identities only | Yes — civil registration integration (**LEGAL VALIDATION REQUIRED**) |
+| No MFA for officer and admin accounts | Prototype scope | Yes |
+| Local secrets in developer `.env` files | Developer convenience, nothing real | Yes — managed secret store |
+| Hashed-IP-only attribution in audit records | Privacy-preserving default | Revisit with legal guidance |
+| `sl-dlrbvp-test-harness` Keycloak client with Direct Access Grants | The authentication tests need real tokens without driving a browser. It is deliberately separate from every application client, so the deprecated password grant is never enabled on a client a user-facing app can use | **Yes — delete this client.** It must not exist in any non-prototype deployment |
+| **PR1 LIMITATION: the web session store is process-local memory and is valid only for the single-process prototype deployment.** Pinned to `globalThis` so the separate Next.js server bundles share one store per process; it does nothing across processes. See [`SESSION-STORE.md`](SESSION-STORE.md) | One `web` container, one Node.js process; sessions are lost on restart | **Yes — not production-ready.** Multi-instance deployment must use a shared server-side session store (Redis or the database). The browser must still never receive an access or refresh token |
+| `Secure` cookie flag is conditional on `NODE_ENV=production` | Local development is HTTP on loopback, where a Secure cookie is never sent | Yes — always run network-reachable deployments in production mode with TLS |
+| Readiness probe credentials (`KEYCLOAK_TEST_CLIENT_SECRET`, synthetic user password) are available to the API | Needed to mint a real token and prove the realm is usable; far preferable to giving the API Keycloak admin rights. Absent outside prototype mode, where the probe reports `skipped` | Yes — remove with the test-harness client |
+| Keycloak `sslRequired: none` and `start-dev` | Local HTTP development | Yes — `sslRequired: all` and `start` with a real hostname |
+| Synthetic user passwords shared across all test accounts | Synthetic accounts in a prototype realm | Yes — no shared credentials with real users |

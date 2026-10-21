@@ -1,0 +1,175 @@
+# AGENTS.md — Working rules for SL-DLRBVP PR1
+
+Binding rules for every contributor, human or AI, working on this repository.
+
+---
+
+## 1. Project identity
+
+Sierra Leone Digital Land Registry & Blockchain Verification Platform (SL-DLRBVP),
+Prototype Release 1 (PR1). All work is part of one continuous project. Requirements
+baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
+`docs/prototype/PR1-M0-PLANNING.md`.
+
+---
+
+## 2. Prototype rules (non-negotiable)
+
+1. Never claim the system legally registers land or issues binding Sierra Leone titles.
+2. Mark every legal or institutional uncertainty as **LEGAL VALIDATION REQUIRED**. Never
+   invent a legal requirement.
+3. Use synthetic data only. Real personal data must never enter this system.
+4. Every certificate prominently carries **"PROTOTYPE — NOT A LEGALLY BINDING LAND
+   TITLE"**, a watermark, and the issuing-authority label
+   **"SL-DLRBVP Prototype Registry Authority"**. Never use the name or branding of the
+   National Land Commission, the Ministry of Lands, the Government of Sierra Leone or any
+   other real authority in a way that could imply official issuance.
+5. Public verification masks the owner's name server-side by default and returns only the
+   minimised projection in ADR-0010. Never widen public disclosure without an approved
+   policy change.
+6. Mobile: Android is the PR1 hands-on validation platform, but the app stays one shared
+   cross-platform codebase. No Android-only business logic. Check every mobile dependency
+   for Android **and** iOS before adding it. Maintain iOS configuration. Label anything
+   untested on iOS **`IOS DEVICE VALIDATION PENDING`** (ADR-0011).
+7. Never fake a blockchain transaction, a validation result, or any other
+   backend behaviour. If something cannot be implemented, report it as not implemented.
+
+---
+
+## 3. Locked decisions — never change silently
+
+| Area | Locked choice | Reference |
+|---|---|---|
+| Mobile | One React Native + TypeScript app, Android + iOS | ADR-0001 |
+| Web | Next.js + React + TypeScript | ARCHITECTURE.md |
+| Backend | Python + FastAPI, routers → services → repositories | ADR-0006 |
+| Database | PostgreSQL + PostGIS, geometry columns, SRID 4326; PR1 measurement in EPSG:32628 (UTM 28N, configurable) | ADR-0002, ADR-0009 |
+| Blockchain | Hyperledger Fabric, 2 orgs, hash-only anchoring | ADR-0003 |
+| Offline store | SQLite + SQLCipher via OP-SQLite, custom outbox | ADR-0004 |
+| Identity | Keycloak OIDC, web BFF session, mobile PKCE | ADR-0005 |
+| Object storage | S3-compatible, accessed **only** via the S3 API. SeaweedFS in PR1 (MinIO archived) | ADR-0012 |
+| Certificates | WeasyPrint HTML→PDF, canonical JSON hashing with `hash_version`, prototype authority label | ADR-0007 |
+| Public disclosure | Minimised public projection, owner name masked by default, separate public/authenticated schemas | ADR-0010 |
+| Mobile validation | Android hands-on for PR1, maintained iOS parity, `IOS DEVICE VALIDATION PENDING` labelling | ADR-0011 |
+| Seed geography | Western Area Urban + Western Area Rural, synthetic boundaries | PR1-SCOPE |
+| Repository layout and naming | Monorepo per `docs/architecture/adr/ADR-0008` | ADR-0008 |
+| Infrastructure | Docker + Docker Compose. No Kubernetes in PR1 | — |
+
+Changing any of these requires a new ADR **before** implementation, plus approval.
+
+---
+
+## 4. Prohibited
+
+Flutter · separate native apps · text coordinate storage · Ethereum, Solidity, NFTs,
+tokens · simulated ledger responses · personal data on-chain · client-side overlap or
+validity logic · skipping authentication or authorisation · skipping ownership history ·
+hard-coded secrets · committed credentials · Kubernetes · unnecessary microservices ·
+undocumented architecture changes.
+
+---
+
+## 5. Milestone workflow
+
+Work one milestone at a time, in the order in `PR1-M0-PLANNING.md` §18. For each
+milestone:
+
+1. Review existing project files first.
+2. Preserve previous architectural decisions.
+3. State the milestone objective.
+4. List the files to create and change.
+5. Implement.
+6. Run builds and tests where tooling allows.
+7. Fix every error before moving on.
+8. Update the affected source-of-truth documents in the same change.
+9. Add an ADR if any decision was taken.
+10. Report completion: what was built, what was verified, what was not verified, new risks.
+11. Stop and wait for approval before the next milestone.
+
+### 5.1 Mandatory end-of-execution rundown
+
+**Every execution ends with a rundown. No exceptions, including partial or
+interrupted work.**
+
+State plainly:
+
+| Section | Content |
+|---|---|
+| Done and verified | What was built, and the evidence (counts, exit codes, named checks) |
+| Not verified | What was built but not proven, and why |
+| Blocked / outstanding | What remains, and what it is waiting on |
+| Findings | Defects discovered, including ones in my own earlier work |
+| Next action | The single next step |
+
+Rules for the rundown:
+
+- Never present a passing command as proof of a requirement it does not cover.
+- Never imply native, device, legal or production validation that has not occurred.
+- Name the gap when something was reported complete and later found incomplete.
+- Keep it proportional: a short execution gets a short rundown.
+
+---
+
+## 6. Definition of Done — per task
+
+Compiles and type-checks · lint and format pass (exact commands in §6.1) · input validated · errors handled and
+sanitised · server-side authorisation enforced on new endpoints · audit events written for
+state changes · tests for the happy path and at least one failure path · no secrets or
+real personal data · naming conventions followed · no duplicated business logic.
+
+Full milestone and release-level definitions: `PR1-M0-PLANNING.md` §22.
+
+### 6.1 Exact meaning of "compiles", "lint pass" and "format pass"
+
+Each is a set of commands that must all **exit 0**. A gate is not passed by reasoning
+about the code, by a partial run, or by a run against a stale container image.
+
+| Area | Gate | Command (exit 0 required) |
+|---|---|---|
+| API | **format pass** | `docker compose --profile core exec api python -m ruff format --check .` |
+| API | **lint pass** | `docker compose --profile core exec api python -m ruff check .` |
+| API | tests | `docker compose --profile core exec api python -m pytest -q` (plus the integration run in `SETUP.md` §4a) |
+| Web | typecheck / lint / build | `pnpm --filter @sl-dlrbvp/web typecheck` · `lint` · `build` |
+| Mobile | typecheck / lint / tests | `pnpm --filter @sl-dlrbvp/mobile typecheck` · `lint` · `test` |
+| Repository | health | `pnpm health` (cross-platform, Python standard library; no PowerShell required) |
+
+Ruff rules, configured in `apps/api/pyproject.toml`:
+
+- `ruff format --check` and `ruff check` are **separate, both required** gates. Neither
+  substitutes for the other.
+- Formatter target line length is **100** (`[tool.ruff] line-length`).
+- The hard pycodestyle maximum is **120** (`[tool.ruff.lint.pycodestyle] max-line-length`),
+  enforced as E501. The gap exists because the formatter cannot always break a line (for
+  example one carrying a trailing `# type: ignore[...]`); a single limit made the two gates
+  contradict each other.
+- The API image bakes the source in at build time. Rebuild it
+  (`docker compose --profile core up -d --build api`) before running these gates, or the
+  result describes an older tree.
+- Do not mass-reformat in the same change as behavioural edits without saying so; run
+  `ruff format`, inspect the diff, then run both gates.
+
+---
+
+## 7. Code conventions
+
+| Concern | Convention |
+|---|---|
+| Python | `snake_case`, type hints everywhere, Ruff, Pydantic v2, SQLAlchemy 2.x style |
+| TypeScript | `camelCase` values, `PascalCase` types and components, strict mode, no `any` |
+| Database | `snake_case` plural tables, `uuid` PKs, `timestamptz`, declared FKs |
+| API | `/api/v1`, kebab-case resources, `camelCase` JSON, envelope errors with correlation IDs |
+| Directories | kebab-case |
+| Shared code | Only `packages/*` may be imported by more than one app |
+| Secrets | Environment variables only; update `.env.example` with placeholders |
+| Commits | Imperative mood, scoped prefix (`api:`, `web:`, `mobile:`, `chaincode:`, `docs:`) |
+
+---
+
+## 8. Source-of-truth documents
+
+Keep current: `README.md`, `AGENTS.md`, `docs/prototype/PR1-SCOPE.md`,
+`docs/architecture/ARCHITECTURE.md`, `docs/architecture/adr/`,
+`docs/database/DATABASE.md`, `docs/api/API.md`, `docs/blockchain/BLOCKCHAIN.md`,
+`docs/security/SECURITY.md`, `docs/prototype/DEMO-GUIDE.md`.
+
+A code change that makes one of these wrong is incomplete until the document is updated.

@@ -1,0 +1,140 @@
+# DEMO-GUIDE — SL-DLRBVP PR1
+
+**Status:** Outline set at PR1-M0. Finalised with exact credentials, URLs and click paths
+in PR1-M10, once the seed dataset and all screens exist.
+
+> PROTOTYPE DEMONSTRATION. Every user, parcel, document and certificate is synthetic.
+> Nothing shown registers land or creates a legally binding title.
+> **LEGAL VALIDATION REQUIRED** on all workflow and certificate details.
+
+---
+
+## 1. Opening statement for every demo
+
+Read this before starting, so nobody leaves with the wrong impression:
+
+> This is a technical prototype of the Sierra Leone Digital Land Registry and Blockchain
+> Verification Platform. It demonstrates how the production system would work, using the
+> production architecture and technology stack. All data is synthetic. It does not
+> legally register land, it does not issue legally binding titles, and the blockchain
+> record is an integrity check, not a legal determination of ownership. The deferred-scope
+> list in PR1-SCOPE.md shows what a production system still requires.
+
+---
+
+## 2. Prerequisites (to be finalised in M10)
+
+- Docker Desktop or Docker Engine with Compose v2, 16 GB RAM available.
+- `docker compose --profile core up -d`, then the Fabric network script, then the seed
+  loader. Exact commands land with the installation guide in M10.
+- One Android device or emulator with the development build installed. Android is the
+  approved hands-on platform for PR1 (ADR-0011); any feature not exercised on iOS is
+  labelled `IOS DEVICE VALIDATION PENDING` and must not be presented as iOS-validated.
+- Two browser profiles: one signed in as an officer, one signed out for public
+  verification.
+- Health check green for API, PostGIS, Keycloak, MinIO and the Fabric gateway.
+
+---
+
+## 3. Seed dataset
+
+Districts are **Western Area Urban** and **Western Area Rural**, with clearly labelled
+synthetic/demo boundaries and synthetic parcels. Say this out loud during the demo: the
+boundaries are not authoritative administrative geometry.
+
+Per master prompt §14: 2 districts, 3–5 communities, 1 national administrator,
+2 district officers, 2 surveyors, 4 citizens, 5–10 parcels, 2 completed registrations,
+1 pending registration, 1 ownership transfer, 1 overlapping parcel attempt, and
+1 invalid certificate scenario. All records flagged synthetic. Credentials are documented
+in M10 and are prototype-only values.
+
+---
+
+## 4. Demo scenarios
+
+Run in order. Each lists what to show and what it proves.
+
+### Demo 1 — New registration (the core vertical slice)
+1. Citizen logs in on the mobile app and starts a land application.
+2. Enters property details and uploads two documents.
+3. Submits; status timeline shows `SUBMITTED`.
+4. Officer logs in on the web portal, opens the application, reviews documents.
+5. Officer assigns a surveyor with instructions and a due date.
+6. Surveyor sees the task appear on the device.
+7. Surveyor captures boundary points, a photo and notes; syncs.
+8. Server validates the geometry and returns area, perimeter and a no-overlap report.
+9. Officer reviews the parcel on the map and approves.
+10. Parcel is registered, ownership created, Fabric transaction submitted, certificate
+    issued.
+11. Citizen opens the certificate on the device.
+
+**Proves:** AC-04 to AC-10, AC-14 to AC-19. Show the audit trail and the blockchain
+transaction view afterwards for AC-16 and AC-26.
+
+### Demo 2 — Offline survey
+1. Put the device in airplane mode.
+2. Open a previously downloaded survey task.
+3. Capture boundary points, a photo and notes; save.
+4. Force-quit and relaunch the app, still offline — data is intact and encrypted.
+5. Show the sync badge reading `OFFLINE` with pending jobs.
+6. Restore connectivity; watch the outbox drain through `SYNCING` to `SYNCED`.
+7. Trigger a forced duplicate retry; show that no duplicate survey is created.
+
+**Proves:** AC-07, AC-08, AC-09.
+
+### Demo 3 — Overlap detection
+1. Submit a survey deliberately overlapping an already-registered parcel.
+2. Show the server's `BLOCKING` overlap report with the intersecting area and the
+   affected parcel code.
+3. Show the officer's approve action disabled with the reason displayed.
+4. Optionally submit a self-intersecting polygon to show the validity rejection.
+
+**Proves:** AC-11, AC-12, AC-13, AC-32.
+
+### Demo 4 — QR verification
+1. In a signed-out browser, scan or open the certificate QR from Demo 1.
+2. Verification page returns `VALID`, showing parcel ID, certificate number, registration
+   and certificate status, area, general location, blockchain integrity status and the
+   encumbrance flag.
+3. Point out that the **owner's name is masked** (`M****** O**** K*****`) and that no
+   contact details, addresses, coordinates, documents or officer notes are exposed.
+4. Sign in as the owner in the other browser profile and show the full name appearing
+   under RBAC — the same record, two disclosure levels.
+
+**Proves:** AC-19, AC-17, and data minimisation per ADR-0010.
+
+### Demo 5 — Ownership transfer
+1. The Demo 1 owner requests a transfer to another seeded citizen.
+2. Automatic checks run: current ownership, parcel status, restrictions.
+3. Officer reviews and approves.
+4. Show ownership history listing both owners with correct dates.
+5. Show the Fabric transfer transaction.
+6. Show the new certificate, then re-scan the old QR — it now returns `SUPERSEDED` with a
+   pointer to the successor.
+
+**Proves:** AC-22 to AC-25, AC-33.
+
+### Demo 6 — Tampered certificate
+1. Verify the altered certificate from the seeded invalid-certificate scenario.
+2. System detects the hash mismatch against the ledger anchor and returns `INVALID`.
+3. Contrast with the `VALID` result from Demo 4.
+
+**Proves:** AC-20, and the practical value of anchoring.
+
+---
+
+## 5. Closing points
+
+- The complete 28-step lifecycle ran against real services: real PostGIS spatial
+  operations, a real Hyperledger Fabric transaction, and a genuinely offline survey.
+- No personal data was written to the ledger; only hashes and references.
+- Ownership history was preserved, not overwritten.
+- What remains for production is listed in `PR1-SCOPE.md` §2, and every legal uncertainty
+  is marked **LEGAL VALIDATION REQUIRED**.
+
+---
+
+## 6. Troubleshooting
+
+To be completed in M10 alongside the installation guide: service start-up order, Fabric
+network reset, seed reload, device pairing for the mobile demo, and common failure modes.

@@ -1,0 +1,31 @@
+{
+  "name": "sl-dlrbvp",
+  "version": "0.1.0-pr1-m1",
+  "private": true,
+  "description": "Sierra Leone Digital Land Registry & Blockchain Verification Platform — Prototype Release 1. PROTOTYPE ONLY: not legally authoritative, does not register land, synthetic data only.",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "lint": "pnpm -r --if-present run lint",
+    "test": "pnpm -r --if-present run test",
+    "build": "pnpm -r --if-present run build",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "web:dev": "pnpm --filter @sl-dlrbvp/web dev",
+    "mobile:start": "pnpm --filter @sl-dlrbvp/mobile start",
+    "mobile:android": "pnpm --filter @sl-dlrbvp/mobile android",
+    "stack:up": "docker compose --profile core up -d",
+    "stack:down": "docker compose --profile core down",
+    "stack:logs": "docker compose --profile core logs -f",
+    "stack:reset": "docker compose --profile core down -v",
+    "health": "node ./infrastructure/scripts/run-python.mjs ./infrastructure/scripts/health_check.py"
+  },
+  "devDependencies": {
+    "prettier": "3.9.9"
+  }
+}
