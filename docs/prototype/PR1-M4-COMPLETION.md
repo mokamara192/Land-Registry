@@ -9,9 +9,10 @@
 
 ## Baseline commit
 
-The verified M4 baseline commit SHA is recorded immediately after this completion commit.
-This is necessary because a Git commit cannot contain its own SHA. The post-commit SHA
-record is intentional and does not begin PR1-M5.
+The verified M4 baseline commit SHA is **`3e52c112524bb0b52cc6bd833bffe6226dc81732`**
+(`feat: complete PR1 M4 citizen application workflow`). This completion record is
+committed immediately after the baseline because a Git commit cannot contain its own SHA.
+It does not begin PR1-M5.
 
 ## Delivered workflow
 
