@@ -64,7 +64,7 @@ National Administrator · Public User (unauthenticated verification)
 | **PR1-M1** | Foundation: monorepo, Docker Compose, app starters, health checks | **COMPLETE — corrective verification passed** (Git foundation fixed in M2) |
 | **PR1-M2** | Authentication & roles | **COMPLETE** — verified baseline `25d4c1af9be782beaa4427d6d29011cccca6fbbc` |
 | PR1-M3 | Database & GIS | **COMPLETE** — Alembic/PostGIS foundation verified; M3 baseline evidence and commit SHA in [`PR1-M3-COMPLETION.md`](docs/prototype/PR1-M3-COMPLETION.md) |
-| PR1-M4 | Citizen registration | Not started |
+| PR1-M4 | Citizen registration | **COMPLETE** — verified citizen-owned draft, private document and idempotent submission workflow; no M5/M6/M7 work |
 | PR1-M5 | Surveyor mobile workflow (offline) | Not started |
 | PR1-M6 | Officer portal | Not started |
 | PR1-M7 | Blockchain | Not started |
@@ -73,11 +73,10 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M10 | Testing & demo readiness | Not started |
 
 Implemented so far: the development stack and health checks (M1), authentication and
-role-based access across API/web/mobile (M2), and the M3 relational/PostGIS foundation:
-Alembic migrations, synthetic reference geography, provisional parcel persistence,
-server-side GIS validation/measurement/relationships, survey-point persistence and
-historical ownership interests. Citizen registration workflow/UI remains M4; mobile field
-capture remains M5; blockchain remains M7.
+role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundation, and
+the verified PR1-M4 citizen application/document workflow. M4 supports only applications:
+it does not create a registered parcel, ownership interest, certificate, survey assignment
+or blockchain transaction.
 
 **PR1 limitation:** the web session store is process-local memory and is valid only for
 the single-process prototype deployment. It is not production-ready
@@ -131,6 +130,8 @@ setup guide.
 | [`docs/prototype/PR1-M0-PLANNING.md`](docs/prototype/PR1-M0-PLANNING.md) | The full plan: objective, scope, assumptions, workflows, milestones, acceptance criteria, risks, Definition of Done |
 | [`docs/prototype/PR1-SCOPE.md`](docs/prototype/PR1-SCOPE.md) | Authoritative in-scope and out-of-scope list |
 | [`docs/prototype/PR1-M3-COMPLETION.md`](docs/prototype/PR1-M3-COMPLETION.md) | Verified M3 database/GIS evidence, counts, limitations and baseline commit SHA |
+| [`docs/prototype/PR1-M4-COMPLETION.md`](docs/prototype/PR1-M4-COMPLETION.md) | Verified M4 citizen application/document evidence, controls and remaining limitations |
+| [`docs/prototype/PR1-M4-WORKFLOW.md`](docs/prototype/PR1-M4-WORKFLOW.md) | M4 draft/submission, BOLA, document consistency and provisional-location design |
 | [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) | System architecture, component responsibilities, invariants |
 | [`docs/architecture/adr/`](docs/architecture/adr/README.md) | Architecture Decision Records |
 | [`docs/database/DATABASE.md`](docs/database/DATABASE.md) | M3 schema, Alembic, CRS/measurement semantics, relationships, indexes and live-PostGIS verification |

@@ -15,9 +15,10 @@ import { theme } from '../theme';
  * are a user-experience concern only: every screen's data call is authorised
  * again by the API.
  *
- * PR1-M2 shows one landing screen per role. The full citizen and surveyor
- * stacks arrive in PR1-M4 and PR1-M5, when there are screens to navigate to.
- * A stack navigator added now would have a single route in it.
+ * PR1-M4 adds the citizen draft/status experience. A deliberately lightweight
+ * in-screen state stack is used until navigation becomes complex enough to
+ * justify a maintained two-platform navigator dependency. Surveyor field work
+ * remains PR1-M5.
  */
 export function RootNavigator() {
   const { status, principal, error } = useAuth();

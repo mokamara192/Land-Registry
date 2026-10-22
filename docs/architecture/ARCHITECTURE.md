@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through PR1-M3 database and GIS foundation.
+**Status:** Baseline at PR1-M0; refined through verified PR1-M4 citizen application/document workflow. Later survey, approval/register and Fabric work remains deferred.
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -74,9 +74,9 @@ client, router or service calculates authoritative spatial values itself.
 6. Active parcel interiors may not overlap. Boundary contact is a reported spatial fact,
    not a legal ownership conclusion. The API pre-check and a database trigger enforce
    this consistently.
-6. Ledger payloads contain hashes and references only, never personal data.
-7. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
-8. No milestone ships a simulated blockchain transaction.
+7. Ledger payloads contain hashes and references only, never personal data.
+8. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
+9. No milestone ships a simulated blockchain transaction.
 
 ---
 

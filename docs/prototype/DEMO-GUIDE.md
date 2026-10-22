@@ -1,7 +1,8 @@
 # DEMO-GUIDE — SL-DLRBVP PR1
 
-**Status:** Outline set at PR1-M0. Finalised with exact credentials, URLs and click paths
-in PR1-M10, once the seed dataset and all screens exist.
+**Status:** Outline set at PR1-M0. PR1-M4 adds a verified citizen application/demo
+scenario below; the complete cross-role demonstration remains finalised in PR1-M10 once
+later milestone screens exist.
 
 > PROTOTYPE DEMONSTRATION. Every user, parcel, document and certificate is synthetic.
 > Nothing shown registers land or creates a legally binding title.
@@ -53,6 +54,21 @@ in M10 and are prototype-only values.
 ## 4. Demo scenarios
 
 Run in order. Each lists what to show and what it proves.
+
+### Demo 0 — Citizen application (PR1-M4)
+1. Sign in as synthetic citizen `aminata.citizen` in the shared mobile app.
+2. Start a new application; show its server-generated `APP-YYYY-NNNNNN` reference and
+   `DRAFT` state.
+3. Save a partial description, reopen it, then complete the required prototype details.
+4. Enter a readable local `file://` URI for a synthetic PDF and upload it. Explain that the
+   server checks magic bytes, bounded size and SHA-256; the UI never exposes an object key.
+5. Review the `READY_FOR_SUBMISSION` state and submit once. Retry with the same pending
+   key to demonstrate idempotent recovery and the preserved `SUBMITTED` tracking record.
+6. State explicitly: no parcel, ownership, certificate, survey task or blockchain record
+   has been created.
+
+**Proves:** the M4 citizen-only draft/document/submission boundary and its prototype
+limitation. It does not demonstrate later M5–M9 behavior.
 
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.

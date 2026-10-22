@@ -88,6 +88,33 @@
   institutions themselves carry `CHECK (is_synthetic)`. M3 cannot store a real-person
   row by accident.
 
+### Citizen applications and documents (PR1-M4)
+- The citizen identity key is the verified Keycloak `sub`, mapped once to a local synthetic
+  person through `citizen_profiles`. Username, email, phone and display name are never
+  identity keys. Applications additionally store `applicant_subject`, which is compared to
+  the verified principal on every application/document route (BOLA control).
+- M4 application status is limited to `DRAFT`, `READY_FOR_SUBMISSION` and `SUBMITTED`.
+  Draft saves use expected-version optimistic concurrency; a stale save is refused with a
+  409, not silently applied. Submission requires `Idempotency-Key` and is idempotent for
+  the same key.
+- Submitted applicant name, contact email and contact phone are snapshotted at submission.
+  A later profile change cannot rewrite submitted application information.
+- Application documents are private `StorageBucket.DOCUMENTS` objects only. API-mediated
+  upload reads bounded bytes, validates PDF/JPEG/PNG magic bytes and declared MIME, computes
+  SHA-256 itself, HEAD-verifies stored metadata and persists no binary in PostgreSQL.
+- The client never supplies bucket, object key, digest, ETag, owner, reference number or
+  lifecycle status. Object keys are opaque random UUID/date paths and are omitted from API
+  responses. Download requires parent-application BOLA and a short-lived `AccessGrant`.
+- Object/database writes are not cross-system transactions. Upload attempts a compensating
+  object delete on metadata-transaction failure. Draft removal is retryable
+  `ACTIVE -> REMOVE_PENDING -> REMOVED`; submitted document mutation is blocked in both
+  service and database triggers.
+- A citizen provisional location remains an application-only rough Polygon. M3 validates it
+  when supplied, but it never creates/updates an authoritative parcel geometry.
+- M4 currently accepts local file URIs in the mobile upload boundary. No native document
+  picker is installed or claimed; adding one requires an approved/pinned Android+iOS
+  dependency and native validation.
+
 ### Input and data handling
 - Pydantic v2 validation on every request; unknown fields rejected.
 - Zod mirrors on web and mobile for fast feedback, with the server remaining authoritative.
@@ -236,6 +263,8 @@ boundaries, which are not authoritative administrative geometry.
 | Hashed-IP-only attribution in audit records | Privacy-preserving default | Revisit with legal guidance |
 | `sl-dlrbvp-test-harness` Keycloak client with Direct Access Grants | The authentication tests need real tokens without driving a browser. It is deliberately separate from every application client, so the deprecated password grant is never enabled on a client a user-facing app can use | **Yes — delete this client.** It must not exist in any non-prototype deployment |
 | **PR1 LIMITATION: the web session store is process-local memory and is valid only for the single-process prototype deployment.** Pinned to `globalThis` so the separate Next.js server bundles share one store per process; it does nothing across processes. See [`SESSION-STORE.md`](SESSION-STORE.md) | One `web` container, one Node.js process; sessions are lost on restart | **Yes — not production-ready.** Multi-instance deployment must use a shared server-side session store (Redis or the database). The browser must still never receive an access or refresh token |
+| Private M4 document storage uses bounded whole-file buffering (max configured 10 MiB), not arbitrary-size streaming | Existing provider-neutral abstraction accepts bytes; cap is enforced before buffering beyond it | Yes — streaming multipart/scan pipeline before larger production uploads |
+| M4 native document picker | No Android/iOS picker dependency is installed or device-validated; citizen UI accepts a readable local URI only | Yes — choose pinned two-platform dependency and complete native validation before production |
 | M3 GIS endpoints are prototype-wide for officer/admin roles until local user-to-district assignment is delivered | The users/role administration workflow has not been built; trusting a district claim would be worse | Yes — mandatory server-side user-record district filter before any real/multi-district deployment |
 | `Secure` cookie flag is conditional on `NODE_ENV=production` | Local development is HTTP on loopback, where a Secure cookie is never sent | Yes — always run network-reachable deployments in production mode with TLS |
 | Readiness probe credentials (`KEYCLOAK_TEST_CLIENT_SECRET`, synthetic user password) are available to the API | Needed to mint a real token and prove the realm is usable; far preferable to giving the API Keycloak admin rights. Absent outside prototype mode, where the probe reports `skipped` | Yes — remove with the test-harness client |

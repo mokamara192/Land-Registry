@@ -24,6 +24,8 @@ _UNIQUE_CODES: dict[str, str] = {
     "parcels_parcel_ref_key": "duplicate_parcel_ref",
     "survey_points_survey_sequence_key": "duplicate_point_sequence",
     "surveys_client_survey_uuid_key": "duplicate_client_survey",
+    "registration_applications_submission_key": "duplicate_submission_request",
+    "application_notifications_submission_once": "duplicate_submission_notification",
     "ownership_interests_one_current_sole_owner": "sole_owner_exists",
 }
 

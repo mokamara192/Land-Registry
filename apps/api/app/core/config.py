@@ -117,6 +117,10 @@ class Settings(BaseSettings):
     api_cors_origins: str = Field(default="http://localhost:3000")
     api_max_document_bytes: int = Field(default=10_485_760)
     api_max_photo_bytes: int = Field(default=8_388_608)
+    # M4: deliberately small, configurable prototype requirement. It is not a
+    # statutory Sierra Leone document checklist. Values are validated by the
+    # application service against its controlled document-type vocabulary.
+    application_required_document_types: str = Field(default="PROOF_OF_CLAIM")
 
     public_owner_name_disclosure: OwnerNameDisclosure = Field(
         default=OwnerNameDisclosure.MASKED,
@@ -243,6 +247,15 @@ class Settings(BaseSettings):
             self.s3_bucket_documents,
             self.s3_bucket_photos,
             self.s3_bucket_certificates,
+        )
+
+    @property
+    def application_required_document_type_list(self) -> tuple[str, ...]:
+        """Configured M4 prototype submission requirements, without blanks."""
+        return tuple(
+            item.strip().upper()
+            for item in self.application_required_document_types.split(",")
+            if item.strip()
         )
 
     @property

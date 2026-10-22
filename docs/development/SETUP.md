@@ -5,10 +5,11 @@ Gets you from a clean machine to a running SL-DLRBVP development stack.
 > **PROTOTYPE.** Synthetic data only. The stack is not TLS-terminated, not hardened and
 > not suitable for real data.
 
-Current state: **PR1-M3 — Database & GIS Foundation (in progress).** Health checks,
-Keycloak provisioning, API RBAC, web BFF login, mobile PKCE and the M3 Alembic/PostGIS
-foundation are in place. Citizen registration workflow/UI remains PR1-M4; mobile field
-workflow remains PR1-M5; blockchain integration remains PR1-M7.
+Current state: **PR1-M4 — Citizen land-registration application workflow complete.**
+M1 health, M2 identity, M3 Alembic/PostGIS foundations and M4 citizen-owned
+draft/private-document/submission tracking are complete. M4 does not register land.
+Mobile field workflow remains PR1-M5; officer approval/registration PR1-M6; blockchain
+PR1-M7.
 
 ---
 
@@ -78,7 +79,7 @@ Services in the `core` profile:
 | `web` | 3000 | Next.js portal |
 | `keycloak-db-init` | — | One-shot: creates Keycloak's database. Exits 0 |
 | `db-migrate` | — | One-shot: applies Alembic schema migration. API waits for it |
-| `db-seed` | — | One-shot: idempotent synthetic M3 reference/parcel/survey/ownership seed |
+| `db-seed` | — | One-shot: idempotent synthetic M3 reference/parcel/survey/ownership seed plus minimal M4 synthetic draft fixture when M4 schema is present |
 
 Hyperledger Fabric is a **separate** `fabric` profile, not started here. It adds peers,
 CouchDB and an orderer, roughly doubling the memory footprint, and is not needed before
@@ -245,7 +246,7 @@ docker compose --profile core up --no-deps --force-recreate db-seed
 docker compose --profile core exec api python -m alembic current
 ```
 
-`db-migrate` uses the same API image as the application. After any API/M3 source change,
+`db-migrate` uses the same API image as the application. After any API/M3/M4 source change,
 rebuild the image before re-running migration or seed:
 
 ```powershell
@@ -255,10 +256,31 @@ docker compose --profile core up -d --no-deps --force-recreate api
 ```
 
 M3 seeds only synthetic data: WAU/Western Area Urban, WAR/Western Area Rural, synthetic
-communities, 7 synthetic parcels, draft survey relationships and ownership fixtures. The
-seed output reports per-table additions; a second run reports zero additions.
+communities, 7 synthetic parcels, draft survey relationships and ownership fixtures. When
+M4 schema is present it also adds one minimal synthetic citizen draft; it never seeds
+real-looking identity documents or document bytes.
 
-## 5. Install workspace dependencies
+### PR1-M4 application development
+
+M4 routes are private citizen APIs. After rebuilding/migrating the API image:
+
+```powershell
+docker compose --profile core build api
+docker compose --profile core up --no-deps --force-recreate db-migrate db-seed
+docker compose --profile core up -d --no-deps --force-recreate api
+
+# Focused M4 database + real Keycloak/API tests
+docker compose --profile core exec api python -m pytest `
+  tests/db/test_m4_application_constraints.py `
+  tests/integration/test_applications_api.py -q
+```
+
+M4 document uploads are API-mediated private `DOCUMENTS` bucket writes. The configured
+`APPLICATION_REQUIRED_DOCUMENT_TYPES=PROOF_OF_CLAIM` is a prototype completeness rule, not
+a statutory Sierra Leone checklist. Use a comma-separated controlled category list only
+after policy/legal validation.
+
+### 5. Install workspace dependencies
 
 Needed for local (non-container) development of the web and mobile apps.
 

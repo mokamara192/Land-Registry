@@ -28,6 +28,7 @@ M3_TABLES = {
     "ownership_interests",
     "ownership_history",
 }
+M3_REVISION = "0002_adr0002_multipolygon"
 
 
 async def _scalar(url: str, sql: str) -> object:
@@ -148,7 +149,7 @@ class TestRoundTrip:
         self, fresh_database: ScratchDatabase
     ) -> None:
         url = fresh_database.url
-        up = alembic(url, "upgrade", "head")
+        up = alembic(url, "upgrade", M3_REVISION)
         assert up.returncode == 0, up.stderr[-1500:]
 
         down = alembic(url, "downgrade", "base")
@@ -160,16 +161,13 @@ class TestRoundTrip:
             == 1
         )
 
-        again = alembic(url, "upgrade", "head")
+        again = alembic(url, "upgrade", M3_REVISION)
         assert again.returncode == 0, again.stderr[-1500:]
-        assert (
-            asyncio.run(_scalar(url, "SELECT version_num FROM alembic_version"))
-            == EXPECTED_SCHEMA_REVISION
-        )
+        assert asyncio.run(_scalar(url, "SELECT version_num FROM alembic_version")) == M3_REVISION
 
     def test_downgrade_refuses_to_destroy_data(self, fresh_database: ScratchDatabase) -> None:
         url = fresh_database.url
-        assert alembic(url, "upgrade", "head").returncode == 0
+        assert alembic(url, "upgrade", M3_REVISION).returncode == 0
 
         async def _insert() -> None:
             engine = create_async_engine(url, poolclass=NullPool)

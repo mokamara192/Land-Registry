@@ -64,7 +64,8 @@ clean environment.
 | PR1-M0 Planning & readiness | Approved (CRS correction applied) |
 | PR1-M1 Foundation | **COMPLETE — corrective verification passed.** Originally reported complete at 27/27 stack checks; reopened when the secret audit found `.gitignore` existed but `git init` had never been run, so nothing was actually ignored. Git initialised and the ignore rules proven by `git-ignore-audit.ps1` (28 checks) |
 | PR1-M2 Authentication & roles | **COMPLETE** — final verified baseline `25d4c1af9be782beaa4427d6d29011cccca6fbbc`; Android/iOS physical/native validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking under ADR-0011 |
-| PR1-M3 Database & GIS foundation | **COMPLETE** — Alembic/PostGIS foundation, synthetic reference/parcel/survey/ownership data, server-side GIS validation and spatial integrity verified. Evidence and baseline SHA: [`PR1-M3-COMPLETION.md`](PR1-M3-COMPLETION.md). M4 citizen workflow, M5 mobile field implementation and M7 Fabric remain unstarted |
+| PR1-M3 Database & GIS foundation | **COMPLETE** — verified baseline `f8f25c43703a99091868bad8d59469a6b6bd7101`; M4 is the next approved milestone |
+| PR1-M4 Citizen registration | **COMPLETE** — verified citizen-owned `DRAFT` / `READY_FOR_SUBMISSION` / `SUBMITTED` workflow, private documents, optimistic concurrency, idempotent submit and M4 BOLA controls. No final parcel, ownership, certificate, survey assignment or Fabric action is created |
 
 ### PR1-M1 corrective note
 

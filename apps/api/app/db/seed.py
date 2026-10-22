@@ -130,7 +130,14 @@ async def assert_prototype_database(conn: AsyncConnection) -> None:
 
 async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
     """Insert the synthetic fixtures. Caller owns the transaction."""
-    counts = {"districts": 0, "communities": 0, "parcels": 0, "surveys": 0, "interests": 0}
+    counts = {
+        "districts": 0,
+        "communities": 0,
+        "parcels": 0,
+        "surveys": 0,
+        "interests": 0,
+        "applications": 0,
+    }
 
     for code, name, ring in DISTRICTS:
         result = await conn.execute(
@@ -188,6 +195,7 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
         )
     ).scalar()
     if already:
+        await _seed_m4_draft_if_available(conn, counts)
         return counts
 
     parcel_ids: dict[str, str] = {}
@@ -306,7 +314,7 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
                     """
                     INSERT INTO registration_applications
                         (reference_no, applicant_person_id, district_id, status, created_by_subject)
-                    SELECT :ref, CAST(:person AS uuid), d.id, 'SUBMITTED', :subject
+                    SELECT :ref, CAST(:person AS uuid), d.id, 'DRAFT', :subject
                       FROM districts d WHERE d.code = :district
                     RETURNING id
                     """
@@ -362,7 +370,109 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
         )
         counts["surveys"] += 1
 
+    await _seed_m4_draft_if_available(conn, counts)
     return counts
+
+
+async def _seed_m4_draft_if_available(conn: AsyncConnection, counts: dict[str, int]) -> None:
+    """Add one clearly synthetic M4 draft when the M4 schema is present.
+
+    Kept separate from the M3 fixture marker so a M3-only scratch database can
+    still run the original seed. No document object/metadata is seeded here:
+    document lifecycle tests create their own opaque test objects.
+    """
+    present = (
+        await conn.execute(text("SELECT to_regclass('public.citizen_profiles')"))
+    ).scalar_one_or_none()
+    if present is None:
+        return
+    exists = (
+        await conn.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM registration_applications WHERE reference_no = 'APP-2026-990001')"
+            )
+        )
+    ).scalar_one()
+    if exists:
+        return
+    person = (
+        await conn.execute(
+            text(
+                "SELECT id FROM persons WHERE display_name = 'Synthetic Person 01' ORDER BY id LIMIT 1"
+            )
+        )
+    ).scalar_one_or_none()
+    if person is None:
+        return
+    await conn.execute(
+        text(
+            """
+            INSERT INTO citizen_profiles (keycloak_subject, person_id)
+            VALUES ('seed:citizen-m4', CAST(:person AS uuid))
+            ON CONFLICT (keycloak_subject) DO NOTHING
+            """
+        ),
+        {"person": str(person)},
+    )
+    district = (
+        await conn.execute(text("SELECT id FROM districts WHERE code = 'WAU'"))
+    ).scalar_one()
+    await conn.execute(
+        text(
+            """
+            SELECT setval(
+                'application_ref_seq',
+                COALESCE(
+                    (
+                        SELECT max(
+                            (regexp_match(
+                                reference_no,
+                                '^APP-' || to_char(current_date, 'YYYY') || '-([0-9]{6})$'
+                            ))[1]::bigint
+                        )
+                        FROM registration_applications
+                    ),
+                    1
+                ),
+                EXISTS(
+                    SELECT 1 FROM registration_applications
+                     WHERE reference_no ~ (
+                        '^APP-' || to_char(current_date, 'YYYY') || '-[0-9]{6}$'
+                     )
+                )
+            )
+            """
+        )
+    )
+    application = (
+        await conn.execute(
+            text(
+                """
+                INSERT INTO registration_applications
+                    (reference_no, applicant_person_id, applicant_subject, district_id, created_by_subject,
+                     applicant_name, contact_email, contact_phone, property_description, approximate_location,
+                     proposed_land_use, proposed_tenure_type, acquisition_basis)
+                VALUES ('APP-2026-990001', CAST(:person AS uuid), 'seed:citizen-m4', CAST(:district AS uuid),
+                        'seed:synthetic', 'Synthetic Citizen Applicant', 'citizen@example.invalid',
+                        '+232 77 000 001', 'Synthetic M4 draft; not a parcel.',
+                        'Synthetic Western Area Urban location.', 'RESIDENTIAL', 'UNDETERMINED',
+                        'Synthetic prototype claim. LEGAL VALIDATION REQUIRED.')
+                RETURNING id
+                """
+            ),
+            {"person": str(person), "district": str(district)},
+        )
+    ).scalar_one()
+    await conn.execute(
+        text(
+            """
+            INSERT INTO application_events (application_id, event_type, actor_subject)
+            VALUES (CAST(:app AS uuid), 'DRAFT_CREATED', 'seed:synthetic')
+            """
+        ),
+        {"app": str(application)},
+    )
+    counts["applications"] = counts.get("applications", 0) + 1
 
 
 async def main() -> int:

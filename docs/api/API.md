@@ -135,7 +135,29 @@ to 422 and an active interior spatial conflict to 409. Relationship values are `
 `TOUCHING`, `OVERLAP`, `CONTAINED`, `CONTAINS`, `NEAR_DUPLICATE` and `DUPLICATE`; they are
 spatial facts, never legal outcomes.
 
-### Registration applications
+### Citizen applications — M4 implemented
+
+| Method | Path | Required backend capability | Behaviour |
+|---|---|---|---|
+| POST | `/api/v1/applications` | `application:create` | Creates an incomplete citizen-owned DRAFT and opaque application reference; no registered parcel/ownership/certificate/Fabric action |
+| GET | `/api/v1/applications?page=&pageSize=` | `application:view_own` | Paginated own applications only |
+| GET | `/api/v1/applications/{id}` | `application:view_own` + BOLA | Own application, safe document metadata and status/event projection |
+| PATCH | `/api/v1/applications/{id}` | `application:create` + BOLA | Partial draft save; `expectedVersion` optimistic concurrency |
+| POST | `/api/v1/applications/{id}/documents` | `document:upload_own` + BOLA | API-mediated private multipart upload; required `documentType` + `expectedVersion` |
+| DELETE | `/api/v1/applications/{id}/documents/{documentId}` | `document:upload_own` + BOLA | Retryable draft removal only; submitted evidence immutable |
+| GET | `/api/v1/applications/{id}/documents/{documentId}/download` | `application:view_own` + BOLA | Short-lived private URL after explicit access grant |
+| POST | `/api/v1/applications/{id}/submit` | `application:submit` + BOLA | Requires `expectedVersion` and `Idempotency-Key`; does not register land |
+
+Citizen application errors use sanitized envelope codes such as `application_not_found`,
+`application_forbidden`, `application_version_conflict`, `application_incomplete`,
+`application_already_submitted`, `document_type_not_allowed`, `file_too_large`,
+`unsupported_file_type`, `content_type_mismatch`, `document_immutable` and
+`storage_write_failed`. No S3 provider detail, object key or document bytes is returned.
+
+### Registration applications — future officer workflow surface
+
+M4 implements the citizen routes above only. The following M5/M6 workflow routes remain
+planned and are not exposed in M4:
 | Method | Path | Roles |
 |---|---|---|
 | POST | `/api/v1/registration-applications` | citizen |

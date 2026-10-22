@@ -9,7 +9,7 @@ in code and configuration, and anything not exercised on iOS is labelled
 > No feature may be represented as validated on a platform until it has actually been
 > built and run there. Nothing in this document claims native validation has occurred.
 
-Last updated: 2026-10-21 (PR1-M2 final verification sweep)
+Last updated: 2026-10-22 (PR1-M4 completion sweep)
 
 ---
 
@@ -17,9 +17,9 @@ Last updated: 2026-10-21 (PR1-M2 final verification sweep)
 
 | Item | Status |
 |---|---|
-| **Android physical/native build validation** | **PENDING** — no Gradle build, no device or emulator run. Non-blocking for M2 (ADR-0011) |
-| **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run. Non-blocking for M2 (ADR-0011) |
-| **Shared React Native TypeScript tests** | **PASSING** — 39 tests in 3 suites |
+| **Android physical/native build validation** | **PENDING** — no Gradle build, no device or emulator run. Non-blocking for M2/M4 (ADR-0011) |
+| **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run. Non-blocking for M2/M4 (ADR-0011) |
+| **Shared React Native TypeScript tests** | **PASSING** — 46 tests in 4 suites |
 | **Android Metro bundle** | **PASSING** |
 | **iOS Metro bundle** | **PASSING** |
 
@@ -31,13 +31,13 @@ launches or behaves correctly.
 
 ---
 
-## PR1-M2 detail
+## PR1-M2/M4 shared-code detail
 
 | Capability | Android | iOS | Evidence |
 |---|---|---|---|
 | Shared TypeScript compiles (`tsc --noEmit`) | ✅ Verified | ✅ Verified | Platform-independent; one typecheck covers both |
 | Lint clean (ESLint 10) | ✅ Verified | ✅ Verified | Shared configuration |
-| Shared logic unit tests | ✅ Verified | ✅ Verified | 39 Jest tests, no device required |
+| Shared logic unit tests | ✅ Verified | ✅ Verified | 46 Jest tests, including typed M4 application-list/save/concurrency/idempotency/null-clearing client coverage; no device required |
 | Metro bundles the app | ✅ Verified | ✅ Verified | `react-native bundle` succeeded for both platforms |
 | Workspace package resolution (`@sl-dlrbvp/*`) | ✅ Verified | ✅ Verified | Proven by the successful bundles |
 | OIDC PKCE flow logic | ✅ Unit-tested | ✅ Unit-tested | Single-flight refresh, rotation persistence, fail-closed on refresh failure, provider-response normalisation (`toAuthTokens`: absent refresh/ID token, sign-in without refresh token refused) |
@@ -127,5 +127,6 @@ device-validated.
 | 2026-10-14 | Both | Windows, Node 24.20.0 | Typecheck, lint, 31 unit tests incl. OIDC logic, Metro bundle (android + ios) | Pass |
 | 2026-10-21 | Both | Windows, Node 24.22.0, clean `pnpm install --frozen-lockfile` | Typecheck (after test typing fix), lint, 39 unit tests, Metro release bundle android (1,442,547 B) + ios (1,436,694 B) | Pass |
 | 2026-10-21 | Both | Windows, final PR1-M3 verification | Typecheck/lint, Jest 39/39, Metro release bundle Android (1,442,547 B) + iOS (1,436,694 B) rerun after M3 | Pass — no native/device status change |
+| 2026-10-22 | Both | Windows, PR1-M4 completion sweep | Typecheck/lint, Jest 46/46, Metro release bundle Android + iOS; M4 readable-local-URI upload boundary only | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

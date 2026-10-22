@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational and PostGIS foundation implemented.
+**Status:** PR1-M3 relational/PostGIS foundation and PR1-M4 application metadata foundation implemented.
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -17,7 +17,7 @@ additive `0002_adr0002_multipolygon` promotes a development database created by
 the early M3 draft to the locked ADR-0002 MultiPolygon type. Fresh databases need no data
 rewrite in revision 0002. Offline SQL generation intentionally emits no conditional
 conversion: it cannot inspect `geometry_columns`; use online `alembic upgrade head` for an
-existing early-M3 Polygon database.
+existing early-M3 Polygon database. The API Docker image contains `alembic.ini`,
 `migrations/`, `app/` and tests.
 
 Compose runs two one-shots before the API starts:
@@ -31,10 +31,14 @@ an additional required `database_schema` check: it compares `alembic_version` to
 revision the running code expects. A stale database or stale image therefore cannot report
 ready.
 
-`alembic downgrade base` is safe only on an empty M3 schema. The migration explicitly
-refuses a destructive downgrade containing data unless
-`ALEMBIC_ALLOW_DESTRUCTIVE_DOWNGRADE=1` is deliberately set for a disposable database.
-PostGIS and pgcrypto extensions are infrastructure and are never dropped by a downgrade.
+M4 adds `citizen_profiles` and M4 application/document/event/notification records by
+Alembic revisions `0003_citizen_application_flow`, `0004_m4_community_guard` and
+`0005_m4_legacy_reference_guard`. A draft may omit district, but cannot name a community
+without a district. `0005` backfills an explicitly synthetic legacy submission snapshot and
+advances the current-year reference sequence for databases that received an early M4 schema.
+The M4 downgrade is intentionally unsupported: a generic reversal risks destruction of
+private document/event history. This is a documented safe exception, not a manual schema
+mutation.
 
 ## 2. Conventions
 
@@ -46,7 +50,7 @@ PostGIS and pgcrypto extensions are infrastructure and are never dropped by a do
 | Delete | disallowed for parcels, geometry versions, survey points, ownership interests and history; lifecycle/end-dating preserves history |
 | Status / vocabulary | database `CHECK` constraints; legal tenure vocabulary remains **LEGAL / ADMINISTRATIVE VALIDATION REQUIRED** |
 | Geometry | typed PostGIS geometry; no JSON/text columns for authoritative boundaries |
-| Requests | client never supplies authoritative area, perimeter, status, creator or measurement SRID |
+| Requests | Client never supplies authoritative area, perimeter, status, creator, measurement SRID, application owner, object key, bucket, hash or ETag. Clearable M4 draft fields use explicit `null`; omitted fields remain unchanged. |
 | Geometry transport | GeoJSON WGS 84 only; request schemas forbid unknown fields |
 
 ## 3. CRS and measurement semantics
@@ -81,7 +85,11 @@ values are overwritten by the trigger.
 | `administrative_areas` | Neutral typed sub-district unit (`CHIEFDOM`, `WARD`, `OTHER`), self-referencing parent, same-district FK. Western Area hierarchy mapping is **LEGAL / ADMINISTRATIVE VALIDATION REQUIRED**; M3 invents no chiefdom fact. |
 | `communities` | Localities beneath a district and optional neutral area; same-district composite FK, synthetic flag and Point centroid. |
 | `persons`, `institutions` | Minimal parties for ownership only. `is_synthetic CHECK (is_synthetic)` prevents M3 prototype data from claiming to hold a real person/institution. No national ID, phone or address column exists. |
-| `registration_applications` | Referential-integrity shell only: reference, applicant, district/community, `DRAFT`/`SUBMITTED`. No M4 submission, document or citizen workflow is implemented. |
+| `citizen_profiles` | Immutable Keycloak `sub` → synthetic `persons` projection; email/username/display name are not identity keys. |
+| `registration_applications` | Citizen-owned draft/submitted application, immutable application reference, optimistic `version`, submitted applicant/contact snapshots and optional **provisional** Polygon only. |
+| `application_documents` | Private opaque S3 metadata, actual content type/size/SHA-256/ETag, immutable versions and retryable removal status; no bytes in DB. Upload is bounded whole-file buffering at the configured 10 MiB prototype cap. |
+| `application_events` | Append-only lifecycle evidence (draft/document/readiness/submission). |
+| `application_notifications` | Lightweight internal `APPLICATION_SUBMITTED` acknowledgement; delivery channels deferred. |
 | `parcels` | UUID, immutable `parcel_ref`, district/community, canonical MultiPolygon geometry (single-part submissions are promoted with `ST_Multi`), server-computed measurements, status, land-use and placeholder tenure, provenance. UUID, readable reference and future blockchain identifier are deliberately separate concepts. |
 | `parcel_geometry_versions` | Append-only record of every geometry/measurement version. |
 | `surveys` | Assignment/provenance, status, capture method, version/supersession, optional draft geometry. A survey is not an authoritative parcel. |
@@ -154,6 +162,15 @@ The live-PostGIS suite executes `EXPLAIN` with `enable_seqscan=off` against the 
 `&&` + `ST_Relate` overlap shape and proves PostgreSQL can select
 `parcels_geometry_gix`. It does not pretend a seven-parcel prototype dataset is a
 production benchmark.
+
+### M4 application and document indexes
+
+| Index | Query it supports |
+|---|---|
+| `registration_applications_subject_status_idx` | Citizen-owned application list, newest first, without cross-user scan |
+| `application_documents_application_active_idx` | Safe active-document completeness/listing lookup |
+| `application_events_application_idx` | Application timeline/status history projection |
+| `application_notifications_submission_once` | Idempotent submitted acknowledgement |
 
 ## 7. Synthetic seed data
 

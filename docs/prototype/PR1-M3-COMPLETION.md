@@ -12,8 +12,10 @@ It was rebuilt from the final tree; the 58 baked Python files were byte-identica
 
 ## Baseline commit
 
-M3 verified-baseline commit SHA: **RECORDED-AFTER-COMMIT**. As with M2, a commit cannot
-contain its own SHA; this line is filled immediately after the commit is created.
+M3 verified-baseline commit SHA: **`f8f25c43703a99091868bad8d59469a6b6bd7101`** (`feat: establish PR1 M3 database GIS baseline`; 225 files, second commit in the repository). As with M2, a commit cannot contain its own SHA; this line is recorded immediately after creating the baseline commit and is the one intentional documentation change above it.
+
+Immediately before committing, the secret audit passed 30/30; `.env` was absent from the
+commit tree, `e2e-run.out` was touched by 0 commits, and the working tree was clean.
 
 ## Delivered foundation
 

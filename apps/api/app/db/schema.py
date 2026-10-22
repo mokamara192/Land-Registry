@@ -8,4 +8,4 @@ the two cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_REVISION = "0002_adr0002_multipolygon"
+EXPECTED_SCHEMA_REVISION = "0005_m4_legacy_reference_guard"
