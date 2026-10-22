@@ -63,8 +63,8 @@ clean environment.
 |---|---|
 | PR1-M0 Planning & readiness | Approved (CRS correction applied) |
 | PR1-M1 Foundation | **COMPLETE — corrective verification passed.** Originally reported complete at 27/27 stack checks; reopened when the secret audit found `.gitignore` existed but `git init` had never been run, so nothing was actually ignored. Git initialised and the ignore rules proven by `git-ignore-audit.ps1` (28 checks) |
-| PR1-M2 Authentication & roles | **COMPLETE** — final verification sweep green on 2026-10-21 against freshly rebuilt API and web images. Evidence and the baseline commit SHA: [`PR1-M2-COMPLETION.md`](PR1-M2-COMPLETION.md). Android and iOS physical/native build validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking under ADR-0011. Accepted PR1 limitation: process-local web session store ([`SESSION-STORE.md`](../security/SESSION-STORE.md)) |
-| PR1-M3 → PR1-M10 | Not started |
+| PR1-M2 Authentication & roles | **COMPLETE** — final verified baseline `25d4c1af9be782beaa4427d6d29011cccca6fbbc`; Android/iOS physical/native validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking under ADR-0011 |
+| PR1-M3 Database & GIS foundation | **COMPLETE** — Alembic/PostGIS foundation, synthetic reference/parcel/survey/ownership data, server-side GIS validation and spatial integrity verified. Evidence and baseline SHA: [`PR1-M3-COMPLETION.md`](PR1-M3-COMPLETION.md). M4 citizen workflow, M5 mobile field implementation and M7 Fabric remain unstarted |
 
 ### PR1-M1 corrective note
 
@@ -98,3 +98,5 @@ Corrected in PR1-M2 by initialising the repository and adding
 | 2026-10-21 | Ruff formatting made a required gate (`ruff format --check` and `ruff check`, separate; format target 100, E501 hard limit 120) | approver | "Format pass" needed an exact executable meaning (`AGENTS.md` §6.1) |
 | 2026-10-21 | Canonical health entry point moved to `pnpm health` → `infrastructure/scripts/health_check.py` (Python standard library); PowerShell kept only as a Windows wrapper | approver | Repository health must not require PowerShell on Linux, WSL or macOS |
 | 2026-10-21 | Process-local (`globalThis`) web session store accepted as a **PR1 limitation**, single-process deployment only | approver | Fixes duplicate stores across Next.js server bundles; not production-ready |
+| 2026-10-21 | M3 retains ADR-0002 `MultiPolygon` storage for parcels; single Polygon survey/submission geometry is promoted with `ST_Multi`, and active parcel interior overlap is forbidden while boundary touches remain allowed | approver (M3 directive) | Preserves approved canonical storage while keeping the PR1 field workflow single-part; spatial facts are not legal determinations |
+| 2026-10-21 | M3 schema is Alembic-only; Compose runs `db-migrate` and synthetic `db-seed` one-shots before API startup; readiness verifies the expected revision | approver (M3 directive) | Prevents schema/image drift and manual database mutation |

@@ -1,116 +1,176 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** Entity overview set at PR1-M0. Full DDL and migrations land in PR1-M3.
-**Engine:** PostgreSQL 16 + PostGIS 3.x
-**Planning source:** `docs/prototype/PR1-M0-PLANNING.md` §11 · **Decisions:** ADR-0002
+**Status:** PR1-M3 relational and PostGIS foundation implemented.
+**Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
+**Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
-> PROTOTYPE. All records are synthetic.
+> **PROTOTYPE.** All geography, parcels, people, institutions, ownership interests and
+> surveys seeded by M3 are synthetic demonstration data. They are not official boundaries,
+> legally registered parcels, ownership records or evidence of title.
 
 ---
 
-## 1. Conventions (locked — do not change silently)
+## 1. Migration and startup contract
 
-| Concern | Convention |
+The migration history is linear: `0001_m3_core_schema` builds a fresh M3 schema; the
+additive `0002_adr0002_multipolygon` promotes a development database created by
+the early M3 draft to the locked ADR-0002 MultiPolygon type. Fresh databases need no data
+rewrite in revision 0002. Offline SQL generation intentionally emits no conditional
+conversion: it cannot inspect `geometry_columns`; use online `alembic upgrade head` for an
+existing early-M3 Polygon database.
+`migrations/`, `app/` and tests.
+
+Compose runs two one-shots before the API starts:
+
+1. `db-migrate` runs `python -m alembic upgrade head`;
+2. `db-seed` runs `python -m app.db.seed`.
+
+`db-seed` refuses a database without the `prototype_marker` established by
+`infrastructure/docker/postgis/initdb/01-extensions.sql`, and is idempotent. Readiness has
+an additional required `database_schema` check: it compares `alembic_version` to the
+revision the running code expects. A stale database or stale image therefore cannot report
+ready.
+
+`alembic downgrade base` is safe only on an empty M3 schema. The migration explicitly
+refuses a destructive downgrade containing data unless
+`ALEMBIC_ALLOW_DESTRUCTIVE_DOWNGRADE=1` is deliberately set for a disposable database.
+PostGIS and pgcrypto extensions are infrastructure and are never dropped by a downgrade.
+
+## 2. Conventions
+
+| Concern | M3 rule |
 |---|---|
-| Table names | `snake_case`, plural (`parcels`, `ownership_interests`) |
-| Column names | `snake_case` |
-| Primary keys | `id uuid PRIMARY KEY DEFAULT gen_random_uuid()` |
-| Foreign keys | `<singular_table>_id`, always with a declared FK constraint |
-| Timestamps | `timestamptz`; `created_at`, `updated_at` on all mutable tables |
-| Enumerations | PostgreSQL `CHECK` constraints or native enums, mirrored in Pydantic and `packages/shared-types` |
-| Deletes | Avoided. Lifecycle is expressed with status columns and end-dating |
-| Geometry | PostGIS typed columns, SRID 4326 only. Never text |
-| Measurement | Computed by transforming to the configured projected CRS — PR1: EPSG:32628 (UTM 28N) — and stored as `area_sqm`, `perimeter_m` numeric. See ADR-0002, ADR-0009 |
-| Migrations | Alembic, forward-only, additive after M3 |
-| JSON | `jsonb` for validation reports and audit state snapshots |
+| Table / column names | plural `snake_case` tables, `snake_case` columns |
+| Keys | `uuid`, PostgreSQL `gen_random_uuid()`; declared foreign keys |
+| Time | `timestamptz`; mutable rows carry `created_at`, `updated_at` |
+| Delete | disallowed for parcels, geometry versions, survey points, ownership interests and history; lifecycle/end-dating preserves history |
+| Status / vocabulary | database `CHECK` constraints; legal tenure vocabulary remains **LEGAL / ADMINISTRATIVE VALIDATION REQUIRED** |
+| Geometry | typed PostGIS geometry; no JSON/text columns for authoritative boundaries |
+| Requests | client never supplies authoritative area, perimeter, status, creator or measurement SRID |
+| Geometry transport | GeoJSON WGS 84 only; request schemas forbid unknown fields |
 
----
+## 3. CRS and measurement semantics
 
-## 2. Entity groups
-
-Full field lists: `PR1-M0-PLANNING.md` §11.1.
-
-| Group | Tables |
+| Purpose | CRS / rule |
 |---|---|
-| Identity & access | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `persons` |
-| Administrative geography | `districts`, `chiefdoms`, `communities` |
-| Parcels & spatial | `parcels`, `parcel_boundaries`, `restrictions`, `encumbrances` |
-| Applications & documents | `registration_applications`, `application_documents`, `document_hashes` |
-| Surveys | `surveys`, `survey_points`, `survey_photos`, `survey_validations` |
-| Ownership & transfers | `ownership_interests`, `ownership_history`, `transfers` |
-| Certificates | `certificates`, `certificate_verifications` |
-| Blockchain | `blockchain_transactions` |
-| Workflow, audit, notifications | `workflow_tasks`, `approval_records`, `audit_logs`, `notifications`, `institutions` |
+| Canonical storage | EPSG:4326 WGS 84 |
+| Parcel geometry | `geometry(MultiPolygon, 4326)` (ADR-0002); validated single-part submissions are promoted with `ST_Multi` |
+| Administrative boundary | `geometry(MultiPolygon, 4326)` |
+| Survey point / community centroid | `geometry(Point, 4326)` |
+| PR1 metric calculation | `ST_Area(ST_Transform(g, GIS_MEASUREMENT_SRID))` in square metres; `ST_Perimeter(...)` in metres |
+| Default measurement CRS | EPSG:32628 (WGS 84 / UTM zone 28N) |
 
-`restrictions` and `encumbrances` are deliberate stubs in PR1: present so the transfer
-check has something real to query, with no lifecycle management built.
+`app.gis.crs.resolve_measurement_crs()` is the **single CRS-resolution boundary**. No
+business module hard-codes 32628. It intersects the configured longitude band with the
+chosen WGS 84 UTM zone; a non-UTM or non-overlapping configuration fails startup.
 
----
+The database trigger `sl_parcels_measure()` repeats the zone protection, evaluates the
+centroid in WGS 84, and rejects a parcel outside the configured UTM zone rather than
+silently measuring it in the wrong projection. PR1 never auto-switches to EPSG:32629.
+Nationwide / multi-zone handling remains deferred under ADR-0009.
 
-## 3. Relationships
+Area and perimeter are server/database computed `numeric(14,2)` square metres and
+`numeric(12,2)` metres. They are never computed from EPSG:4326 degree units and client
+values are overwritten by the trigger.
 
-```
-districts ─< chiefdoms ─< communities
-districts ─< parcels >─ communities
-persons ─< registration_applications >─ districts
-registration_applications ─< application_documents
-registration_applications ─1 surveys ─< survey_points
-                                     ─< survey_photos
-                                     ─1 survey_validations
-registration_applications ─1 parcels                (created on approval)
-parcels ─< parcel_boundaries
-parcels ─< ownership_interests >─ persons
-parcels ─< ownership_history
-parcels ─< certificates ─< certificate_verifications
-parcels ─< transfers
-parcels ─< restrictions, encumbrances
-certificates ─0..1 certificates                     (superseded_by_id self-reference)
-```
+## 4. M3 entities and referential integrity
 
----
+| Table | Purpose / principal constraints |
+|---|---|
+| `districts` | Code/name, optional synthetic or authoritative MultiPolygon boundary, active flag. Seeded: **WAU** Western Area Urban and **WAR** Western Area Rural, both `SYNTHETIC`. |
+| `administrative_areas` | Neutral typed sub-district unit (`CHIEFDOM`, `WARD`, `OTHER`), self-referencing parent, same-district FK. Western Area hierarchy mapping is **LEGAL / ADMINISTRATIVE VALIDATION REQUIRED**; M3 invents no chiefdom fact. |
+| `communities` | Localities beneath a district and optional neutral area; same-district composite FK, synthetic flag and Point centroid. |
+| `persons`, `institutions` | Minimal parties for ownership only. `is_synthetic CHECK (is_synthetic)` prevents M3 prototype data from claiming to hold a real person/institution. No national ID, phone or address column exists. |
+| `registration_applications` | Referential-integrity shell only: reference, applicant, district/community, `DRAFT`/`SUBMITTED`. No M4 submission, document or citizen workflow is implemented. |
+| `parcels` | UUID, immutable `parcel_ref`, district/community, canonical MultiPolygon geometry (single-part submissions are promoted with `ST_Multi`), server-computed measurements, status, land-use and placeholder tenure, provenance. UUID, readable reference and future blockchain identifier are deliberately separate concepts. |
+| `parcel_geometry_versions` | Append-only record of every geometry/measurement version. |
+| `surveys` | Assignment/provenance, status, capture method, version/supersession, optional draft geometry. A survey is not an authoritative parcel. |
+| `survey_points` | Ordered (`UNIQUE(survey_id, sequence)`) GNSS points, optional altitude/accuracy, stored Point generated from lat/lon. Points are immutable. |
+| `ownership_interests` | Separate multi-party current/historical interests: one person **or** institution, fractional share, start/end dates and current flag. Never `parcels.owner_id`. |
+| `ownership_history` | Database-written, append-only open/close event history. |
 
-## 4. Geometry columns and spatial indexes
+### Parcel geometry lifecycle
 
-| Table.column | Type | Index |
+`survey_points` build `surveys.draft_geometry` as one `Polygon` in sequence order through
+`sl_survey_draft_polygon()`. That draft is evidence and may be invalid; validation reports
+the fact. A client submits one Polygon, and the database promotes it with `ST_Multi` for
+the ADR-0002 canonical `parcels.geometry MultiPolygon` register column. The draft cannot
+overwrite a parcel. M3 can create a `PROVISIONAL` parcel after validation;
+registration/approval and registered-parcel creation belong to PR1-M6. A `REGISTERED`
+parcel cannot be reshaped in place; later correction must supersede it and retain history.
+
+### Ownership lifetime
+
+M3 seeds sole, joint fractional, institutional and closed-then-current examples. Interests
+can only be inserted or closed; they cannot be edited, deleted or reopened. The deferred
+constraint trigger ensures current freehold shares for one parcel do not exceed 1. M9 will
+provide the transfer workflow; M3 does not.
+
+## 5. GIS validation and relationship semantics
+
+`GisValidationService` orchestrates; **PostGIS is authoritative** for validity, centroid,
+metric measurement, equality, containment, interior overlap and adjacency. The ordered
+pipeline reports a machine-readable step result:
+
+1. present; Polygon type; WGS 84 declaration; structural positions;
+2. minimum distinct points; closed rings;
+3. `ST_IsValid` and self-intersection reason; non-zero area;
+4. configured zone-centroid guard;
+5. area/perimeter in configured UTM CRS;
+6. exact duplicate / near duplicate; interior overlap or boundary touch.
+
+`ST_MakeValid` is used only to distinguish a collapsed zero-area invalid ring from other
+invalid geometry; it is **never persisted or silently accepted**.
+
+| Result | Meaning | Register consequence in M3 |
 |---|---|---|
-| `parcels.geometry` | `geometry(MultiPolygon, 4326)` | GiST |
-| `surveys.captured_geometry` | `geometry(Polygon, 4326)` | GiST |
-| `parcel_boundaries.point` | `geometry(Point, 4326)` | GiST |
-| `survey_points.point` | `geometry(Point, 4326)` | GiST |
-| `survey_photos.location` | `geometry(Point, 4326)` | GiST |
-| `districts.boundary` | `geometry(MultiPolygon, 4326)` | GiST |
-| `chiefdoms.boundary` | `geometry(MultiPolygon, 4326)` | GiST |
-| `communities.centroid` | `geometry(Point, 4326)` | GiST |
+| `CLEAR` | no intersection | may create provisional parcel |
+| `TOUCHING` | boundary contact only | allowed; reported as adjacency, not a legal neighbour finding |
+| `OVERLAP` | interiors intersect | API refuses a new active parcel (409) |
+| `CONTAINED` / `CONTAINS` | one interior lies in the other | API refuses active parcel (409) |
+| `NEAR_DUPLICATE` | overlap IoU ≥ configured `GIS_NEAR_DUPLICATE_IOU` (default 0.98) | API refuses active parcel (409) |
+| `DUPLICATE` | `ST_Equals` topological equality | API refuses active parcel (409) |
 
-Spatial predicates in use: `ST_IsValid`, `ST_IsValidReason`, `ST_MakeValid` (preview
-only), `ST_Area`, `ST_Perimeter`, `ST_Intersects`, `ST_Overlaps`, `ST_Contains`,
-`ST_Within`, `ST_Touches`, `ST_Equals`, `ST_Intersection`, `ST_DWithin`, `ST_Transform`.
-Queries lead with `&&` so the GiST index is used before exact refinement.
+The API pre-check reports facts. The database trigger `parcels_no_interior_overlap` is the
+race-safe final integrity backstop: it uses the GiST `&&` bounding-box predicate and
+`ST_Relate(..., 'T********')`; an advisory transaction lock serialises competing writes.
+Boundary touch is intentionally excluded. This prevents the register from holding two
+active parcels with overlapping interiors without making a legal ownership decision.
 
----
+## 6. Index strategy
 
-## 5. Integrity constraints that carry business meaning
-
-| Constraint | Purpose |
+| Index | Query it supports |
 |---|---|
-| `UNIQUE (parcel_id) WHERE is_current AND interest_type = 'FREEHOLD_SOLE'` | One current sole owner per parcel |
-| `UNIQUE (parcel_id) WHERE status = 'ACTIVE'` on `certificates` | One active certificate per parcel |
-| `UNIQUE (certificate_no)`, `UNIQUE (qr_token)` | Certificate lookup integrity |
-| `UNIQUE (parcel_code)` on `parcels` | Stable public parcel reference |
-| `UNIQUE (reference_no)` on `registration_applications`, `transfers` | Human-quotable references |
-| `UNIQUE (client_survey_uuid)` on `surveys` | Offline sync idempotency |
-| `CHECK (end_date IS NULL) = is_current` on `ownership_interests` | Current interests are open-ended |
-| No UPDATE/DELETE grant on `audit_logs` for the app role | Append-only audit |
+| GiST `parcels_geometry_gix` | candidate bounding-box filter before overlap, duplicate and adjacency refinement |
+| GiST `surveys_draft_geometry_gix` | later survey-review spatial lookup |
+| GiST `survey_points_point_gix` | point / capture lookup |
+| GiST district, administrative-area boundaries and community centroid | containment/reference-geography lookup |
+| `parcels_district_idx`, `parcels_community_idx` | scoped parcel queries |
+| `surveys_status_idx`, `surveys_surveyor_status_idx`, application/parcel indexes | assignment and review queues |
+| current ownership partial index | current ownership lookup without historical scan |
+| application status index | upcoming M4 work queue |
 
-**Ownership invariant:** owner changes are never in-place updates. A transfer closes the
-existing interest by setting `end_date` and `is_current = false`, then inserts a new
-interest. Ownership rows are never deleted. Enforced by service logic and verified by
-test (AC-33).
+The live-PostGIS suite executes `EXPLAIN` with `enable_seqscan=off` against the exact
+`&&` + `ST_Relate` overlap shape and proves PostgreSQL can select
+`parcels_geometry_gix`. It does not pretend a seven-parcel prototype dataset is a
+production benchmark.
 
----
+## 7. Synthetic seed data
 
-## 6. Prototype data safety
+`app.db.seed` creates 2 synthetic districts, 5 synthetic communities, 7 non-overlapping
+parcels, 3 draft surveys, and ownership fixtures. WAU parcels include both edge and corner
+touching relationships; WAR includes isolated examples. The three survey drafts are an
+exact duplicate, a partial overlap and an allowed boundary touch, for the validation suite.
 
-`persons.is_synthetic` defaults to true. The seed loader refuses to run unless the target
-database's `institutions` reference data is flagged as prototype. PR1 must never contain
-real personal data.
+The seed is idempotent: subsequent runs add `0` records. It does not use, imply or ingest
+an approved authoritative boundary dataset.
+
+## 8. Verification
+
+`tests/db/` uses a **real PostGIS server**, not mocks. For each session it creates a
+separate scratch database, runs `alembic upgrade head`, wraps each test in a rolled-back
+transaction, and drops the scratch database. It tests migration clean upgrade,
+downgrade/upgrade round-trip, destructive-downgrade refusal, PostGIS versions/SRIDs,
+geometry type/SRID constraints, GiST/relational indexes, measurement, zone guard,
+invalid/self-intersecting/zero-area shapes, relationship classes, adjacency, survey point
+integrity, ownership history, no real-person storage, and the spatial query plan.

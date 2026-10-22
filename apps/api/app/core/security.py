@@ -47,6 +47,7 @@ from jwt.exceptions import (
 from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
 from app.core.logging import get_logger
+from app.services.authorization import capabilities_for
 
 logger = get_logger(__name__)
 
@@ -371,6 +372,42 @@ def require_roles(*required: str) -> Any:
             raise AuthorizationError(
                 "Your role does not permit this action.",
                 details={"requiredRoles": sorted(allowed)},
+            )
+        return principal
+
+    return _guard
+
+
+def require_capability(*required: str) -> Any:
+    """Build a dependency that admits callers holding ANY of the listed capabilities.
+
+    Capabilities are derived server-side from the verified `realm_access.roles`
+    through `app.services.authorization.capabilities_for`. Nothing a client sends
+    (headers, query parameters, body fields) can add one.
+
+    Usage:
+
+        principal: Annotated[Principal, Depends(require_capability("parcel:register"))]
+    """
+    if not required:
+        raise ValueError("require_capability() needs at least one capability.")
+
+    allowed = frozenset(required)
+
+    async def _guard(request: Request, principal: CurrentPrincipal) -> Principal:
+        held = {c.value for c in capabilities_for(principal.roles)}
+        if held.isdisjoint(allowed):
+            logger.warning(
+                "authorization_denied",
+                path=request.url.path,
+                method=request.method,
+                subject=principal.subject,
+                held_roles=sorted(principal.roles),
+                required_capabilities=sorted(allowed),
+            )
+            raise AuthorizationError(
+                "Your role does not permit this action.",
+                details={"requiredCapabilities": sorted(allowed)},
             )
         return principal
 

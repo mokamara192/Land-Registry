@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """SL-DLRBVP canonical stack health check (cross-platform).
 
-Verifies the development stack against the PR1-M1 exit criterion and the PR1-M2
-identity-usability requirement: every core service starts, the services
-communicate as designed, and every defined health/readiness check passes.
+Verifies the development stack against the PR1-M1 foundation exit criterion,
+PR1-M2 identity-usability gate, and PR1-M3 schema gate: every core service
+starts, the services communicate as designed, the database is migrated to the
+revision the API expects, and every defined health/readiness check passes.
 
 This is deliberately an end-to-end check rather than a container-status read. A
 container reporting "healthy" does not prove the API can reach PostGIS, or that
@@ -38,6 +39,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 REQUIRED_SERVICES = ("postgis", "keycloak", "objectstore", "api", "web")
+#: One-shot services that must have exited 0. db-migrate applies the Alembic
+#: schema (PR1-M3); db-seed loads the synthetic fixtures.
+ONE_SHOT_SERVICES = ("keycloak-db-init", "db-migrate", "db-seed")
 
 # ANSI colour only on an interactive terminal; plain text when captured.
 _COLOUR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
@@ -156,7 +160,7 @@ def run(args: argparse.Namespace) -> int:
     timeout = float(args.timeout)
 
     print()
-    print("SL-DLRBVP - stack health check (PR1-M1 exit criterion + PR1-M2 identity)")
+    print("SL-DLRBVP - stack health check (PR1-M1 foundation + PR1-M2 identity + PR1-M3 schema)")
     print(_c("33", "PROTOTYPE environment. Synthetic data only."))
 
     # ------------------------------------------------------------------
@@ -171,10 +175,9 @@ def run(args: argparse.Namespace) -> int:
             status = services.get(name)
             up = status is not None and status.startswith("Up") and "unhealthy" not in status
             report.check(f"service '{name}' is up", up, status or "not found")
-        init = services.get("keycloak-db-init", "")
-        report.check(
-            "keycloak-db-init completed", init.startswith("Exited (0)"), init or "not found"
-        )
+        for one_shot in ONE_SHOT_SERVICES:
+            state = services.get(one_shot, "")
+            report.check(f"{one_shot} completed", state.startswith("Exited (0)"), state or "not found")
 
     # ------------------------------------------------------------------
     heading("2. API liveness")
@@ -229,6 +232,12 @@ def run(args: argparse.Namespace) -> int:
                 "PostGIS" in db_detail and "2/2" in db_detail,
                 db_detail,
             )
+        schema = by_name.get("database_schema")
+        report.check(
+            "database schema is at the revision the API expects (PR1-M3)",
+            schema is not None and schema.get("status") == "up" and schema.get("required") is True,
+            str(schema.get("detail", "")) if schema else "No database_schema check reported.",
+        )
         store = by_name.get("object_storage")
         if store:
             store_detail = str(store.get("detail", ""))

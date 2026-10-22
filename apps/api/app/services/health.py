@@ -23,6 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import Settings
 from app.core.logging import get_logger
+from app.db.schema import EXPECTED_SCHEMA_REVISION
 from app.db.session import get_engine
 from app.services.identity_readiness import probe_identity_usable
 from app.services.storage import get_object_storage
@@ -81,22 +82,70 @@ async def _timed(coro_factory, name: str, required: bool) -> DependencyCheck:
         )
 
 
-async def _probe_database() -> str:
-    """Confirm the database answers and that PostGIS is installed."""
+async def _probe_database(settings: Settings) -> str:
+    """Confirm the database answers, PostGIS works, and the configured SRIDs exist.
+
+    The SRIDs come from settings, not literals: readiness must check the CRS the
+    API will actually use. A real spatial operation (a transform into the
+    measurement CRS) proves PostGIS is operational, not merely installed.
+    """
     engine = get_engine()
     async with engine.connect() as connection:
         try:
-            version_row = await connection.execute(text("SELECT postgis_version()"))
-            postgis_version = version_row.scalar_one()
+            row = (
+                await connection.execute(
+                    text(
+                        """
+                        SELECT current_setting('server_version') AS pg_version,
+                               postgis_lib_version() AS postgis_version,
+                               (SELECT count(*) FROM spatial_ref_sys
+                                 WHERE srid IN (CAST(:storage AS integer), CAST(:measure AS integer)))
+                                   AS srid_count,
+                               ST_SRID(ST_Transform(
+                                   ST_SetSRID(ST_MakePoint(-13.2, 8.48), CAST(:storage AS integer)),
+                                   CAST(:measure AS integer))) AS transformed_srid
+                        """
+                    ),
+                    {
+                        "storage": settings.gis_storage_srid,
+                        "measure": settings.gis_measurement_srid,
+                    },
+                )
+            ).one()
         except SQLAlchemyError:
-            # Connected, but the spatial extension is missing. That is a real
-            # problem for this platform, so report it rather than passing.
+            # Connected, but the spatial extension is missing or broken. That is
+            # a real problem for this platform, so report it rather than passing.
             raise
-        srid_row = await connection.execute(
-            text("SELECT count(*) FROM spatial_ref_sys WHERE srid IN (4326, 32628)")
+    if row.transformed_srid != settings.gis_measurement_srid:
+        raise RuntimeError("PostGIS transform into the measurement CRS failed.")
+    return (
+        f"PostgreSQL {row.pg_version}; PostGIS {row.postgis_version}; "
+        f"{row.srid_count}/2 required SRIDs present "
+        f"(storage EPSG:{settings.gis_storage_srid}, measurement EPSG:{settings.gis_measurement_srid})."
+    )
+
+
+async def _probe_schema() -> str:
+    """The live schema is at the revision this code expects (Alembic)."""
+    engine = get_engine()
+    async with engine.connect() as connection:
+        exists = (
+            await connection.execute(text("SELECT to_regclass('public.alembic_version')"))
+        ).scalar()
+        if exists is None:
+            raise SchemaNotMigrated("Schema not migrated: run `alembic upgrade head`.")
+        revision = (
+            await connection.execute(text("SELECT version_num FROM alembic_version"))
+        ).scalar()
+    if revision != EXPECTED_SCHEMA_REVISION:
+        raise SchemaNotMigrated(
+            f"Schema at revision {revision}; this API expects {EXPECTED_SCHEMA_REVISION}."
         )
-        srid_count = srid_row.scalar_one()
-    return f"PostGIS {postgis_version}; {srid_count}/2 required SRIDs present."
+    return f"Schema at expected revision {revision}."
+
+
+class SchemaNotMigrated(Exception):
+    """The database schema is missing or at an unexpected Alembic revision."""
 
 
 async def _probe_keycloak(settings: Settings) -> str:
@@ -239,7 +288,7 @@ async def _probe_fabric(settings: Settings) -> DependencyCheck:
             status="skipped",
             latency_ms=None,
             required=False,
-            detail="Disabled in PR1-M1. Hyperledger Fabric is delivered in PR1-M7.",
+            detail="Disabled until PR1-M7, which delivers Hyperledger Fabric.",
         )
     return DependencyCheck(
         name="blockchain_fabric",
@@ -254,14 +303,17 @@ async def run_readiness_checks(settings: Settings) -> tuple[str, list[Dependency
     """Probe every dependency concurrently and derive an overall verdict."""
     started = time.perf_counter()
 
-    database_task = _timed(_probe_database, "database", required=True)
+    database_task = _timed(lambda: _probe_database(settings), "database", required=True)
+    schema_task = _timed(_probe_schema, "database_schema", required=True)
     keycloak_task = _probe_keycloak_tolerant(settings)
     identity_task = _probe_identity_usable(settings)
     storage_task = _timed(lambda: _probe_object_storage(settings), "object_storage", required=True)
     fabric_task = _probe_fabric(settings)
 
     checks = list(
-        await asyncio.gather(database_task, keycloak_task, identity_task, storage_task, fabric_task)
+        await asyncio.gather(
+            database_task, schema_task, keycloak_task, identity_task, storage_task, fabric_task
+        )
     )
     total_latency_ms = (time.perf_counter() - started) * 1000
 

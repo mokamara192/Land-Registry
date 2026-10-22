@@ -126,5 +126,6 @@ device-validated.
 | 2026-10-08 | Both | Windows, Node 24.20.0 | Typecheck, lint, 11 unit tests, Metro bundle (android + ios) | Pass |
 | 2026-10-14 | Both | Windows, Node 24.20.0 | Typecheck, lint, 31 unit tests incl. OIDC logic, Metro bundle (android + ios) | Pass |
 | 2026-10-21 | Both | Windows, Node 24.22.0, clean `pnpm install --frozen-lockfile` | Typecheck (after test typing fix), lint, 39 unit tests, Metro release bundle android (1,442,547 B) + ios (1,436,694 B) | Pass |
+| 2026-10-21 | Both | Windows, final PR1-M3 verification | Typecheck/lint, Jest 39/39, Metro release bundle Android (1,442,547 B) + iOS (1,436,694 B) rerun after M3 | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

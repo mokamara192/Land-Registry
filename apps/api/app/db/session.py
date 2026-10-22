@@ -1,7 +1,8 @@
-"""Async SQLAlchemy engine and session management.
+"""Async database engine, session management and live-schema revision checks.
 
-PR1-M1 establishes connectivity and verifies that PostGIS is installed.
-ORM models, migrations and repositories arrive in PR1-M3.
+PR1-M3 adds its tables through Alembic; `app.db.schema.EXPECTED_SCHEMA_REVISION`
+is checked by readiness so a stale API/image/schema combination is never silently
+reported as ready.
 """
 
 from __future__ import annotations

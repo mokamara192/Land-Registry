@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0. Refined at the end of each milestone.
+**Status:** Baseline at PR1-M0; refined through PR1-M3 database and GIS foundation.
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -44,15 +44,17 @@ Full diagrams: `PR1-M0-PLANNING.md` §10.
 ```
 api/v1/routers/     HTTP only: parse, delegate, serialise. No business logic.
 services/           Business rules, orchestration, transactions, audit emission.
-repositories/       Data access, query construction, district scoping, spatial SQL.
-models/             SQLAlchemy ORM + GeoAlchemy2 geometry types.
+repositories/       Data access and bound SQL / query construction. No authorisation decisions.
+gis/                Single CRS boundary and PostGIS-orchestrated validation pipeline.
 schemas/            Pydantic request/response contracts.
 core/               Config, security, logging, errors, DI providers.
 workers/            Async jobs: ledger anchoring, PDF rendering, post-sync processing.
 ```
 
-Rules: routers never touch repositories directly; services never build raw SQL strings;
-repositories never make authorisation decisions beyond mandatory scoping filters.
+Rules: routers parse, delegate and serialise; services own transactions and workflow rules;
+repositories contain only bound SQL/data access; GIS orchestration lives in `gis/` and asks
+PostGIS for authoritative spatial facts. No router makes a direct repository call. No
+client, router or service calculates authoritative spatial values itself.
 
 ---
 
@@ -62,10 +64,16 @@ repositories never make authorisation decisions beyond mandatory scoping filters
 2. The relational database is the system of record; the ledger is the integrity witness.
 3. All validation is authoritative server-side; client checks are UX only.
 4. Ownership, audit and certificate lifecycle records are append-only.
-5. Geometry is stored canonically as PostGIS geometry, SRID 4326. Metric measurement is
-   performed by transforming to an appropriate projected CRS — for PR1, EPSG:32628
-   (UTM 28N, correct for the Western Area), held as configuration rather than a literal.
-   The national zone-aware CRS strategy is a deferred requirement (ADR-0009).
+5. Geometry is stored canonically as PostGIS geometry, SRID 4326. PR1 parcels are
+   `MultiPolygon` as locked by ADR-0002; a single survey/submission Polygon is promoted by
+   the database with `ST_Multi`. Administrative boundaries are also `MultiPolygon`. Metric measurement
+   is performed **only** by PostGIS after transform to configured
+   `GIS_MEASUREMENT_SRID` (PR1: EPSG:32628 / UTM 28N). The zone guard refuses geometry
+   outside the configured band. The national zone-aware CRS strategy remains deferred
+   (ADR-0009).
+6. Active parcel interiors may not overlap. Boundary contact is a reported spatial fact,
+   not a legal ownership conclusion. The API pre-check and a database trigger enforce
+   this consistently.
 6. Ledger payloads contain hashes and references only, never personal data.
 7. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
 8. No milestone ships a simulated blockchain transaction.
@@ -78,7 +86,9 @@ repositories never make authorisation decisions beyond mandatory scoping filters
 |---|---|
 | Correlation | A correlation ID is generated per request, propagated to services, logs, audit records and ledger submissions |
 | Idempotency | `Idempotency-Key` honoured on sync, submission and anchoring paths |
-| Transactions | Approval and transfer completion run as single database transactions; ledger anchoring is a retried post-commit job |
+| Transactions | M3 parcel/survey/ownership changes run in database transactions. Approval and transfer completion are later single transactions; ledger anchoring is a retried post-commit job |
+| Database migration | Alembic is the only schema writer. `db-migrate` runs before API startup; readiness checks the Alembic revision expected by the running code |
+| Spatial integrity | PostGIS typed geometries, GiST prefilters, DB constraints/triggers; `GisValidationService` is the sole measurement-CRS boundary |
 | Errors | Typed domain errors mapped to sanitised HTTP responses with stable error codes |
 | Logging | Structured JSON, PII and token redaction |
 | Configuration | Environment variables only, validated at startup by a Pydantic settings model |

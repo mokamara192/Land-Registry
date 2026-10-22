@@ -77,8 +77,10 @@ M2 completion report in `docs/prototype/PR1-SCOPE.md`.
 
 `/api/v1/me` returns a `capabilities` array of permission codes derived from the caller's
 roles. Clients use it to build navigation. It is a **presentation hint, not a grant**: the
-API re-checks the role on every request, so a client that alters its own capability list
-gains nothing. The mapping moves from code to the `permissions` tables in PR1-M3.
+API re-checks the role/capability on every request, so a client that alters its own
+capability list gains nothing. PR1-M3 persists the supporting relational catalogue
+foundation and adds `require_capability` for M3 endpoints; the M2 mapping remains the
+single server-side source while administration UI/workflow is deferred.
 
 #### Token validation
 
@@ -101,6 +103,38 @@ correlation ID.
 These are kept strictly distinct so a client can tell "sign in again" from "your role does
 not permit this". A 403 body includes `details.requiredRoles` so the refusal is actionable.
 
+### M3 database & GIS foundation — implemented
+
+These are prototype foundation endpoints, not the M4 citizen registration workflow, M5
+mobile field workflow, M6 approval/register workflow or M7 Fabric integration.
+
+| Method | Path | Required backend capability | Behaviour |
+|---|---|---|---|
+| GET | `/api/v1/districts` | cadastral/survey reference access | Synthetic WAU/WAR districts and synthetic communities only; no boundary geometry or owner data |
+| POST | `/api/v1/gis/validate` | `survey:capture`, `survey:review` or `parcel:register` | Writes nothing. Runs the full PostGIS validation/report pipeline |
+| POST | `/api/v1/parcels` | `parcel:register` | Creates a `PROVISIONAL` synthetic parcel only after validation. 422 invalid, 409 spatial conflict |
+| GET | `/api/v1/parcels/{id}` | review/admin map access | Cadastral projection only; no owner, person, document or audit data |
+| GET | `/api/v1/parcels/{id}/adjacent-parcels` | review/admin map access | Boundary-touching parcel references; adjacency is not a legal-neighbour conclusion |
+| POST | `/api/v1/surveys` | `survey:assign` | Creates an assignment/persistence record, not an application workflow |
+| GET | `/api/v1/surveys/{id}` | own `survey:view_assigned` or review/admin access | Points and draft geometry; assigned surveyor limited to own survey |
+| POST | `/api/v1/surveys/{id}/points` | `survey:capture` | Assigned surveyor only; ordered immutable point capture |
+| GET | `/api/v1/surveys/{id}/validation` | own/review access | Validates the draft geometry; never writes a parcel geometry |
+
+### Geometry requests and responses
+
+M3 accepts a GeoJSON **Polygon** in WGS 84 `[longitude, latitude]`; the database promotes
+the validated single-part submission to ADR-0002's canonical `MultiPolygon` parcel
+column. Request objects reject unknown fields.
+Authoritative response measurements are `areaSqm` (m²), `perimeterM` (m) and
+`measurementSrid`, produced by PostGIS after transform to configured
+`GIS_MEASUREMENT_SRID`, not by the caller or from degree units.
+
+Validation returns a 200 report for malformed probe geometry (`geometryValid: false`) so a
+field/review client can show the failed step. Creating a parcel converts a failed geometry
+to 422 and an active interior spatial conflict to 409. Relationship values are `CLEAR`,
+`TOUCHING`, `OVERLAP`, `CONTAINED`, `CONTAINS`, `NEAR_DUPLICATE` and `DUPLICATE`; they are
+spatial facts, never legal outcomes.
+
 ### Registration applications
 | Method | Path | Roles |
 |---|---|---|
@@ -117,7 +151,11 @@ not permit this". A 403 body includes `details.requiredRoles` so the refusal is 
 | POST | `/api/v1/registration-applications/{id}/approve` | land_officer |
 | POST | `/api/v1/registration-applications/{id}/reject` | land_officer |
 
-### Surveys
+### Surveys — future workflow endpoints
+
+M3 implements only the foundation endpoints above (`POST /surveys`, `GET /surveys/{id}`,
+point append and validation). The following are future M5/M6 workflow surface, not present
+in M3:
 | Method | Path | Roles |
 |---|---|---|
 | GET | `/api/v1/surveys/assigned?updated_since=` | surveyor |
@@ -127,14 +165,15 @@ not permit this". A 403 body includes `details.requiredRoles` so the refusal is 
 | POST | `/api/v1/surveys/{id}/submit` | surveyor |
 | GET | `/api/v1/surveys/{id}/validation` | surveyor (own), land_officer in scope |
 
-### Parcels & GIS
+### Parcels & GIS — future workflow/query surface
+
+M3 implements the foundation endpoints above. List/map ownership-history workflows below
+remain future work:
 | Method | Path | Roles |
 |---|---|---|
 | GET | `/api/v1/parcels` | land_officer, district_admin, national_admin |
 | GET | `/api/v1/parcels/{id}` | owner, officer/admin in scope |
 | GET | `/api/v1/parcels/geojson?bbox=` | officer/admin in scope |
-| POST | `/api/v1/gis/validate` | surveyor, land_officer |
-| GET | `/api/v1/parcels/{id}/neighbours` | officer/admin in scope |
 | GET | `/api/v1/parcels/{id}/ownership-history` | owner, officer/admin in scope |
 
 ### Ownership & transfers
@@ -190,21 +229,23 @@ client IP.
 | Method | Path |
 |---|---|
 | GET | `/health` — liveness |
-| GET | `/health/ready` — database, Keycloak, **identity usability**, object storage, Fabric gateway |
+| GET | `/health/ready` — database/PostGIS, **schema revision**, Keycloak, **identity usability**, object storage, Fabric gateway |
 | GET | `/api/v1/prototype-info` — non-sensitive configuration and policy summary |
 
-`/health/ready` returns 503 when a required dependency is unavailable, so it is usable as
-an orchestration gate. The `identity_usable` check mints a real token and asserts its
-claims: a Keycloak that is running but functionally unusable fails readiness (ADR-0013).
+`/health/ready` returns 503 when a required dependency, PostGIS spatial operation or the
+Alembic revision expected by the running API is unavailable, so it is usable as an
+orchestration gate. The `identity_usable` check mints a real token and asserts its claims:
+a Keycloak that is running but functionally unusable fails readiness (ADR-0013).
 
 ---
 
 ## 3. Authorisation rules
 
 - Every non-`/verify` endpoint declares an explicit role guard. A missing guard is a defect.
-- Guards are enforced by FastAPI dependencies (`require_roles`). Route guards in the web
-  portal and mobile app are user-experience affordances and are never the security
-  boundary.
+- Guards are enforced by FastAPI dependencies (`require_roles` and, where the operation is
+  defined by a permission code, `require_capability`). Capability guards derive values
+  server-side from verified token roles. Route guards in the web portal and mobile app are
+  user-experience affordances and are never the security boundary.
 - Every denial is logged as a security event with the subject, path, roles held and roles
   required.
 - Citizens are restricted to their own resources by an ownership check, not by filtering

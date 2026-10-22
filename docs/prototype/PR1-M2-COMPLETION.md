@@ -10,8 +10,15 @@ images rebuilt from that tree. PR1-M3 has **not** been started and awaits explic
 The verification evidence below corresponds to the source state in the baseline commit
 `chore: establish PR1 M0-M2 verified baseline`.
 
-Baseline commit SHA: **RECORDED-AFTER-COMMIT** (a commit cannot contain its own SHA; this
-line is filled in immediately after the commit is created).
+Baseline commit SHA: **`25d4c1af9be782beaa4427d6d29011cccca6fbbc`** (branch `master`, 199
+files, the only commit in the repository). A commit cannot contain its own SHA, so this
+line was written after the commit and is the one uncommitted change on top of it.
+
+Commit-time checks: secret audit 30/30 passed immediately before committing; `.env` absent
+from the commit tree; `e2e-run.out` touched by 0 commits; working tree clean after the
+commit. The author identity `SL-DLRBVP PR1 Baseline <pr1-baseline@sl-dlrbvp.invalid>` was
+supplied through environment variables, because no Git identity is configured on this
+host. No Git config was written.
 
 ## Evidence
 

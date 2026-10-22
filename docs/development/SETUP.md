@@ -5,9 +5,10 @@ Gets you from a clean machine to a running SL-DLRBVP development stack.
 > **PROTOTYPE.** Synthetic data only. The stack is not TLS-terminated, not hardened and
 > not suitable for real data.
 
-Current state: **PR1-M2 — Authentication & roles.** Health checks, Keycloak provisioning,
-API RBAC, the web BFF login and the mobile PKCE logic are in place; there are no business
-features yet. The database schema arrives in PR1-M3.
+Current state: **PR1-M3 — Database & GIS Foundation (in progress).** Health checks,
+Keycloak provisioning, API RBAC, web BFF login, mobile PKCE and the M3 Alembic/PostGIS
+foundation are in place. Citizen registration workflow/UI remains PR1-M4; mobile field
+workflow remains PR1-M5; blockchain integration remains PR1-M7.
 
 ---
 
@@ -76,6 +77,8 @@ Services in the `core` profile:
 | `api` | 8000 | FastAPI |
 | `web` | 3000 | Next.js portal |
 | `keycloak-db-init` | — | One-shot: creates Keycloak's database. Exits 0 |
+| `db-migrate` | — | One-shot: applies Alembic schema migration. API waits for it |
+| `db-seed` | — | One-shot: idempotent synthetic M3 reference/parcel/survey/ownership seed |
 
 Hyperledger Fabric is a **separate** `fabric` profile, not started here. It adds peers,
 CouchDB and an orderer, roughly doubling the memory footprint, and is not needed before
@@ -229,6 +232,32 @@ docker compose --profile core exec `
 
 ---
 
+## 4b. PR1-M3 database, migration and GIS foundation
+
+```powershell
+# A clean schema migration. Compose normally runs this before API startup.
+docker compose --profile core up --no-deps --force-recreate db-migrate
+
+# Idempotent synthetic seed. Refuses a database without prototype_marker.
+docker compose --profile core up --no-deps --force-recreate db-seed
+
+# Inspect the live revision and PostGIS support from the API container.
+docker compose --profile core exec api python -m alembic current
+```
+
+`db-migrate` uses the same API image as the application. After any API/M3 source change,
+rebuild the image before re-running migration or seed:
+
+```powershell
+docker compose --profile core build api
+docker compose --profile core up --no-deps --force-recreate db-migrate db-seed
+docker compose --profile core up -d --no-deps --force-recreate api
+```
+
+M3 seeds only synthetic data: WAU/Western Area Urban, WAR/Western Area Rural, synthetic
+communities, 7 synthetic parcels, draft survey relationships and ownership fixtures. The
+seed output reports per-table additions; a second run reports zero additions.
+
 ## 5. Install workspace dependencies
 
 Needed for local (non-container) development of the web and mobile apps.
@@ -279,6 +308,9 @@ docker compose --profile core up -d --build api
 docker compose --profile core exec api python -m ruff format --check .   # format gate
 docker compose --profile core exec api python -m ruff check .            # lint gate
 docker compose --profile core exec api python -m pytest -q
+
+# M3 real-PostGIS suite only. It makes isolated scratch databases and deletes them.
+docker compose --profile core exec api python -m pytest tests/db -q
 ```
 
 Both Ruff gates are required and separate (`AGENTS.md` §6.1). The formatter targets 100
@@ -369,6 +401,19 @@ import file — rebuild the realm as described above. The read-only
 **Login redirects to Keycloak and then fails.** Check that `KEYCLOAK_WEB_CLIENT_SECRET` in
 `.env` matches what provisioning applied; re-running `keycloak-init` reapplies it. Also
 confirm `WEB_SESSION_SECRET` is set, or the portal cannot sign its session cookie.
+
+**`database_schema` reports down.** The API code and `alembic_version` do not agree. Rebuild
+and run the one-shot migration service: `docker compose --profile core build api`, then
+`docker compose --profile core up --no-deps --force-recreate db-migrate`, then recreate
+API. Never fix this by manually creating or altering schema objects.
+
+**`db-seed` refuses to run.** It runs only against a database with
+`prototype_marker.is_prototype = true`; do not bypass this guard. On a fresh Compose volume,
+the PostGIS init script creates that marker before `db-migrate`/`db-seed` run.
+
+**Parcel geometry is rejected as out of zone.** PR1 measures only the configured UTM 28N
+longitude band. Check the geometry centroid and `GIS_MEASUREMENT_*` settings. Do not change
+the request to EPSG:32629; nationwide multi-zone handling is deferred under ADR-0009.
 
 **Sign-in loops back to the sign-in page.** PR1 LIMITATION: the web session store is
 process-local memory, valid only for the single-process prototype deployment, so

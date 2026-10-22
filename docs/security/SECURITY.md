@@ -36,7 +36,11 @@
 - Explicit role guard on every non-public endpoint; a missing guard is a defect.
 - Ownership checks on all citizen-scoped resources.
 - Mandatory district scoping for `land_officer` and `district_admin`, derived from the
-  user record — never from client input.
+  user record — never from client input. **M3 limitation:** the local Keycloak-subject to
+  district user record is deliberately not created until the administration workflow;
+  M3 keeps the schema ready and does not pretend an unauthorised token claim is scope.
+  M3 GIS endpoints use capability guards and are explicitly prototype-wide until that
+  later mandatory repository filter exists.
 - No actor may approve its own submission.
 - Client-side route and screen guards are UX only and are never the security boundary.
 
@@ -56,6 +60,33 @@
   transferee details, audit records, encumbrance holders.
 - Full owner names are visible only to the owner of record, to `land_officer` and
   `district_admin` in district scope, and to `national_admin`.
+
+### Cadastral and GIS integrity (PR1-M3)
+- Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the
+  capability from the verified Keycloak token's roles; `X-Roles`, query parameters and
+  request-body claims cannot grant it. Citizens and authenticated no-role users hold no
+  unrestricted cadastral-management capability.
+- Request models set `extra="forbid"`. Client-supplied `areaSqm`, `perimeterM`, lifecycle
+  status, creator, measurement SRID and role/capability fields are rejected. PostGIS and
+  the database trigger compute the authoritative measurements.
+- Bound SQLAlchemy parameters are used for every SQL/PostGIS value. Fixed SQL fragments
+  are source-controlled; no geometry, identifier or CRS is string-concatenated into SQL.
+- Parcel geometry is typed `geometry(Polygon,4326)`, with database SRID/type validity
+  constraints. `GisValidationService` is the only measurement CRS-resolution boundary;
+  it transforms to configured `GIS_MEASUREMENT_SRID` and explicitly rejects out-of-zone
+  centroids. It never silently switches to EPSG:32629.
+- `ST_MakeValid` is never persisted or automatically accepted. It is used only to classify
+  a malformed zero-area ring for an error report.
+- The API reports duplicates/overlaps before inserting. The database remains the final
+  authority through `parcels_no_interior_overlap`: an advisory lock plus GiST `&&` filter
+  and exact interior relation prevent concurrent active overlapping parcels. Boundary
+  touching remains allowed and is not an ownership conclusion.
+- `parcel_geometry_versions`, survey points, ownership interests and ownership history
+  preserve evidence/history. Database triggers refuse destructive edits/deletes. A
+  current ownership interest may only close; it cannot be changed or reopened.
+- The seed command first verifies `prototype_marker.is_prototype`; persons and
+  institutions themselves carry `CHECK (is_synthetic)`. M3 cannot store a real-person
+  row by accident.
 
 ### Input and data handling
 - Pydantic v2 validation on every request; unknown fields rejected.
@@ -205,6 +236,7 @@ boundaries, which are not authoritative administrative geometry.
 | Hashed-IP-only attribution in audit records | Privacy-preserving default | Revisit with legal guidance |
 | `sl-dlrbvp-test-harness` Keycloak client with Direct Access Grants | The authentication tests need real tokens without driving a browser. It is deliberately separate from every application client, so the deprecated password grant is never enabled on a client a user-facing app can use | **Yes — delete this client.** It must not exist in any non-prototype deployment |
 | **PR1 LIMITATION: the web session store is process-local memory and is valid only for the single-process prototype deployment.** Pinned to `globalThis` so the separate Next.js server bundles share one store per process; it does nothing across processes. See [`SESSION-STORE.md`](SESSION-STORE.md) | One `web` container, one Node.js process; sessions are lost on restart | **Yes — not production-ready.** Multi-instance deployment must use a shared server-side session store (Redis or the database). The browser must still never receive an access or refresh token |
+| M3 GIS endpoints are prototype-wide for officer/admin roles until local user-to-district assignment is delivered | The users/role administration workflow has not been built; trusting a district claim would be worse | Yes — mandatory server-side user-record district filter before any real/multi-district deployment |
 | `Secure` cookie flag is conditional on `NODE_ENV=production` | Local development is HTTP on loopback, where a Secure cookie is never sent | Yes — always run network-reachable deployments in production mode with TLS |
 | Readiness probe credentials (`KEYCLOAK_TEST_CLIENT_SECRET`, synthetic user password) are available to the API | Needed to mint a real token and prove the realm is usable; far preferable to giving the API Keycloak admin rights. Absent outside prototype mode, where the probe reports `skipped` | Yes — remove with the test-harness client |
 | Keycloak `sslRequired: none` and `start-dev` | Local HTTP development | Yes — `sslRequired: all` and `start` with a real hostname |

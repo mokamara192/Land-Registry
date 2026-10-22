@@ -11,7 +11,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     gis_measurement_srid: int = Field(default=32628)
     gis_measurement_zone_min_lon: float = Field(default=-18.0)
     gis_measurement_zone_max_lon: float = Field(default=-12.0)
+    # Near-duplicate threshold: intersection-over-union at or above which an
+    # overlapping submission is reported as NEAR_DUPLICATE rather than OVERLAP.
+    # 0.98 is the value approved in PR1-M0-PLANNING §16.2. It is a ratio of
+    # areas, not a coordinate tolerance, so it does not depend on the CRS.
+    gis_near_duplicate_iou: float = Field(default=0.98, gt=0.5, le=1.0)
+    # Upper bound on vertices per submitted polygon: refuses pathological
+    # payloads before they reach PostGIS.
+    gis_max_vertices: int = Field(default=1000, ge=4, le=10_000)
 
     # ------------------------------------------------------------------
     # Keycloak (identity). Enforcement lands in PR1-M2; M1 only probes health.
@@ -135,6 +143,25 @@ class Settings(BaseSettings):
             )
         return value
 
+    @field_validator("gis_measurement_srid")
+    @classmethod
+    def _measurement_srid_must_be_utm(cls, value: int) -> int:
+        """Metric measurement requires a projected WGS 84 UTM zone (ADR-0002)."""
+        if not (32601 <= value <= 32660 or 32701 <= value <= 32760):
+            raise ValueError(
+                "gis_measurement_srid must be a WGS 84 UTM zone (EPSG:326xx or 327xx). "
+                "Measuring in a geographic CRS such as 4326 would yield degrees, not metres."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _zone_band_must_be_ordered(self) -> Settings:
+        if self.gis_measurement_zone_min_lon >= self.gis_measurement_zone_max_lon:
+            raise ValueError(
+                "gis_measurement_zone_min_lon must be less than gis_measurement_zone_max_lon."
+            )
+        return self
+
     @field_validator("public_owner_name_disclosure")
     @classmethod
     def _reject_full_disclosure_in_prototype(
@@ -149,11 +176,10 @@ class Settings(BaseSettings):
             )
         return value
 
-    # NOTE: the properties below are deliberately plain @property, NOT
-    # pydantic @computed_field. A computed field is included in repr() and
-    # model_dump(), which would put the database password into any settings
-    # dump or log line. Keeping them out of the model's serialised surface is
-    # the control that prevents that. There is a test for it.
+    # NOTE: properties below are deliberately plain @property, NOT Pydantic
+    # @computed_field. A computed field enters repr()/model_dump(), which could
+    # expose the database password. Keeping these off the model's serialised
+    # surface is a tested secret-handling control.
     @property
     def database_url(self) -> str:
         """Async SQLAlchemy URL. Never logged: see the note above."""

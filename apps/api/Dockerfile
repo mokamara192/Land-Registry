@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # ---------------------------------------------------------------------------
 # SL-DLRBVP API — FastAPI
 # PROTOTYPE image. Development configuration; not hardened for production.
@@ -21,6 +20,8 @@ RUN apt-get update \
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir ".[dev]"
 
+COPY alembic.ini ./
+COPY migrations ./migrations
 COPY app ./app
 COPY tests ./tests
 

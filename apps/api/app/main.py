@@ -4,9 +4,9 @@ PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
 legally register land and does not issue legally binding Sierra Leone land
 titles.
 
-PR1-M1 scope: configuration, structured logging, error handling, dependency
-wiring and health/readiness checks. No authentication enforcement (PR1-M2), no
-schema or ORM models (PR1-M3), no business endpoints.
+Scope to PR1-M3: configuration, logging, error handling, health/readiness
+(M1); bearer authentication and capabilities (M2); schema, GIS validation,
+provisional parcels and survey persistence (M3). No application workflow (M4).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.v1.routers import auth as auth_router
+from app.api.v1.routers import gis as gis_router
 from app.api.v1.routers import health as health_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -36,9 +37,11 @@ DESCRIPTION = """
 > Sierra Leone land titles. All users, parcels, documents and certificates are
 > synthetic demonstration data.
 
-Milestone **PR1-M1 (Foundation)** exposes health and readiness endpoints only.
-Authentication and role enforcement arrive in PR1-M2; the database schema and
-GIS validation in PR1-M3.
+Milestone **PR1-M3 (Database & GIS foundation)**: health and readiness (M1),
+Keycloak bearer authentication with role-derived capabilities (M2), and the
+cadastral data foundation (M3) — server-side geometry validation, metric
+measurement in the configured projected CRS, spatial-relationship reporting,
+provisional parcels and survey persistence. All parcels are synthetic.
 """
 
 
@@ -127,6 +130,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(health_router.router)
     app.include_router(auth_router.router)
+    app.include_router(gis_router.router)
 
     return app
 
