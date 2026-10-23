@@ -66,6 +66,7 @@ clean environment.
 | PR1-M2 Authentication & roles | **COMPLETE** — final verified baseline `25d4c1af9be782beaa4427d6d29011cccca6fbbc`; Android/iOS physical/native validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking under ADR-0011 |
 | PR1-M3 Database & GIS foundation | **COMPLETE** — verified baseline `f8f25c43703a99091868bad8d59469a6b6bd7101`; M4 is the next approved milestone |
 | PR1-M4 Citizen registration | **COMPLETE** — verified citizen-owned `DRAFT` / `READY_FOR_SUBMISSION` / `SUBMITTED` workflow, private documents, optimistic concurrency, idempotent submit and M4 BOLA controls. No final parcel, ownership, certificate, survey assignment or Fabric action is created |
+| PR1-M5 Surveyor offline field workflow | **COMPLETE** — verified assigned-survey download, encrypted SQLCipher store, explicit GNSS capture, local boundary sketch, durable point/photo/submit outbox, server-side PostGIS submission and idempotent private evidence replay; stops at `SUBMITTED_FOR_REVIEW`. Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`; live camera capture deferred. See `PR1-M5-COMPLETION.md` |
 
 ### PR1-M1 corrective note
 

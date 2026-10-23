@@ -345,11 +345,11 @@ class TestSurveys:
         )
         assert sqlstate(exc) == "55000"
 
-    async def test_submitted_status_requires_a_timestamp(self, seeded: AsyncConnection) -> None:
+    async def test_submitted_for_review_requires_timestamps(self, seeded: AsyncConnection) -> None:
         survey = await self._survey(seeded)
         exc = await expect_db_error(
             seeded,
-            "UPDATE surveys SET status = 'SUBMITTED' WHERE id = CAST(:s AS uuid)",
+            "UPDATE surveys SET status = 'SUBMITTED_FOR_REVIEW' WHERE id = CAST(:s AS uuid)",
             {"s": survey},
         )
         assert sqlstate(exc) == "23514"

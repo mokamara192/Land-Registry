@@ -149,7 +149,7 @@ Assert-Condition '.env.example exists' (Test-Path '.env.example')
 # Behavioural proof: git must be willing to add it.
 $dryRun = Invoke-Git @('add', '--dry-run', '.env.example')
 Assert-Condition '.env.example can be staged' ($dryRun.ExitCode -eq 0) `
-$(if ($dryRun.StdErr) { $dryRun.StdErr.Trim() } else { $dryRun.StdOut.Trim() })
+$(if ($dryRun.StdErr) { "$($dryRun.StdErr)".Trim() } elseif ($dryRun.StdOut) { "$($dryRun.StdOut)".Trim() } else { 'already tracked and unchanged (no dry-run output)' })
 
 # -----------------------------------------------------------------------------
 Write-Heading '4. Other credential-bearing patterns are ignored'

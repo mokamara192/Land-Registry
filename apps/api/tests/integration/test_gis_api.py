@@ -86,6 +86,7 @@ M3_ENDPOINTS = [
         "POST",
         "/api/v1/surveys/00000000-0000-0000-0000-000000000000/points",
         {
+            "expectedVersion": 1,
             "points": [
                 {
                     "sequence": 1,
@@ -93,7 +94,7 @@ M3_ENDPOINTS = [
                     "longitude": -13.27,
                     "capturedAt": "2026-10-21T09:00:00Z",
                 }
-            ]
+            ],
         },
     ),
     ("GET", "/api/v1/surveys/00000000-0000-0000-0000-000000000000/validation", None),
@@ -454,7 +455,7 @@ class TestSurveys:
         ]
         captured = client.post(
             f"/api/v1/surveys/{survey['id']}/points",
-            json={"points": points},
+            json={"expectedVersion": 1, "points": points},
             headers=auth_header("surveyor"),
         )
         assert captured.status_code == 200, captured.text
@@ -468,7 +469,7 @@ class TestSurveys:
 
         again = client.post(
             f"/api/v1/surveys/{survey['id']}/points",
-            json={"points": points[:1]},
+            json={"expectedVersion": 2, "points": points[:1]},
             headers=auth_header("surveyor"),
         )
         assert again.status_code == 409

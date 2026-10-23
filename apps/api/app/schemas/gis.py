@@ -221,6 +221,7 @@ class SurveyPointRequest(_Request):
 
 
 class SurveyPointsRequest(_Request):
+    expected_version: int = Field(alias="expectedVersion", ge=1)
     points: list[SurveyPointRequest] = Field(min_length=1, max_length=500)
 
 

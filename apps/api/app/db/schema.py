@@ -8,4 +8,4 @@ the two cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_REVISION = "0005_m4_legacy_reference_guard"
+EXPECTED_SCHEMA_REVISION = "0008_m5_photo_idempotency"

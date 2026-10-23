@@ -9,7 +9,7 @@ in code and configuration, and anything not exercised on iOS is labelled
 > No feature may be represented as validated on a platform until it has actually been
 > built and run there. Nothing in this document claims native validation has occurred.
 
-Last updated: 2026-10-22 (PR1-M4 completion sweep)
+Last updated: 2026-10-23 (PR1-M5 completion sweep)
 
 ---
 
@@ -17,11 +17,24 @@ Last updated: 2026-10-22 (PR1-M4 completion sweep)
 
 | Item | Status |
 |---|---|
-| **Android physical/native build validation** | **PENDING** — no Gradle build, no device or emulator run. Non-blocking for M2/M4 (ADR-0011) |
-| **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run. Non-blocking for M2/M4 (ADR-0011) |
-| **Shared React Native TypeScript tests** | **PASSING** — 46 tests in 4 suites |
-| **Android Metro bundle** | **PASSING** |
-| **iOS Metro bundle** | **PASSING** |
+| **Android physical/native build validation** | **PENDING — `ANDROID NATIVE FIELD VALIDATION PENDING`** — no Gradle build, no device or emulator run. Blocker: no Android SDK in the environment (`ANDROID_HOME`/`ANDROID_SDK_ROOT` unset, no `%LOCALAPPDATA%\Android\Sdk`, `adb`/`sdkmanager`/`emulator` not found, `JAVA_HOME` unset) |
+| **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run (no macOS host) |
+| **Shared React Native TypeScript tests** | **PASSING** — 74 tests in 9 suites |
+| **Android Metro bundle** | **PASSING** (release, `--reset-cache`) |
+| **iOS Metro bundle** | **PASSING** (release, `--reset-cache`) |
+
+### PR1-M5 surveyor field workflow
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Survey domain, outbox ordering, idempotency, capture-version, retry/backoff, conflict → `ATTENTION` | ✅ Unit-tested | ✅ Unit-tested | Shared Jest suites `surveyDomain`, `syncEngine`, `fieldWorkflow` |
+| Encrypted store schema and repository logic | ✅ Unit-tested | ✅ Unit-tested | `offlineStore` suite with the OP-SQLite driver mocked |
+| Local advisory boundary checks and neutral sketch | ✅ Unit-tested | ✅ Unit-tested | `boundaryMap` suite; never a substitute for server PostGIS |
+| GNSS adapter (`@react-native-community/geolocation` 3.4.0) | ⚠️ **Bundled, not run** | ⚠️ **Bundled, not run** | Resolves in both release bundles; no device fix taken |
+| Connectivity adapter (`@react-native-community/netinfo` 12.0.1) | ⚠️ **Bundled, not run** | ⚠️ **Bundled, not run** | Advisory only; sync also handles real request failure |
+| SQLCipher at rest (OP-SQLite 18.2.5, `sqlcipher: true`) | ⚠️ **Not run** | ⚠️ **Not run** | Native library never compiled or opened |
+| Live camera capture | ⛔ **Deferred** | ⛔ **Deferred** | VisionCamera 5 / Nitro stack removed; photo surface takes a durable file URI |
+| Location permission prompt | ⚠️ **Not run** | ⚠️ **Not run** | `ACCESS_FINE_LOCATION` declared; iOS usage strings present |
 
 Neither Android Studio/Gradle nor macOS/Xcode was available in the development
 environment, so no native binary has been produced on either platform. The JavaScript
@@ -47,7 +60,7 @@ launches or behaves correctly.
 | Real sign-in through the system browser | ⚠️ **Not run** | ⚠️ **Not run** | Requires a running app; logic is unit-tested only |
 | OIDC redirect returns to the app | ⚠️ **Not run** | ⚠️ **Not run** | Configuration is in place on both platforms, untested |
 | Keychain/Keystore persistence across restart | ⚠️ **Not run** | ⚠️ **Not run** | Adapter is mocked in tests |
-| Permission prompts | n/a | n/a | No permission is requested before PR1-M5 |
+| Permission prompts | ⚠️ **Not run** | ⚠️ **Not run** | M5 requests location at runtime; never exercised on a device |
 
 ### What the unit tests do and do not prove
 
@@ -117,6 +130,17 @@ Step 3 is exercisable from PR1-M2. Steps 4–9 depend on PR1-M5.
 An equivalent Android device sequence is required before Android is reported as
 device-validated.
 
+### Pre-pilot Android requirement (carried forward from PR1-M5)
+
+PR1 is not field-demonstration ready until at least one native Android validation,
+preferably on a physical device, covers: Gradle build, APK install, launch, Keycloak login,
+SQLCipher initialisation, assignment download, offline assignment access, GNSS permission,
+real GNSS capture, accuracy metadata, camera permission, real photo capture, durable photo
+persistence across restart, notes persistence, process restart, offline outbox persistence,
+connectivity restoration, synchronisation, PostGIS validation and submission to
+`SUBMITTED_FOR_REVIEW`. Full list: `docs/prototype/PR1-M5-COMPLETION.md`. This is a pending
+platform-validation activity, not reopened M5 implementation.
+
 ---
 
 ## Validation log
@@ -128,5 +152,6 @@ device-validated.
 | 2026-10-21 | Both | Windows, Node 24.22.0, clean `pnpm install --frozen-lockfile` | Typecheck (after test typing fix), lint, 39 unit tests, Metro release bundle android (1,442,547 B) + ios (1,436,694 B) | Pass |
 | 2026-10-21 | Both | Windows, final PR1-M3 verification | Typecheck/lint, Jest 39/39, Metro release bundle Android (1,442,547 B) + iOS (1,436,694 B) rerun after M3 | Pass — no native/device status change |
 | 2026-10-22 | Both | Windows, PR1-M4 completion sweep | Typecheck/lint, Jest 46/46, Metro release bundle Android + iOS; M4 readable-local-URI upload boundary only | Pass — no native/device status change |
-| — | Android | — | Gradle build and device launch | **Not yet run** |
+| 2026-10-23 | Both | Windows, PR1-M5 completion sweep | Typecheck/lint, Jest 74/74 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including surveyor screens and GNSS/NetInfo/OP-SQLite adapters | Pass — no native/device status change |
+| — | Android | — | Gradle build and device launch | **Not yet run** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no Android SDK) |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

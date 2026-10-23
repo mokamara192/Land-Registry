@@ -65,7 +65,7 @@ National Administrator · Public User (unauthenticated verification)
 | **PR1-M2** | Authentication & roles | **COMPLETE** — verified baseline `25d4c1af9be782beaa4427d6d29011cccca6fbbc` |
 | PR1-M3 | Database & GIS | **COMPLETE** — Alembic/PostGIS foundation verified; M3 baseline evidence and commit SHA in [`PR1-M3-COMPLETION.md`](docs/prototype/PR1-M3-COMPLETION.md) |
 | PR1-M4 | Citizen registration | **COMPLETE** — verified citizen-owned draft, private document and idempotent submission workflow; no M5/M6/M7 work |
-| PR1-M5 | Surveyor mobile workflow (offline) | Not started |
+| PR1-M5 | Surveyor mobile workflow (offline) | **COMPLETE** — verified assigned-survey download, encrypted offline store, ordered idempotent point/photo/submit outbox and server-side PostGIS submission to `SUBMITTED_FOR_REVIEW`; evidence and baseline SHA in [`PR1-M5-COMPLETION.md`](docs/prototype/PR1-M5-COMPLETION.md). Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING` |
 | PR1-M6 | Officer portal | Not started |
 | PR1-M7 | Blockchain | Not started |
 | PR1-M8 | Certificates & verification | Not started |

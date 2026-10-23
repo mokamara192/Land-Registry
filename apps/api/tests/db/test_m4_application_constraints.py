@@ -330,7 +330,7 @@ class TestM4Schema:
         revision = (
             await conn.execute(text("SELECT version_num FROM alembic_version"))
         ).scalar_one()
-        assert revision == "0005_m4_legacy_reference_guard"
+        assert revision == "0008_m5_photo_idempotency"
 
 
 class TestM4UpgradeFromM3:

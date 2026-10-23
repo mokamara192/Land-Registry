@@ -103,5 +103,5 @@ async def prototype_info(settings: SettingsDependency) -> PrototypeInfoResponse:
         ),
         publicOwnerNameDisclosure=settings.public_owner_name_disclosure.value,
         fabricEnabled=settings.fabric_enabled,
-        milestone="PR1-M3 — Database & GIS foundation",
+        milestone="PR1-M5 — Surveyor offline field workflow",
     )

@@ -37,4 +37,5 @@ Accepted constraints that are not architectural decisions but must not be forgot
 | Record | Summary |
 |---|---|
 | [`SESSION-STORE.md`](../../security/SESSION-STORE.md) | **PR1 LIMITATION:** the web session store is process-local memory, valid only for the single-process prototype deployment. Multi-instance deployment requires a shared server-side store, and replacing it needs an ADR first |
-| [`PLATFORM-VALIDATION.md`](../../../apps/mobile/docs/PLATFORM-VALIDATION.md) | Android and iOS physical/native build validation **PENDING** (`IOS DEVICE VALIDATION PENDING`), non-blocking for M2 under ADR-0011 |
+| [`PLATFORM-VALIDATION.md`](../../../apps/mobile/docs/PLATFORM-VALIDATION.md) | Android and iOS physical/native build validation **PENDING** (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`), non-blocking for M2–M5 under ADR-0011 |
+| [`PR1-M5-WORKFLOW.md`](../../prototype/PR1-M5-WORKFLOW.md) | **PR1-M5 LIMITATION:** live in-app camera capture is deferred. VisionCamera 5 pulls the Nitro native stack, which could not be validated on both platforms and broke the Metro bundle; the photo surface takes a durable local file URI and the server verifies the bytes. Adding a camera dependency later needs two-platform validation under ADR-0011 |

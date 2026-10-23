@@ -172,6 +172,15 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@op-engineering/op-sqlite':
+        specifier: 18.2.5
+        version: 18.2.5(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)
+      '@react-native-community/geolocation':
+        specifier: 3.4.0
+        version: 3.4.0(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)
+      '@react-native-community/netinfo':
+        specifier: 12.0.1
+        version: 12.0.1(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)
       '@sl-dlrbvp/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -1437,6 +1446,16 @@ packages:
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
 
+  '@op-engineering/op-sqlite@18.2.5':
+    resolution: {integrity: sha512-OLmcM0SQLapP1p5Q6Ck5P+V3N6RsAhBozIG07PbQr+8wgB0gYoFgFjuWZK0JvNBY+UYgYPxkOQDd4rk4naWNGw==}
+    peerDependencies:
+      '@sqlite.org/sqlite-wasm': '*'
+      react: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      '@sqlite.org/sqlite-wasm':
+        optional: true
+
   '@react-native-community/cli-clean@20.2.0':
     resolution: {integrity: sha512-krqbhFiwHN8l5wZ2XTcrNq9N+DqDWHxW8RK0bIcrK0O+fMvjYi9e/1Pnx2W0CTotOVcZpHzUbgZ4TQVF231Skw==}
 
@@ -1474,6 +1493,19 @@ packages:
     resolution: {integrity: sha512-5RZKkBeUFC4hhrzySzxWmRJwXBTc2PE3L6QUgvnJk3QDxNYMY7aGuI8Gr9eZRS1DbiY10IPWqpJfqSIplzVG6A==}
     engines: {node: '>=20.19.4'}
     hasBin: true
+
+  '@react-native-community/geolocation@3.4.0':
+    resolution: {integrity: sha512-bzZH89/cwmpkPMKKveoC72C4JH0yF4St5Ceg/ZM9pA1SqX9MlRIrIrrOGZ/+yi++xAvFDiYfihtn9TvXWU9/rA==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+
+  '@react-native-community/netinfo@12.0.1':
+    resolution: {integrity: sha512-P/3caXIvfYSJG8AWJVefukg+ZGRPs+M4Lp3pNJtgcTYoJxCjWrKQGNnCkj/Cz//zWa/avGed0i/wzm0T8vV2IQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '>=0.59'
 
   '@react-native/asset-utils@0.87.1':
     resolution: {integrity: sha512-FeFnbn9ENPs7IVBzZt1bBWfiRGvT4q+CsWwXGFyKVW/1ol3ylBRuTtXBGHIAmcNN4fUR60nSXsCN19pzNHkPgA==}
@@ -5720,6 +5752,11 @@ snapshots:
 
   '@nolyfill/is-core-module@1.0.39': {}
 
+  '@op-engineering/op-sqlite@18.2.5(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)':
+    dependencies:
+      react: 19.2.3
+      react-native: 0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0)
+
   '@react-native-community/cli-clean@20.2.0':
     dependencies:
       '@react-native-community/cli-tools': 20.2.0
@@ -5848,6 +5885,16 @@ snapshots:
       - supports-color
       - typescript
       - utf-8-validate
+
+  '@react-native-community/geolocation@3.4.0(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)':
+    dependencies:
+      react: 19.2.3
+      react-native: 0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0)
+
+  '@react-native-community/netinfo@12.0.1(react-native@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0))(react@19.2.3)':
+    dependencies:
+      react: 19.2.3
+      react-native: 0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.28.5(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.2.0)(react@19.2.3)(supports-color@7.2.0)
 
   '@react-native/asset-utils@0.87.1': {}
 

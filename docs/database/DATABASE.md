@@ -191,3 +191,8 @@ downgrade/upgrade round-trip, destructive-downgrade refusal, PostGIS versions/SR
 geometry type/SRID constraints, GiST/relational indexes, measurement, zone guard,
 invalid/self-intersecting/zero-area shapes, relationship classes, adjacency, survey point
 integrity, ownership history, no real-person storage, and the spatial query plan.
+
+
+### M5 survey capture and evidence
+
+Alembic `0006_m5_surveyor_workflow` adds `capture_version` optimistic concurrency separate from immutable survey lineage, optional assignment instructions, `SUBMITTED_FOR_REVIEW` as the only M5 terminal state, `client_point_uuid` point idempotency, append-only per-survey idempotency records, and private `survey_photos` metadata. Forward-only `0008_m5_photo_idempotency` extends the append-only record with `PHOTO_UPLOAD` and its persisted photo result, so an identical evidence retry with the same key replays one stored photo rather than creating a second object or advancing capture version again. Survey points and evidence metadata remain immutable; submitted surveys reject subsequent mutation in database triggers. `survey_photos` records opaque `SURVEY_PHOTOS` object keys, actual content type, byte count, SHA-256, ETag and a retained removal lifecycle; no object bytes reside in PostgreSQL.

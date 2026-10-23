@@ -270,3 +270,10 @@ boundaries, which are not authoritative administrative geometry.
 | Readiness probe credentials (`KEYCLOAK_TEST_CLIENT_SECRET`, synthetic user password) are available to the API | Needed to mint a real token and prove the realm is usable; far preferable to giving the API Keycloak admin rights. Absent outside prototype mode, where the probe reports `skipped` | Yes — remove with the test-harness client |
 | Keycloak `sslRequired: none` and `start-dev` | Local HTTP development | Yes — `sslRequired: all` and `start` with a real hostname |
 | Synthetic user passwords shared across all test accounts | Synthetic accounts in a prototype realm | Yes — no shared credentials with real users |
+
+
+### Surveyor field workflow and evidence (PR1-M5)
+- Assignment list, sync, evidence upload and submission compare `assigned_surveyor_subject` with the verified token `sub` in the service; neither a path, body nor query value can select another surveyor's work.
+- Every M5 mutation requires an expected capture version, locks the survey, and refuses `SUBMITTED_FOR_REVIEW` in both service/database controls. Point sync, evidence upload and submit require bounded `Idempotency-Key` values; a reused key with different input is refused. The server persists the result version and, for evidence, photo id so an identical photo retry replays the original response without another object write or capture-version increment.
+- Survey photos are API-mediated, bounded, JPEG/PNG magic-byte and declared-MIME checked, SHA-256 recorded, stored only in private `StorageBucket.SURVEY_PHOTOS`, HEAD-verified, and compensating-deleted after possible object/metadata failure. Keys are opaque and never returned.
+- Server-side PostGIS validation is required before submission. An overlap report remains a spatial fact for later review and does not itself reject submission. M5 creates no officer decision, parcel, ownership, certificate or Fabric state.

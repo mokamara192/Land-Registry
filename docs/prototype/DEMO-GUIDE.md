@@ -70,6 +70,25 @@ Run in order. Each lists what to show and what it proves.
 **Proves:** the M4 citizen-only draft/document/submission boundary and its prototype
 limitation. It does not demonstrate later M5–M9 behavior.
 
+### Demo 0b — Surveyor offline field workflow (PR1-M5)
+1. Sign in as synthetic surveyor `musa.surveyor` in the shared mobile app while online and
+   download the assigned survey task. Point out that the task carries only survey and
+   location context, never unrelated citizen data.
+2. Go offline. Capture at least three GNSS points and a note; show each point's accuracy
+   band labelled **PROTOTYPE FIELD-QUALITY THRESHOLD — SURVEYING AUTHORITY VALIDATION
+   REQUIRED**, and the neutral local boundary sketch with its advisory checks.
+3. Attach a synthetic photo by durable local file URI (live camera capture is deferred).
+4. Show the outbox holding `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` with pending state.
+5. Reconnect and drain the outbox. Show the server PostGIS validation result and the
+   `SUBMITTED_FOR_REVIEW` state; retry a job to show idempotent replay creates no duplicate.
+6. State explicitly: the survey is not approved, no parcel or ownership is registered and
+   no certificate or blockchain record exists.
+
+**Proves:** the M5 assigned-surveyor capture/sync/submit boundary in shared code and on the
+server. Running this on a device is **ANDROID NATIVE FIELD VALIDATION PENDING** and
+**IOS DEVICE VALIDATION PENDING**: no native build has been produced in the prototype
+environment, so this demo cannot yet be performed on hardware.
+
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.
 2. Enters property details and uploads two documents.

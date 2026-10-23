@@ -5,11 +5,13 @@ Gets you from a clean machine to a running SL-DLRBVP development stack.
 > **PROTOTYPE.** Synthetic data only. The stack is not TLS-terminated, not hardened and
 > not suitable for real data.
 
-Current state: **PR1-M4 — Citizen land-registration application workflow complete.**
+Current state: **PR1-M5 — Surveyor offline workflow complete** (implementation verified;
+Android native field validation and iOS device validation pending).
 M1 health, M2 identity, M3 Alembic/PostGIS foundations and M4 citizen-owned
-draft/private-document/submission tracking are complete. M4 does not register land.
-Mobile field workflow remains PR1-M5; officer approval/registration PR1-M6; blockchain
-PR1-M7.
+draft/private-document/submission tracking are complete. M5 adds surveyor assignment download,
+encrypted local field capture, durable point/photo/submit sync and server-side validation through
+`SUBMITTED_FOR_REVIEW`; it does not register land. Officer approval/registration remains PR1-M6
+and blockchain PR1-M7.
 
 ---
 

@@ -31,7 +31,19 @@ export interface IGeolocation {
   stopTracking(): Promise<void>;
 }
 
-/** Parcel photography. Implemented in PR1-M5. */
+/**
+ * Parcel photography.
+ *
+ * A live device-camera adapter is intentionally deferred: the candidate
+ * dependency (VisionCamera 5) pulls the Nitro native module stack, which could
+ * not be validated for both platforms in PR1 and did not produce a clean Metro
+ * bundle. Shipping an unvalidated two-platform native dependency is exactly what
+ * ADR-0011 guards against. PR1-M5 therefore uses `FieldPhotoCapture`
+ * (`./FieldPhotoCapture`): the surveyor supplies a durable local image file URI
+ * and the server verifies the bytes (size, magic bytes, SHA-256) on upload. The
+ * `capturePhoto` contract below is retained as the target shape for when a
+ * device-validated camera dependency is approved.
+ */
 export interface ICamera {
   requestPermission(): Promise<'granted' | 'denied' | 'restricted'>;
   capturePhoto(): Promise<{ readonly filePath: string; readonly sha256: string }>;

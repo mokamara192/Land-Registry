@@ -225,7 +225,7 @@ async def parcel_exists(session: AsyncSession, parcel_id: UUID) -> bool:
 # ---------------------------------------------------------------------------
 _SURVEY_SELECT = """
     SELECT s.id, s.parcel_id, s.registration_application_id, s.survey_purpose, s.status,
-           s.capture_method, s.version, s.assigned_surveyor_subject, s.horizontal_accuracy_target_m,
+           s.capture_method, s.capture_version AS version, s.assigned_surveyor_subject, s.horizontal_accuracy_target_m,
            ST_AsGeoJSON(s.draft_geometry, 9) AS draft_geometry,
            s.started_at, s.completed_at, s.submitted_at, s.created_at
       FROM surveys s
@@ -323,9 +323,219 @@ async def refresh_survey_draft(session: AsyncSession, survey_id: UUID) -> None:
             UPDATE surveys
                SET draft_geometry = sl_survey_draft_polygon(id),
                    status = CASE WHEN status = 'ASSIGNED' THEN 'IN_PROGRESS' ELSE status END,
-                   started_at = COALESCE(started_at, now())
+                   started_at = COALESCE(started_at, now()),
+                   capture_version = capture_version + 1
              WHERE id = CAST(:id AS uuid)
             """
         ),
         {"id": str(survey_id)},
     )
+
+
+# ---------------------------------------------------------------------------
+# PR1-M5 surveyor workflow
+# ---------------------------------------------------------------------------
+async def list_assigned_surveys(
+    session: AsyncSession, subject: str, updated_since: datetime | None
+) -> list[Any]:
+    rows = await session.execute(
+        text(
+            """
+            SELECT s.id, s.survey_purpose, s.status, s.capture_method, s.capture_version,
+                   s.horizontal_accuracy_target_m, s.assignment_instructions, s.updated_at,
+                   (SELECT count(*) FROM survey_points p WHERE p.survey_id = s.id) AS point_count
+              FROM surveys s
+             WHERE s.assigned_surveyor_subject = :subject
+               AND s.status IN ('ASSIGNED', 'IN_PROGRESS')
+               AND (
+                    CAST(:updated_since AS timestamptz) IS NULL
+                    OR s.updated_at > CAST(:updated_since AS timestamptz)
+               )
+             ORDER BY s.updated_at DESC, s.id DESC
+            """
+        ),
+        {"subject": subject, "updated_since": updated_since},
+    )
+    return list(rows)
+
+
+async def get_m5_survey(
+    session: AsyncSession, survey_id: UUID, *, for_update: bool = False
+) -> Any | None:
+    sql = """
+        SELECT id, assigned_surveyor_subject, status, capture_version,
+               ST_AsGeoJSON(draft_geometry, 9) AS draft_geometry,
+               parcel_id, submitted_at, completed_at, updated_at
+          FROM surveys WHERE id = CAST(:id AS uuid)
+    """
+    if for_update:
+        sql += " FOR UPDATE"
+    return (await session.execute(text(sql), {"id": str(survey_id)})).one_or_none()
+
+
+async def list_m5_points(session: AsyncSession, survey_id: UUID) -> list[Any]:
+    rows = await session.execute(
+        text(
+            """
+            SELECT sequence, latitude, longitude, altitude_m, horizontal_accuracy_m,
+                   vertical_accuracy_m, captured_at, source
+              FROM survey_points WHERE survey_id = CAST(:id AS uuid) ORDER BY sequence
+            """
+        ),
+        {"id": str(survey_id)},
+    )
+    return list(rows.all())
+
+
+async def find_idempotency(
+    session: AsyncSession, survey_id: UUID, operation: str, key: str
+) -> Any | None:
+    return (
+        await session.execute(
+            text(
+                """
+                SELECT request_sha256, result_capture_version, result_photo_id
+                  FROM survey_idempotency_records
+                 WHERE survey_id = CAST(:survey AS uuid)
+                   AND operation = :operation AND idempotency_key = :key
+                """
+            ),
+            {"survey": str(survey_id), "operation": operation, "key": key},
+        )
+    ).one_or_none()
+
+
+async def get_photo_idempotency_result(
+    session: AsyncSession, survey_id: UUID, key: str
+) -> Any | None:
+    return (
+        await session.execute(
+            text(
+                """
+                SELECT p.id, p.content_type, p.size_bytes, p.sha256, p.uploaded_at,
+                       r.result_capture_version
+                  FROM survey_idempotency_records r
+                  JOIN survey_photos p ON p.id = r.result_photo_id
+                 WHERE r.survey_id = CAST(:survey AS uuid)
+                   AND r.operation = 'PHOTO_UPLOAD' AND r.idempotency_key = :key
+                """
+            ),
+            {"survey": str(survey_id), "key": key},
+        )
+    ).one_or_none()
+
+
+async def add_idempotency(
+    session: AsyncSession,
+    survey_id: UUID,
+    operation: str,
+    key: str,
+    request_hash: str,
+    result_version: int,
+    *,
+    result_photo_id: UUID | None = None,
+) -> None:
+    await session.execute(
+        text(
+            """
+            INSERT INTO survey_idempotency_records
+                (survey_id, operation, idempotency_key, request_sha256, result_capture_version,
+                 result_photo_id)
+            VALUES (CAST(:survey AS uuid), :operation, :key, :hash, :version,
+                    CAST(:photo AS uuid))
+            """
+        ),
+        {
+            "survey": str(survey_id),
+            "operation": operation,
+            "key": key,
+            "hash": request_hash,
+            "version": result_version,
+            "photo": str(result_photo_id) if result_photo_id is not None else None,
+        },
+    )
+
+
+async def append_sync_points(
+    session: AsyncSession, survey_id: UUID, points: list[dict[str, Any]]
+) -> None:
+    await session.execute(
+        text(
+            """
+            INSERT INTO survey_points
+                (survey_id, client_point_uuid, sequence, latitude, longitude, altitude_m,
+                 horizontal_accuracy_m, vertical_accuracy_m, captured_at, source)
+            VALUES (CAST(:survey_id AS uuid), CAST(:client_point_uuid AS uuid), :sequence,
+                    :latitude, :longitude, :altitude_m, :horizontal_accuracy_m,
+                    :vertical_accuracy_m, :captured_at, :source)
+            """
+        ),
+        [{"survey_id": str(survey_id), **point} for point in points],
+    )
+
+
+async def advance_capture(session: AsyncSession, survey_id: UUID) -> None:
+    await session.execute(
+        text(
+            """
+            UPDATE surveys
+               SET draft_geometry = sl_survey_draft_polygon(id),
+                   status = CASE WHEN status = 'ASSIGNED' THEN 'IN_PROGRESS' ELSE status END,
+                   started_at = COALESCE(started_at, now()),
+                   capture_version = capture_version + 1
+             WHERE id = CAST(:id AS uuid)
+            """
+        ),
+        {"id": str(survey_id)},
+    )
+
+
+async def submit_for_review(session: AsyncSession, survey_id: UUID, key: str) -> None:
+    await session.execute(
+        text(
+            """
+            UPDATE surveys
+               SET status = 'SUBMITTED_FOR_REVIEW',
+                   completed_at = COALESCE(completed_at, now()),
+                   submitted_at = now(),
+                   submission_idempotency_key = :key,
+                   capture_version = capture_version + 1
+             WHERE id = CAST(:id AS uuid)
+            """
+        ),
+        {"id": str(survey_id), "key": key},
+    )
+
+
+async def insert_survey_photo(
+    session: AsyncSession,
+    survey_id: UUID,
+    key: str,
+    content_type: str,
+    size_bytes: int,
+    sha256: str,
+    etag: str,
+    subject: str,
+) -> UUID:
+    return (
+        await session.execute(
+            text(
+                """
+                INSERT INTO survey_photos
+                    (survey_id, object_key, content_type, size_bytes, sha256,
+                     storage_etag, uploaded_by_subject)
+                VALUES (CAST(:survey AS uuid), :key, :type, :size, :sha, :etag, :subject)
+                RETURNING id
+                """
+            ),
+            {
+                "survey": str(survey_id),
+                "key": key,
+                "type": content_type,
+                "size": size_bytes,
+                "sha": sha256,
+                "etag": etag,
+                "subject": subject,
+            },
+        )
+    ).scalar_one()

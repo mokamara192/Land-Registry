@@ -2,6 +2,9 @@
   "name": "@sl-dlrbvp/mobile",
   "version": "0.1.0",
   "private": true,
+  "op-sqlite": {
+    "sqlcipher": true
+  },
   "description": "SL-DLRBVP citizen and surveyor mobile application. ONE shared React Native + TypeScript codebase for Android and iOS. PROTOTYPE ONLY.",
   "scripts": {
     "start": "react-native start",
@@ -12,6 +15,9 @@
     "test": "jest"
   },
   "dependencies": {
+    "@op-engineering/op-sqlite": "18.2.5",
+    "@react-native-community/geolocation": "3.4.0",
+    "@react-native-community/netinfo": "12.0.1",
     "@sl-dlrbvp/shared-types": "workspace:*",
     "@sl-dlrbvp/validation": "workspace:*",
     "react": "19.2.3",

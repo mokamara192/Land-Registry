@@ -254,7 +254,11 @@ async def get_survey(
 
 
 async def add_survey_points(
-    session: AsyncSession, principal: Principal, survey_id: UUID, points: list[dict[str, Any]]
+    session: AsyncSession,
+    principal: Principal,
+    survey_id: UUID,
+    expected_version: int,
+    points: list[dict[str, Any]],
 ) -> tuple[repo.SurveyRow, list]:
     """Append captured points. Only the assigned surveyor may capture."""
     async with session.begin():
@@ -268,6 +272,12 @@ async def add_survey_points(
         if survey.status not in ("ASSIGNED", "IN_PROGRESS"):
             raise RecordConflictError(
                 "invalid_state", f"The survey is {survey.status} and no longer accepts points."
+            )
+        if survey.version != expected_version:
+            raise RecordConflictError(
+                "survey_version_conflict",
+                "Survey changed elsewhere. Refresh before retrying.",
+                details={"currentVersion": survey.version},
             )
         sequences = [p["sequence"] for p in points]
         if len(set(sequences)) != len(sequences):

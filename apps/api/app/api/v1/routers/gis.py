@@ -405,6 +405,7 @@ async def add_survey_points(
         session,
         principal,
         survey_id,
+        body.expected_version,
         [
             {
                 "sequence": p.sequence,
