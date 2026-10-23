@@ -606,3 +606,52 @@ class GisValidationService:
 
 def _dec(value: float | Decimal, places: int = 2) -> Decimal:
     return Decimal(str(value)).quantize(Decimal(1).scaleb(-places))
+
+
+def _num(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
+
+
+def report_to_dict(report: ValidationReport) -> dict[str, Any]:
+    """A stable, JSON-safe record of a validation run (stored with M6 decisions).
+
+    Contains spatial facts and parcel references only: no owner or personal data.
+    """
+    measurement = report.measurement
+    return {
+        "geometryValid": report.geometry_valid,
+        "storageSrid": report.storage_srid,
+        "measurementSrid": report.measurement_srid,
+        "spatialStatus": report.spatial_status.value,
+        "hasConflicts": report.has_conflicts,
+        "failure": (
+            {
+                "code": report.failure.code,
+                "message": report.failure.message,
+                "step": report.failure.step,
+            }
+            if report.failure
+            else None
+        ),
+        "measurement": (
+            {
+                "areaSqm": float(measurement.area_sqm),
+                "perimeterM": float(measurement.perimeter_m),
+                "measurementSrid": measurement.measurement_srid,
+                "centroid": [measurement.centroid_lon, measurement.centroid_lat],
+            }
+            if measurement
+            else None
+        ),
+        "relationships": [
+            {
+                "parcelId": str(r.parcel_id),
+                "parcelRef": r.parcel_ref,
+                "relationship": r.relationship.value,
+                "overlapAreaSqm": _num(r.overlap_area_sqm),
+                "sharedBoundaryM": _num(r.shared_boundary_m),
+            }
+            for r in report.relations
+        ],
+        "steps": [{"name": s.name, "status": s.status.value} for s in report.steps],
+    }
