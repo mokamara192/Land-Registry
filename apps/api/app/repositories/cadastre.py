@@ -43,6 +43,11 @@ class ParcelRow:
     data_origin: str
     created_at: datetime
     updated_at: datetime
+    # PR1-M6 registration provenance. `ledger_status` is NOT_ANCHORED until M7.
+    registration_application_id: UUID | None = None
+    source_survey_id: UUID | None = None
+    registered_at: datetime | None = None
+    ledger_status: str = "NOT_ANCHORED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +133,8 @@ _PARCEL_SELECT = """
     SELECT p.id, p.parcel_ref, d.code AS district_code, c.code AS community_code, p.status,
            p.land_use, p.tenure_type, ST_AsGeoJSON(p.geometry, 9) AS geometry,
            p.area_sqm, p.perimeter_m, p.measurement_srid, p.measured_at, p.data_origin,
-           p.created_at, p.updated_at
+           p.created_at, p.updated_at, p.registration_application_id, p.source_survey_id,
+           p.registered_at, p.ledger_status
       FROM parcels p
       JOIN districts d ON d.id = p.district_id
       LEFT JOIN communities c ON c.id = p.community_id
@@ -152,6 +158,10 @@ def _parcel(row: Any) -> ParcelRow:
         data_origin=row.data_origin,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        registration_application_id=row.registration_application_id,
+        source_survey_id=row.source_survey_id,
+        registered_at=row.registered_at,
+        ledger_status=row.ledger_status,
     )
 
 

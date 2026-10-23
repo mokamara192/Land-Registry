@@ -153,6 +153,16 @@ class ParcelResponse(_Response):
     data_origin: str = Field(alias="dataOrigin")
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
+    registration_application_id: UUID | None = Field(
+        default=None, alias="registrationApplicationId"
+    )
+    source_survey_id: UUID | None = Field(default=None, alias="sourceSurveyId")
+    registered_at: datetime | None = Field(default=None, alias="registeredAt")
+    ledger_status: Literal["NOT_ANCHORED"] = Field(
+        default="NOT_ANCHORED",
+        alias="ledgerStatus",
+        description="Blockchain anchoring is PR1-M7. Until then every parcel is NOT_ANCHORED.",
+    )
     notice: str = SYNTHETIC_NOTICE
 
 

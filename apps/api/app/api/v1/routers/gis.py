@@ -167,6 +167,10 @@ def _parcel(p: repo.ParcelRow, storage_srid: int) -> ParcelResponse:
         dataOrigin=p.data_origin,
         createdAt=p.created_at,
         updatedAt=p.updated_at,
+        registrationApplicationId=p.registration_application_id,
+        sourceSurveyId=p.source_survey_id,
+        registeredAt=p.registered_at,
+        ledgerStatus=p.ledger_status,
     )
 
 

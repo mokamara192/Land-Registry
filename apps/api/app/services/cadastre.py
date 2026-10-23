@@ -4,8 +4,8 @@ Orchestration only. Spatial truth comes from PostGIS through GisValidationServic
 and integrity is backstopped by the database's constraints and triggers.
 
 Scope boundary:
-- Parcels are created PROVISIONAL. Registration (REGISTERED) is the PR1-M6
-  officer-approval workflow, and is not reachable from the M3 API.
+- Parcels are created PROVISIONAL here. Registration (REGISTERED) happens only
+  through the PR1-M6 officer approval workflow in `app.services.review`.
 - Surveys are persisted with their points and a draft polygon. Submission and
   acceptance are PR1-M5 / PR1-M6. A survey never writes to a parcel's geometry.
 - No ledger interaction (PR1-M7). No identifier here is a blockchain identifier.
@@ -33,7 +33,9 @@ from app.gis.errors import (
 )
 from app.gis.validation import GisValidationService, ValidationReport
 from app.repositories import cadastre as repo
+from app.repositories import review as review_repo
 from app.services.authorization import Capability, capabilities_for
+from app.services.workflow import SURVEY_ASSIGNABLE_STATUSES
 
 logger = get_logger(__name__)
 
@@ -222,6 +224,24 @@ async def create_survey(
             session, values["parcel_id"]
         ):
             raise ReferenceNotFoundError("Parcel not found.", details={"field": "parcelId"})
+        if values["application_id"] is not None:
+            # PR1-M6: a survey may be assigned only to a submitted application
+            # that is still open for survey work. Drafts and decided cases are
+            # refused server-side, whatever the client shows.
+            application_status = await review_repo.application_status(
+                session, values["application_id"]
+            )
+            if application_status is None:
+                raise ReferenceNotFoundError(
+                    "Registration application not found.",
+                    details={"field": "registrationApplicationId"},
+                )
+            if application_status not in SURVEY_ASSIGNABLE_STATUSES:
+                raise RecordConflictError(
+                    "review_state_invalid",
+                    "A survey can be assigned only to a submitted application under review.",
+                    details={"applicationStatus": application_status},
+                )
         survey_id = await _guarded(
             session,
             repo.insert_survey(

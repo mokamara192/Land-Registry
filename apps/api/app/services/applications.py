@@ -39,6 +39,8 @@ from app.core.security import Principal
 from app.db.errors import translate_db_error
 from app.gis.errors import GeometryRejectedError
 from app.repositories import applications as repo
+from app.repositories import review as review_repo
+from app.services.authorization import Capability
 from app.services.cadastre import gis_service
 from app.services.storage import (
     AccessGrant,
@@ -48,6 +50,7 @@ from app.services.storage import (
     get_object_storage,
 )
 from app.services.upload_validation import UploadKind, UploadRejected, validate_upload
+from app.services.workflow import EDITABLE_STATUSES
 
 logger = get_logger(__name__)
 
@@ -344,7 +347,7 @@ async def update_draft(
 ) -> tuple[repo.ApplicationRow, list[repo.DocumentRow], list[repo.EventRow]]:
     async with session.begin():
         application = await _owned_application(session, application_id, principal, for_update=True)
-        if application.status == "SUBMITTED":
+        if application.status not in EDITABLE_STATUSES:
             raise document_immutable()
         if application.version != expected_version:
             await repo.add_event(
@@ -511,7 +514,7 @@ async def upload_document(
             application = await _owned_application(
                 session, application_id, principal, for_update=True
             )
-            if application.status == "SUBMITTED":
+            if application.status not in EDITABLE_STATUSES:
                 raise document_immutable()
             if application.version != expected_version:
                 await repo.add_event(
@@ -583,7 +586,7 @@ async def delete_document(
         application = await _owned_application(
             session, document.application_id, principal, for_update=True
         )
-        if application.status == "SUBMITTED":
+        if application.status not in EDITABLE_STATUSES:
             raise document_immutable()
         if application.version != expected_version:
             raise version_conflict(application.version)
@@ -641,7 +644,9 @@ async def submit_application(
         )
     async with session.begin():
         application = await _owned_application(session, application_id, principal, for_update=True)
-        if application.status == "SUBMITTED":
+        if application.status not in EDITABLE_STATUSES:
+            # Already submitted, possibly since moved on by an officer (M6). The
+            # same key still replays the current record; any other key is refused.
             if application.submission_idempotency_key == idempotency_key:
                 documents, events = await _documents_and_events(session, application_id)
                 return application, documents, events, True
@@ -684,6 +689,17 @@ async def submit_application(
             submitted_snapshot=snapshot,
         ):
             raise version_conflict(application.version)
+        # Workflow history (M6): the database requires a history row for every
+        # post-submission status change, in the same transaction.
+        await review_repo.insert_status_history(
+            session,
+            application_id=application_id,
+            from_status=application.status,
+            to_status="SUBMITTED",
+            action="APPLICATION_SUBMITTED",
+            actor_subject=principal.subject,
+            actor_capability=Capability.APPLICATION_SUBMIT.value,
+        )
         await repo.add_event(
             session, application_id, "APPLICATION_SUBMITTED", principal.subject, {}
         )

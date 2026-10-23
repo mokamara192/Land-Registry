@@ -44,6 +44,14 @@ class ApplicationRow:
     submission_idempotency_key: str | None
     created_at: datetime
     updated_at: datetime
+    # Submission snapshot (frozen at submission; the officer review view).
+    submitted_applicant_name: str | None = None
+    submitted_contact_email: str | None = None
+    submitted_contact_phone: str | None = None
+    # PR1-M6 outcome references. Never internal notes.
+    registered_parcel_id: UUID | None = None
+    registered_parcel_ref: str | None = None
+    rejection_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,10 +88,15 @@ SELECT a.id, a.reference_no, a.applicant_subject, a.applicant_person_id, a.statu
        a.acquisition_basis, a.neighbour_descriptions, a.supporting_notes,
        ST_AsGeoJSON(a.provisional_geometry, 9) AS provisional_geometry,
        a.provisional_geometry_report, a.submitted_at, a.submission_idempotency_key,
-       a.created_at, a.updated_at
+       a.created_at, a.updated_at,
+       a.submitted_applicant_name, a.submitted_contact_email, a.submitted_contact_phone,
+       a.registered_parcel_id, rp.parcel_ref AS registered_parcel_ref,
+       rd.reason AS rejection_reason
   FROM registration_applications a
   LEFT JOIN districts d ON d.id = a.district_id
   LEFT JOIN communities c ON c.id = a.community_id
+  LEFT JOIN parcels rp ON rp.id = a.registered_parcel_id
+  LEFT JOIN registration_decisions rd ON rd.application_id = a.id AND rd.decision = 'REJECTED'
 """
 
 
@@ -115,6 +128,12 @@ def _application(row: Any) -> ApplicationRow:
         submission_idempotency_key=row.submission_idempotency_key,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        submitted_applicant_name=row.submitted_applicant_name,
+        submitted_contact_email=row.submitted_contact_email,
+        submitted_contact_phone=row.submitted_contact_phone,
+        registered_parcel_id=row.registered_parcel_id,
+        registered_parcel_ref=row.registered_parcel_ref,
+        rejection_reason=row.rejection_reason,
     )
 
 
