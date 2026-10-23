@@ -20,7 +20,7 @@ emulator on either platform.
 
 ## Baseline commit
 
-The verified M5 baseline commit SHA is **`M5_BASELINE_SHA_PENDING`**
+The verified M5 baseline commit SHA is **`08bfa713a5339a89a7f6aa4280146e3e3e1b6279`**
 (`feat: complete PR1 M5 surveyor offline field workflow`). This completion record is
 committed immediately after the baseline because a Git commit cannot contain its own SHA.
 It does not begin PR1-M6.
