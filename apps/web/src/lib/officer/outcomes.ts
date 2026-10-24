@@ -11,7 +11,19 @@ const OUTCOME_TEXT: Record<string, string> = {
   correction_requested: 'Correction requested. A new survey revision has been assigned.',
   survey_rejected: 'Survey evidence rejected and retained. The case stays under review.',
   registration_approved:
-    'Registration approved. A PROTOTYPE registered parcel and initial ownership were recorded (NOT_ANCHORED).',
+    'Registration approved. A PROTOTYPE registered parcel and initial ownership were recorded. Its integrity record is created on the prototype ledger in the background.',
+  anchor_requested:
+    'Integrity record requested. The current ledger status is shown below; it may take a moment to confirm.',
+  verify_match: 'Verified: the record, its snapshot and the ledger entry agree.',
+  verify_mismatch:
+    'Verification FAILED: the record no longer matches what was recorded on the ledger. Escalate to the national administrator.',
+  verify_not_anchored: 'Not verifiable yet: no confirmed ledger entry exists for this parcel.',
+  verify_ledger_unavailable:
+    'The ledger could not be reached. Nothing was changed; try verifying again later.',
+  verify_anchor_not_found:
+    'The ledger has no entry for this record although one was recorded. Escalate to the national administrator.',
+  parcel_not_registered: 'Only a registered parcel can have a ledger integrity record.',
+  parcel_not_found: 'The parcel was not found.',
   registration_rejected: 'Registration rejected. No parcel or ownership was created.',
   review_state_invalid: 'That action is not permitted in the current state.',
   review_version_conflict:

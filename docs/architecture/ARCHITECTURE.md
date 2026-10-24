@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014). Fabric, certificates and transfers remain deferred.
+**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted). Certificates and transfers remain deferred.
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -18,7 +18,8 @@ React Native app  ─┐
                    ├─► FastAPI (routers → services → repositories) ─┬─► PostgreSQL + PostGIS
 Next.js web app   ─┘                                                ├─► ObjStore(S3)
                                                                     ├─► Keycloak (OIDC)
-                                                                    └─► Hyperledger Fabric
+                                                                    └─► Fabric gateway adapter ─► Hyperledger Fabric
+                                         anchor-worker (same image) ──┘   (internal, ADR-0015)   (NLA + DLA peers, orderer)
 ```
 
 Full diagrams: `PR1-M0-PLANNING.md` §10.
@@ -35,6 +36,8 @@ Full diagrams: `PR1-M0-PLANNING.md` §10.
 | PostgreSQL + PostGIS | System of record, geometry, spatial operations, append-only audit | Store geometry as text |
 | Object storage (S3 API) | Documents, photos, certificate PDFs | Serve objects publicly; be accessed by anything other than the S3 API |
 | Keycloak | Identity, credentials, roles, tokens | Hold business data |
+| Fabric gateway adapter (Node, internal) | The Fabric client identity; translating allow-listed calls to the official Fabric Gateway client; error classification | Make business decisions, be reachable from the host, hold admin identities |
+| Anchor worker | Discovering registrations, claiming due anchors, reconcile-then-submit, retries | Run inside the API process; hold a DB transaction across a ledger call |
 | Fabric | Integrity anchors and event history | Hold personal data or be treated as the legal authority |
 
 ---
@@ -60,7 +63,9 @@ client, router or service calculates authoritative spatial values itself.
 
 ## 4. Invariants
 
-1. The API is the only writer to PostGIS, object storage and Fabric.
+1. The API (and its anchor worker, same code and image) is the only writer to PostGIS,
+   object storage and Fabric. Fabric is reached only through `BlockchainGateway` and the
+   internal adapter, the sole holder of the Fabric client identity (ADR-0015).
 2. The relational database is the system of record; the ledger is the integrity witness.
 3. All validation is authoritative server-side; client checks are UX only.
 4. Ownership, audit and certificate lifecycle records are append-only.
@@ -75,7 +80,8 @@ client, router or service calculates authoritative spatial values itself.
    not a legal ownership conclusion. The API pre-check and a database trigger enforce
    this consistently.
 7. Ledger payloads contain hashes and references only, never personal data.
-   Before PR1-M7 a registered parcel is `NOT_ANCHORED`; no ledger state is ever implied.
+   A registered parcel is `NOT_ANCHORED` until a real Fabric commit (or a ledger read of
+   the anchor) confirms it; no ledger state is ever implied or simulated (PR1-M7).
    A registered parcel's geometry is copied in SQL from the accepted survey review,
    never supplied by a client.
 8. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
@@ -88,8 +94,8 @@ client, router or service calculates authoritative spatial values itself.
 | Concern | Approach |
 |---|---|
 | Correlation | A correlation ID is generated per request, propagated to services, logs, audit records and ledger submissions |
-| Idempotency | `Idempotency-Key` honoured on sync, submission, M6 officer decisions and (later) anchoring paths. M6 stores the key and a request SHA-256 on the decision row |
-| Transactions | M3 parcel/survey/ownership changes run in database transactions. M6 registration approval is one transaction (decision, `REGISTERED` parcel, initial ownership, history, audit), serialised against other parcel writers by a PostgreSQL advisory lock. Transfer completion (M9) follows the same rule; ledger anchoring (M7) is a retried post-commit job |
+| Idempotency | `Idempotency-Key` honoured on sync, submission and M6 officer decisions; M6 stores the key and a request SHA-256 on the decision row. M7 anchoring is idempotent on the business key `reg:v1:<decision>` in both PostgreSQL (unique) and the chaincode (`ALREADY_ANCHORED`) |
+| Transactions | M3 parcel/survey/ownership changes run in database transactions. M6 registration approval is one transaction (decision, `REGISTERED` parcel, initial ownership, history, audit), serialised against other parcel writers by a PostgreSQL advisory lock. Transfer completion (M9) follows the same rule. Ledger anchoring (M7) is a durable, retried post-commit job: the worker discovers registrations, claims due anchors with `FOR UPDATE SKIP LOCKED` + lease, reconciles against the ledger before every submit, and never holds a database transaction across a ledger call (`docs/blockchain/RETRY-RECONCILIATION.md`) |
 | Workflow history and audit | Every post-submission application status change writes a transition row to `application_events`, enforced by a deferred constraint trigger; officer requests (including refusals) write `audit_events` (ADR-0014) |
 | Officer web mutations | Same-origin HTML form POSTs to Next.js route handlers (Origin / `Sec-Fetch-Site` check), forwarded server-side with the session's bearer token. The portal shows only actions the API lists in `allowedActions` |
 | Database migration | Alembic is the only schema writer. `db-migrate` runs before API startup; readiness checks the Alembic revision expected by the running code |

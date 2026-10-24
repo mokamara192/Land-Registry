@@ -70,14 +70,14 @@ export default async function OfficerPage() {
         <p>
           <Link href="/officer/queue">Open the review queue</Link> to review submitted applications,
           decide on survey evidence and take registration decisions. Registered parcels are
-          PROTOTYPE records with no legal effect, and stay NOT_ANCHORED until PR1-M7.
+          PROTOTYPE records with no legal effect. Each one gets a ledger integrity record
+          (hashes only) on the prototype ledger, shown on its parcel page.
         </p>
       </div>
 
       <div className="card">
         <h2>Coming in later milestones</h2>
         <ul>
-          <li>Blockchain anchoring of registration hashes — PR1-M7</li>
           <li>Prototype certificates and QR verification — PR1-M8</li>
         </ul>
       </div>

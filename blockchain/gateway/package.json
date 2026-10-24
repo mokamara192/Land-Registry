@@ -1,0 +1,25 @@
+{
+  "name": "sl-dlrbvp-fabric-gateway-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Internal adapter between the SL-DLRBVP Python API and the official Hyperledger Fabric Gateway client (ADR-0015). PROTOTYPE ONLY.",
+  "license": "UNLICENSED",
+  "main": "dist/src/server.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"dist/test/**/*.test.js\"",
+    "start": "node dist/src/server.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "1.14.0",
+    "@hyperledger/fabric-gateway": "1.13.0",
+    "@hyperledger/fabric-protos": "0.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

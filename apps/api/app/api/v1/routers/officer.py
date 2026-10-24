@@ -306,7 +306,7 @@ def _parcel_summary(p: cadastre_repo.ParcelRow) -> RegisteredParcelSummaryRespon
         perimeterM=float(p.perimeter_m),
         measurementSrid=p.measurement_srid,
         registeredAt=p.registered_at,
-        ledgerStatus="NOT_ANCHORED",
+        ledgerStatus=p.ledger_status,  # type: ignore[arg-type]
         sourceSurveyId=p.source_survey_id,
         registrationApplicationId=p.registration_application_id,
     )

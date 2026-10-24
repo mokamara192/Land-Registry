@@ -2,7 +2,10 @@ packages:
   - 'apps/web'
   - 'apps/mobile'
   - 'packages/*'
-  - 'blockchain/chaincode/*'
+# blockchain/chaincode/* and blockchain/gateway are deliberately NOT workspace
+# packages (ADR-0015): each is a standalone npm project with its own lockfile,
+# built and tested inside its pinned Node image, so Fabric dependencies never
+# enter the hoisted mobile/web tree.
 
 # React Native's Metro bundler and the Gradle/CocoaPods build expect a flat
 # node_modules tree. Hoisted linking keeps the mobile app buildable while still

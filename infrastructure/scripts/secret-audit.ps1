@@ -63,7 +63,10 @@ $secretKeys = @(
     'KEYCLOAK_TEST_CLIENT_SECRET',
     'KEYCLOAK_DEMO_USER_PASSWORD',
     'WEB_SESSION_SECRET',
-    'S3_SECRET_KEY'
+    'S3_SECRET_KEY',
+    # PR1-M7 Fabric development network
+    'FABRIC_ADAPTER_TOKEN',
+    'FABRIC_COUCHDB_PASSWORD'
 )
 
 $secrets = @{}
@@ -107,6 +110,20 @@ foreach ($key in $secrets.Keys) {
     Assert-Condition "no source file contains the $key value" ($unexpected.Count -eq 0) `
     ($(if ($unexpected) { 'found in: ' + ($unexpected -join ', ') } else { 'clean' }))
 }
+
+# PR1-M7: no private key or Fabric identity material in tracked source.
+$keyHits = @()
+foreach ($file in $sourceFiles) {
+    if (Select-String -Path $file.FullName -Pattern '-----BEGIN (EC |RSA |ENCRYPTED )?PRIVATE KEY-----' -List -ErrorAction SilentlyContinue) {
+        $keyHits += $file.FullName.Replace("$repoRoot\", '')
+    }
+}
+Assert-Condition 'no source file contains a PEM private key' ($keyHits.Count -eq 0) `
+($(if ($keyHits) { 'found in: ' + ($keyHits -join ', ') } else { 'clean' }))
+$identityFiles = Get-ChildItem -Path (Join-Path $repoRoot 'blockchain') -Recurse -File -ErrorAction SilentlyContinue |
+Where-Object { $_.FullName -notmatch '\\node_modules\\|\\dist\\' -and ($_.Name -match '_sk$|\.pem$|\.key$|\.crt$|\.block$|\.id$') }
+Assert-Condition 'no Fabric identity, certificate or genesis block in blockchain/' ($identityFiles.Count -eq 0) `
+($(if ($identityFiles) { 'found: ' + (($identityFiles | ForEach-Object { $_.Name }) -join ', ') } else { 'clean' }))
 
 # -----------------------------------------------------------------------------
 # Git ignore rules are verified by git-ignore-audit.ps1, which proves the rule
@@ -219,6 +236,13 @@ function Get-ContainerLogs {
 #: Containers whose logs must be auditable. One-shot containers may legitimately
 #: have exited, but they must still exist.
 $containersToAudit = @('sl-dlrbvp-api', 'sl-dlrbvp-keycloak-init', 'sl-dlrbvp-web')
+# PR1-M7: the Fabric profile is optional. Its containers are audited when they exist.
+foreach ($optional in @('sl-dlrbvp-fabric-gateway', 'sl-dlrbvp-anchor-worker', 'sl-dlrbvp-fabric-chaincode',
+        'sl-dlrbvp-fabric-peer-nla', 'sl-dlrbvp-fabric-peer-dla', 'sl-dlrbvp-fabric-orderer')) {
+    & docker inspect --format '{{.Name}}' $optional *> $null
+    if ($LASTEXITCODE -eq 0) { $containersToAudit += $optional }
+    else { Write-Host "  INFO  $optional not present (fabric profile not started)" -ForegroundColor DarkGray }
+}
 
 foreach ($container in $containersToAudit) {
     $result = Get-ContainerLogs $container

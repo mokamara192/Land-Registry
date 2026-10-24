@@ -1,0 +1,5 @@
+{
+  "address": "landregistry-cc.sl-dlrbvp.local:9999",
+  "dial_timeout": "10s",
+  "tls_required": false
+}

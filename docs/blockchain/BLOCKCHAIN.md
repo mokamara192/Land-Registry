@@ -1,12 +1,25 @@
 # BLOCKCHAIN — SL-DLRBVP PR1
 
-**Status:** Design set at PR1-M0. Network, chaincode and gateway are implemented in PR1-M7.
-**Platform:** Hyperledger Fabric (permissioned) · **Decisions:** ADR-0003, ADR-0007
+**Status:** Implemented in PR1-M7 (registration anchoring). Certificate anchoring is
+PR1-M8; transfer anchoring is PR1-M9.
+**Platform:** Hyperledger Fabric 2.5 LTS (permissioned) · **Decisions:** ADR-0003,
+ADR-0007, ADR-0015 (gateway adapter — Accepted)
 
-> PROTOTYPE. Development network, test identities, synthetic data.
-> The ledger is an integrity witness. It is **not** a legal register of ownership.
+> PROTOTYPE. Development network, development identities (cryptogen), synthetic data.
+> The ledger is an integrity witness. It is **not** a legal register of ownership and
+> anchoring does not register land.
 > **LEGAL VALIDATION REQUIRED** on the evidentiary status of a ledger anchor under
-> Sierra Leone law.
+> Sierra Leone law, and on data-protection obligations for hash commitments.
+
+Detailed documents:
+
+| Document | Content |
+|---|---|
+| [M7-WORKFLOW.md](M7-WORKFLOW.md) | End-to-end anchoring workflow, states, who does what |
+| [CHAINCODE.md](CHAINCODE.md) | `landregistry` contract: functions, validation, errors, events |
+| [CANONICAL-PAYLOAD.md](CANONICAL-PAYLOAD.md) | Byte-exact canonical payload and hash specification (v1) |
+| [FABRIC-NETWORK.md](FABRIC-NETWORK.md) | Network topology, pinned images, lifecycle commands, identities |
+| [RETRY-RECONCILIATION.md](RETRY-RECONCILIATION.md) | Failure classes, backoff, unknown outcomes, recovery |
 
 ---
 
@@ -14,116 +27,135 @@
 
 | | Relational database (PostGIS) | Hyperledger Fabric |
 |---|---|---|
-| Holds | Authoritative business records | Hashes, references, events, timestamps |
+| Holds | Authoritative business records | Hash commitments, opaque references, timestamps |
 | Mutable | Yes, with append-only history where required | No |
 | Contains personal data | Yes (synthetic in PR1) | **Never** |
-| Authority | System of record | Integrity and audit witness |
+| Authority | **System of record** | Integrity and audit evidence |
 
-Prohibited: Ethereum, Solidity, NFTs, tokens, cryptocurrency, any public chain.
+A parcel is `REGISTERED` in PostgreSQL whether or not anchoring has succeeded. Anchoring
+runs after, and outside, the registration transaction; a ledger failure never rolls a
+registration back, and nothing read from the ledger is ever written back into a
+registration.
+
+Prohibited: Ethereum, Solidity, NFTs, tokens, cryptocurrency, any public chain,
+simulated ledger responses.
 
 ---
 
-## 2. Development topology
+## 2. Topology (development)
 
 ```
-Org NLA (NationalLandAuthority)      Org DLA (DistrictLandAuthority)
-  peer0.nla.sl-dlrbvp.local            peer0.dla.sl-dlrbvp.local
-  ca.nla.sl-dlrbvp.local               ca.dla.sl-dlrbvp.local
-  CouchDB state DB                     CouchDB state DB
+Prototype National Land Authority (NLAMSP)     Prototype District Land Authority (DLAMSP)
+  peer0.nla.sl-dlrbvp.local  + CouchDB            peer0.dla.sl-dlrbvp.local  + CouchDB
 
-OrdererOrg: orderer.sl-dlrbvp.local  (Raft, single node — dev only)
-Channel:    landchannel              (members: NLA, DLA)
+OrdererMSP: orderer.sl-dlrbvp.local   single Raft node, channel participation API
+Channel:    landchannel               members NLAMSP, DLAMSP
+Chaincode:  landregistry 1.0.0        chaincode-as-a-service (fabric-chaincode container)
 Endorsement: AND('NLAMSP.peer','DLAMSP.peer')
-Client:     FastAPI BlockchainService via Fabric Gateway (gRPC, mTLS), NLA app identity
+Client:     internal adapter (fabric-gateway, official @hyperledger/fabric-gateway)
+            identity User1@nla (NLAMSP client), used only by the adapter
 ```
 
-Dev-only simplifications that must not reach production: single orderer node, cryptogen
-test material, locally generated TLS certificates, both peers on one host, no HSM.
+Both organisations are **synthetic** prototype organisations. They are not the National
+Land Commission, the Ministry of Lands or any real authority. Details, pinned image
+digests and lifecycle commands: [FABRIC-NETWORK.md](FABRIC-NETWORK.md).
 
-Fabric runs under a separate Docker Compose profile so it can be started only when
-needed.
-
----
-
-## 3. Chaincode `landregistry`
-
-TypeScript, `fabric-contract-api`. All arguments are references, hashes, enums or
-timestamps.
-
-| Function | Type | Arguments | Effect |
-|---|---|---|---|
-| `registerParcel` | submit | `parcelId`, `recordHash`, `districtCode`, `approvalRef`, `timestamp`, `correlationId` | Create parcel anchor |
-| `registerOwnership` | submit | `parcelId`, `ownershipRef`, `ownershipHash`, `effectiveAt`, `approvalRef`, `correlationId` | Create current ownership anchor |
-| `transferOwnership` | submit | `parcelId`, `previousOwnershipRef`, `newOwnershipRef`, `newOwnershipHash`, `transferRef`, `effectiveAt`, `correlationId` | Close previous anchor, open new, preserve history |
-| `issueCertificate` | submit | `certificateNo`, `parcelId`, `ownershipRef`, `certificateHash`, `issuedAt`, `correlationId` | Record certificate anchor as ACTIVE |
-| `revokeCertificate` | submit | `certificateNo`, `reasonCode`, `revokedAt`, `correlationId` | Mark anchor REVOKED |
-| `supersedeCertificate` | submit | `certificateNo`, `successorCertificateNo`, `supersededAt`, `correlationId` | Mark anchor SUPERSEDED |
-| `verifyRecord` | evaluate | `recordType`, `recordId`, `expectedHash` | Return match result and anchor status |
-| `getParcelHistory` | evaluate | `parcelId` | Return ordered key history |
-
-Guards inside the chaincode:
-- Hash arguments must be 64-character lowercase hex, which blocks accidental PII anchoring.
-- Submits are idempotent on `correlationId`; a replay returns the original result.
-- `transferOwnership` refuses to run if the parcel anchor has no current ownership anchor.
-- `supersedeCertificate` refuses to point a certificate at itself.
+Dev-only simplifications that must not reach production: one orderer node, cryptogen
+identities instead of a CA, both peers on one host, no HSM, keys in a Docker volume,
+chaincode server without TLS on the private network.
 
 ---
 
-## 4. On-chain / off-chain rule
-
-**On-chain:** parcel reference, record hash, ownership state reference and hash,
-certificate number and hash, registration/transfer/approval event types, timestamps,
-transaction reference.
-
-**Off-chain only:** full personal records, national ID references, contact details,
-addresses, survey photos, documents, detailed ownership records, application content,
-dispute data, private officer notes, full parcel geometry.
-
-Rationale: an immutable ledger and personal-data erasure rights are fundamentally in
-tension. Anchoring hashes preserves verifiability without placing personal data beyond
-correction or deletion. **LEGAL VALIDATION REQUIRED** on applicable data-protection
-obligations.
-
----
-
-## 5. Hashing
-
-`hash = SHA256(canonical_json(projection))` with a declared `hash_version`, sorted keys,
-fixed numeric precision, RFC 3339 UTC timestamps and UTF-8 without insignificant
-whitespace. Geometry contributes as `SHA256(EWKB)` computed in PostGIS so re-reading the
-stored geometry reproduces the digest exactly. Per-entity projections are defined
-alongside the implementation in M7 and must not change without a `hash_version` bump.
-
-Two hashes are anchored and verified independently: `parcels.record_hash` (record
-projection) and `certificates.content_hash` (PDF bytes).
-
----
-
-## 6. Submission lifecycle and failure handling
+## 3. Integration boundary (ADR-0015)
 
 ```
-database commit (parcel + ownership + audit)
-   └─► blockchain_transactions row: status = PENDING
-        └─► async submit via Fabric Gateway (retry with backoff)
-             ├─ success → status = CONFIRMED, tx_id + confirmed_at stored
-             │             └─► certificate issuance proceeds
-             └─ failure → status = FAILED, error recorded
-                           └─► certificate is NOT issued
-                           └─► officer sees "awaiting ledger confirmation"
+API / anchor-worker (Python)
+   └─ app.blockchain.gateway.BlockchainGateway      the ONLY ledger interface
+        └─ FabricAdapterGateway  ──HTTP + bearer──►  fabric-gateway (Node, internal only)
+                                                       └─ @hyperledger/fabric-gateway ─gRPC/TLS─► peer0.nla
 ```
 
-Anchoring never runs inside the approval database transaction, so a ledger timeout cannot
-roll back a valid registration. Pending work is re-driven at API startup.
+* The Python services never hold a Fabric identity. The adapter has no business logic:
+  allow-listed function names, opaque string arguments, classified errors.
+* The adapter has no host port. Every request needs `FABRIC_ADAPTER_TOKEN`
+  (≥ 24 characters, constant-time compare).
+* With `FABRIC_ENABLED=false` a `DisabledGateway` reports the ledger as unavailable;
+  snapshots are still created and wait as `PENDING`. Nothing is simulated.
 
-**Absolute rule:** no milestone may ship a fabricated transaction ID or a simulated ledger
-response. If Fabric is unavailable, the system reports an honest pending state.
+ADR-0015 (Option A: thin Node adapter) is **Accepted**, because no official Fabric Gateway
+client exists for Python. Its approved boundaries are binding: the adapter does Fabric
+connectivity, signing, submit, evaluate and result translation only; it holds no business
+logic or PostgreSQL state, performs no application authorisation, never builds payloads
+itself, has no public interface, and its dependencies stay pinned and lockfile-controlled.
 
 ---
 
-## 7. Verification path
+## 4. What is anchored
 
-`verifyRecord` is evaluated (not submitted) during public certificate verification. A
-`VALID` result requires: certificate found, status `ACTIVE`, recomputed record hash
-matches, recomputed certificate content hash matches, and the ledger anchor confirms both.
-Any mismatch returns `INVALID`; non-active statuses return `REVOKED`, `SUSPENDED` or
-`SUPERSEDED` with a pointer to the successor certificate.
+One anchor per registration decision. Business key `reg:v1:<registration_decision_id>`.
+
+**On-chain (exactly these fields; the chaincode rejects any other):**
+`anchorSchema`, `anchorId`, `eventType`, `parcelId`, `parcelRef`, `registrationRef`,
+`ownershipStateRef`, `payloadHash`, `geometryHash`, `ownershipStateHash`, `registeredAt`.
+The chaincode adds `docType`, `txId`, `txTimestamp`, `submitterMspId`.
+
+**Off-chain only:** names, contact details, national IDs, addresses, documents, photos,
+notes, application content, full geometry, ownership details, party identifiers (they
+enter only the ownership hash).
+
+The commitments are defined byte-exactly in [CANONICAL-PAYLOAD.md](CANONICAL-PAYLOAD.md):
+
+* `payloadHash` — SHA-256 of the canonical registration payload (parcel, measurements,
+  provenance, `geometryHash`, `ownershipStateHash`);
+* `geometryHash` — SHA-256 of `ST_AsEWKB(geometry, 'NDR')` of the authoritative registered
+  geometry, computed in PostGIS;
+* `ownershipStateHash` — SHA-256 of the canonical ownership-state document (interest
+  ids, types, shares, opaque party ids, dates).
+
+The snapshot (both canonical documents, the three hashes and the exact ledger argument)
+is stored immutably in `registration_anchors`; CHECK constraints prove each stored hash
+is the hash of its document.
+
+---
+
+## 5. Ledger states
+
+`NOT_ANCHORED` → `PENDING` → `SUBMITTED` → `ANCHORED`, with `FAILED_RETRYABLE` and
+`FAILED_PERMANENT`. `parcels.ledger_status` mirrors `registration_anchors.status`; both
+are guarded by triggers (migration `0010_m7_fabric_anchoring`). `ANCHORED` is terminal.
+Full matrix: [M7-WORKFLOW.md](M7-WORKFLOW.md) §3. Retry and reconciliation:
+[RETRY-RECONCILIATION.md](RETRY-RECONCILIATION.md).
+
+`ANCHORED` is written only from a real ledger fact: a VALID commit status returned by the
+peer, or the anchor record read back from the ledger.
+
+---
+
+## 6. Verification
+
+`POST /api/v1/parcels/{id}/ledger/verify` recomputes the canonical payload from the live
+PostgreSQL record and compares it with the stored snapshot and the ledger anchor.
+
+| Result | Meaning |
+|---|---|
+| `MATCH` | Live record = snapshot = ledger anchor (and the ledger tx ID is the recorded one) |
+| `MISMATCH` | Something differs; `checks` names which comparison failed |
+| `NOT_ANCHORED` | No confirmed anchor yet |
+| `LEDGER_UNAVAILABLE` | The ledger could not be read; nothing changed |
+| `ANCHOR_NOT_FOUND` | The database records an anchor but the ledger has none (e.g. after a ledger reset) |
+
+Verification is read-only towards both stores and is audited. A mismatch is reported,
+never "repaired". Public certificate verification is PR1-M8.
+
+---
+
+## 7. Changes from the PR1-M0 design (recorded, not silent)
+
+| M0 design | M7 implementation | Why |
+|---|---|---|
+| Fabric CA per org | cryptogen development identities | ADR-0003 allows dev material; fewer moving parts. Fabric CA 1.5.20 is pinned in research notes but not used |
+| FastAPI calls Fabric Gateway directly | Internal Node adapter (ADR-0015) | No official Python Gateway SDK |
+| `registerParcel` + `registerOwnership` | One `AnchorRegistration` with geometry + ownership commitments | One registration decision is one atomic fact; avoids partial anchoring |
+| Idempotency on `correlationId` | Idempotency on the business key `anchorId` | Survives retries with new correlation IDs |
+| `hash_version` | `anchorSchema` (`sl-dlrbvp/registration-anchor/v1`) | Same purpose; versioned per document |
+| Certificate / transfer functions | Not implemented | PR1-M8 / PR1-M9 scope |

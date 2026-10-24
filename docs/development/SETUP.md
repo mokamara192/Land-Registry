@@ -83,9 +83,10 @@ Services in the `core` profile:
 | `db-migrate` | — | One-shot: applies Alembic schema migration. API waits for it |
 | `db-seed` | — | One-shot: idempotent synthetic M3 reference/parcel/survey/ownership seed plus minimal M4 synthetic draft fixture when M4 schema is present |
 
-Hyperledger Fabric is a **separate** `fabric` profile, not started here. It adds peers,
-CouchDB and an orderer, roughly doubling the memory footprint, and is not needed before
-PR1-M7.
+Hyperledger Fabric (PR1-M7) is a **separate** `fabric` profile, not started here — see
+§5a. It adds peers,
+CouchDB, an orderer, the chaincode server, the gateway adapter and the anchor worker,
+roughly doubling the memory footprint. The core profile never depends on it.
 
 First build takes several minutes. `keycloak` needs about a minute to become healthy.
 
@@ -159,7 +160,7 @@ From PR1-M2, readiness reports these dependencies:
 | `keycloak` | up | Realm discovery document reachable |
 | `identity_usable` | up | **A real token was minted and its claims asserted** |
 | `object_storage` | up | All three prototype buckets present |
-| `blockchain_fabric` | skipped | Delivered in PR1-M7 |
+| `blockchain_fabric` | skipped / up | `skipped` with `FABRIC_ENABLED=false`; `up` when the adapter reads the deployed contract (not required for readiness) |
 
 `identity_usable` is the important one. A Keycloak container answering its own health
 endpoint is not sufficient: PR1-M2 was blocked by a realm that was structurally healthy
@@ -364,6 +365,36 @@ docker compose --profile core exec api python -m pytest tests/db -q
 
 Both Ruff gates are required and separate (`AGENTS.md` §6.1). The formatter targets 100
 columns; E501 fails only above 120.
+
+---
+
+## 5a. Hyperledger Fabric development network (PR1-M7)
+
+```powershell
+# .env needs FABRIC_ADAPTER_TOKEN (>= 24 random chars) and FABRIC_COUCHDB_PASSWORD
+python blockchain/scripts/fabric_network.py bootstrap   # up, channel, deploy, self-test
+# then set FABRIC_ENABLED=true in .env and (re)start the API and worker
+docker compose --profile core up -d --build api
+docker compose --profile core --profile fabric up -d anchor-worker
+```
+
+`bootstrap` ends with `SELF-TEST PASSED` (contract answers on both peers; a DLA identity
+is refused). Other commands: `status`, `stop`, `start`, `down`, and
+`reset --destroy-ledger` (**destroys the development ledger**). Guide:
+`docs/blockchain/FABRIC-NETWORK.md`.
+
+M7 test suites (run inside the API container on the compose network):
+
+```powershell
+# unit + DB (test-only ledger double), part of the normal suite
+docker compose --profile core exec api python -m pytest tests/test_m7_canonical.py tests/test_m7_anchoring_unit.py tests/db/test_m7_anchoring.py -q
+# real Fabric: vertical slice, idempotency, conflict, unknown outcome, concurrency, tamper, privacy scan
+docker compose --profile core exec api python -m pytest tests/integration/test_m7_fabric_ledger.py -q
+# real Fabric outage and worker-restart scenarios (stops/starts containers from the host)
+python blockchain/scripts/fabric_scenarios.py all
+```
+
+The chaincode (29) and adapter (8) unit tests run inside their `docker build`.
 
 ---
 

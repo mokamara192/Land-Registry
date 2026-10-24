@@ -48,8 +48,8 @@ export default function HomePage() {
             <strong>Applications, surveys, certificates, transfers</strong> — PR1-M4 to PR1-M9.
           </li>
           <li>
-            <strong>Hyperledger Fabric</strong> — PR1-M7. No ledger transaction is simulated in
-            the meantime.
+            <strong>Hyperledger Fabric</strong> — PR1-M7: hash-only integrity records of
+            registrations on a development network. No ledger transaction is ever simulated.
           </li>
         </ul>
       </div>

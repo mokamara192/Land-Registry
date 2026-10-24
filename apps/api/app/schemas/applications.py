@@ -137,6 +137,14 @@ class ApplicationResponse(ResponseModel):
     updated_at: datetime = Field(alias="updatedAt")
     status_label: str = Field(default="", alias="statusLabel")
     registered_parcel_ref: str | None = Field(default=None, alias="registeredParcelRef")
+    integrity_record_label: str | None = Field(
+        default=None,
+        alias="integrityRecordLabel",
+        description=(
+            "PR1-M7 plain-language status of the registered parcel's prototype ledger "
+            "integrity record. No transaction IDs, hashes or diagnostics are exposed."
+        ),
+    )
     decision_reason: str | None = Field(
         default=None,
         alias="decisionReason",

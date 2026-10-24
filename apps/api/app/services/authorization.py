@@ -68,6 +68,11 @@ class Capability(StrEnum):
     AUDIT_VIEW_NATIONAL = "audit:view_national"
     REPORT_VIEW_NATIONAL = "report:view_national"
 
+    # PR1-M7 ledger anchoring (officer and administrator scope; never citizens)
+    BLOCKCHAIN_STATUS_VIEW = "blockchain:status_view"
+    BLOCKCHAIN_ANCHOR_REQUEST = "blockchain:anchor_request"
+    BLOCKCHAIN_VERIFY = "blockchain:verify"
+
 
 _CITIZEN: frozenset[Capability] = frozenset(
     {
@@ -105,6 +110,9 @@ _LAND_OFFICER: frozenset[Capability] = frozenset(
         Capability.TRANSFER_REVIEW,
         Capability.TRANSFER_APPROVE,
         Capability.CERTIFICATE_VERIFY,
+        Capability.BLOCKCHAIN_STATUS_VIEW,
+        Capability.BLOCKCHAIN_ANCHOR_REQUEST,
+        Capability.BLOCKCHAIN_VERIFY,
     }
 )
 
@@ -119,6 +127,8 @@ _DISTRICT_ADMIN: frozenset[Capability] = frozenset(
         Capability.APPLICATION_REVIEW,
         Capability.SURVEY_ASSIGN,
         Capability.CERTIFICATE_VERIFY,
+        Capability.BLOCKCHAIN_STATUS_VIEW,
+        Capability.BLOCKCHAIN_VERIFY,
     }
 )
 
@@ -133,6 +143,9 @@ _NATIONAL_ADMIN: frozenset[Capability] = frozenset(
         Capability.AUDIT_VIEW_NATIONAL,
         Capability.REPORT_VIEW_NATIONAL,
         Capability.CERTIFICATE_VERIFY,
+        Capability.BLOCKCHAIN_STATUS_VIEW,
+        Capability.BLOCKCHAIN_ANCHOR_REQUEST,
+        Capability.BLOCKCHAIN_VERIFY,
     }
 )
 

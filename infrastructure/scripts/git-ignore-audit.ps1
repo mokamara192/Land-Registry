@@ -160,7 +160,11 @@ $credentialPaths = @(
     'client.pem',
     'keystore.jks',
     'blockchain/network/crypto-config/ca.key',
-    'blockchain/wallet/admin.id'
+    'blockchain/wallet/admin.id',
+    # PR1-M7 Fabric development material, should it ever be copied out of its volume
+    'blockchain/network/organizations/peerOrganizations/nla.sl-dlrbvp.local/users/User1@nla.sl-dlrbvp.local/msp/keystore/priv_sk',
+    'blockchain/network/channel-artifacts/landchannel.block',
+    'blockchain/network/landchannel.block'
 )
 foreach ($path in $credentialPaths) {
     Assert-Condition "ignored: $path" (Test-PathIgnored $path) (Get-IgnoreRule $path)

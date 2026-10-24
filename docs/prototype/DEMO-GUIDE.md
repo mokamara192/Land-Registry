@@ -130,6 +130,61 @@ Run `infrastructure/scripts/web-officer-e2e.ps1` for the automated equivalent on
 cases (it does not consume the seeded demo cases, except for attempting F, which is
 refused and unchanged).
 
+### Demo 0e — Ledger integrity records on a real Fabric network (PR1-M7)
+Needs migration `0010`, the seeded database, and the `fabric` profile. Say first: *the
+ledger holds hashes only; the registration lives in the registry database; nothing here
+is a legal title.*
+
+1. `python blockchain/scripts/fabric_network.py bootstrap` — show the channel join, the
+   chaincode commit approved by **both** synthetic organisations, and `SELF-TEST PASSED`
+   (a District Land Authority identity is refused write access).
+2. `python blockchain/scripts/fabric_network.py status` — two peers, one orderer,
+   `landchannel` height, `landregistry 1.0.0` committed.
+3. Set `FABRIC_ENABLED=true`, run `docker compose --profile core --profile fabric up -d
+   api anchor-worker`. Open http://localhost:3000/status: `Hyperledger Fabric` is *up*
+   and marked optional.
+4. `docker logs sl-dlrbvp-anchor-worker` — the worker discovered the already registered
+   parcels (including seeded `SL-WAU-996005`) and anchored each one.
+5. As `fatmata.officer`, open the parcel page of `SL-WAU-996005`: ledger status
+   **ANCHORED**, the record reference `reg:v1:…`, the 64-hex Fabric transaction ID, block
+   number and the record fingerprint (`payloadSha256`).
+6. Point out what is *not* there: no name, no contact detail, no geometry on the ledger.
+7. Click **Verify against the ledger** → *Verified: the record, its snapshot and the
+   ledger entry agree* (`MATCH`). The verification is in the audit trail.
+8. Register a new case end to end (Demo 0c). On its parcel page the status is `PENDING`
+   or already `ANCHORED` a few seconds later — registration did not wait for the ledger.
+9. Click **Create integrity record now** on a parcel that is not yet anchored → anchored
+   inline with a real transaction ID.
+10. Request it again (API `POST …/ledger/anchor`): `replayed: true`, same transaction ID —
+    idempotent; the chaincode would also answer `ALREADY_ANCHORED`.
+11. Outage: `docker compose --profile fabric stop fabric-orderer fabric-peer-nla
+    fabric-peer-dla`.
+12. Register another case: approval still succeeds; the parcel is `REGISTERED`.
+13. Its parcel page shows **FAILED_RETRYABLE** with *Last problem: the prototype ledger
+    could not be reached* and the next retry time. Readiness stays `ready`.
+14. Verify an anchored parcel during the outage → `LEDGER_UNAVAILABLE`, nothing changed.
+15. `docker compose --profile fabric start fabric-orderer fabric-peer-nla fabric-peer-dla`.
+16. Within the backoff window the worker reconciles and anchors the queued parcel; the
+    page shows `ANCHORED`.
+17. Sign in as `national.admin` → http://localhost:3000/admin/blockchain: ledger
+    reachable, counts per state, recent attempts with error classes.
+18. API `GET /api/v1/blockchain/parcels/{id}/anchor` (national admin): the exact
+    ledger argument and the attempt log (`RECONCILE NOT_ON_LEDGER`, `SUBMIT FAILED`, …,
+    `SUBMIT COMMITTED`).
+19. As the citizen, the application shows only *Integrity record created* — no
+    transaction ID, no hash. A citizen calling `/parcels/{id}/ledger` gets 403.
+20. Tamper evidence: `pytest tests/integration/test_m7_fabric_ledger.py -k tampered`
+    edits a **disposable scratch copy** and verification reports `MISMATCH`
+    (live record ≠ snapshot) against the real ledger. Never edit the demo database.
+21. Close: no certificate or QR code exists yet (PR1-M8 will require `ANCHORED` first);
+    `fabric_network.py reset --destroy-ledger` would destroy the development ledger and
+    is never part of a normal start.
+
+**Proves:** S-08 for registrations (AC-16 ledger part, AC-26 anchoring). Real Fabric
+transactions only; failure handling and reconciliation are visible. It does not prove
+certificate or transfer anchoring (M8/M9). **LEGAL VALIDATION REQUIRED** on evidentiary
+use.
+
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.
 2. Enters property details and uploads two documents.

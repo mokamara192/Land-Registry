@@ -14,12 +14,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.blockchain import LedgerStatus
 from app.schemas.gis import SYNTHETIC_NOTICE, GeometryValidationResponse, SurveyPointResponse
 
 REVIEW_NOTICE = (
     "PROTOTYPE — officer decisions here are prototype workflow records. A REGISTERED "
-    "parcel is a synthetic prototype record, not a legally binding Sierra Leone land title, "
-    "and is NOT_ANCHORED on any blockchain until PR1-M7."
+    "parcel is a synthetic prototype record, not a legally binding Sierra Leone land title. "
+    "Its ledger anchor (PR1-M7) is integrity evidence only and has no legal effect."
 )
 
 ReviewStatus = Literal[
@@ -325,7 +326,7 @@ class RegisteredParcelSummaryResponse(_Response):
     perimeter_m: float = Field(alias="perimeterM")
     measurement_srid: int = Field(alias="measurementSrid")
     registered_at: datetime | None = Field(default=None, alias="registeredAt")
-    ledger_status: Literal["NOT_ANCHORED"] = Field(alias="ledgerStatus")
+    ledger_status: LedgerStatus = Field(alias="ledgerStatus")
     source_survey_id: UUID | None = Field(default=None, alias="sourceSurveyId")
     registration_application_id: UUID | None = Field(
         default=None, alias="registrationApplicationId"

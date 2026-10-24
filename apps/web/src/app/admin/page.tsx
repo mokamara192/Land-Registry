@@ -33,12 +33,19 @@ export default async function AdminPage() {
       </div>
 
       <div className="card">
-        <h2>Coming in later milestones</h2>
+        <h2>Ledger anchoring (PR1-M7)</h2>
+        <p>
+          <a href="/admin/blockchain">Open the ledger anchoring overview</a> — reachability of the
+          development Fabric network and the anchoring state of registered parcels.
+        </p>
+      </div>
+
+      <div className="card">
+        <h2>Not yet implemented</h2>
         <ul>
-          <li>User and role management — PR1-M6</li>
-          <li>District, chiefdom and community reference data — PR1-M6</li>
-          <li>Blockchain transaction browser — PR1-M7</li>
-          <li>National audit view and reports — PR1-M6 onwards</li>
+          <li>User and role management</li>
+          <li>District, chiefdom and community reference data</li>
+          <li>National audit view and reports</li>
         </ul>
       </div>
 

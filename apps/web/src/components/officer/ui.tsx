@@ -14,6 +14,14 @@ const STATUS_TONE: Record<string, string> = {
   CORRECTION_REQUESTED: 'badge--degraded',
   ASSIGNED: 'badge--skipped',
   IN_PROGRESS: 'badge--skipped',
+  // PR1-M7 ledger states
+  NOT_ANCHORED: 'badge--skipped',
+  PENDING: 'badge--skipped',
+  FAILED_RETRYABLE: 'badge--degraded',
+  FAILED_PERMANENT: 'badge--down',
+  ANCHORED: 'badge--up',
+  UP: 'badge--up',
+  DOWN: 'badge--down',
 };
 
 /** Status is always spelled out in text; colour is a secondary cue only. */

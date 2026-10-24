@@ -106,6 +106,8 @@ tmp-*
 e2e-*.txt
 *-run.txt
 test-results/
+# PR1-M7 Fabric scenario results (blockchain/scripts/fabric_scenarios.py)
+.m7-results/
 playwright-report/
 junit*.xml
 .jest-cache/

@@ -291,6 +291,30 @@ client IP.
 | GET | `/api/v1/audit-logs` | district_admin (scoped), national_admin |
 | GET | `/api/v1/reports/summary` | district_admin (scoped), national_admin |
 
+### Ledger anchoring — PR1-M7 implemented
+
+Officer/admin only. No public or citizen ledger endpoint exists (citizens get
+`integrityRecordLabel` on their own application; public verification is M8). Denials are
+audited. The planned `GET /api/v1/admin/blockchain-transactions` is delivered as the two
+`/blockchain/*` routes below.
+
+| Method | Path | Capability | Behaviour |
+|---|---|---|---|
+| GET | `/api/v1/parcels/{id}/ledger` | `blockchain:status_view` | `ledgerStatus`, plain `ledgerStatusLabel`, anchor summary (key, hashes, tx ID, block, attempts, last error class), `allowedActions` |
+| POST | `/api/v1/parcels/{id}/ledger/anchor` | `blockchain:anchor_request` | Body `{processNow?: bool}`. Idempotent: creates the snapshot (`created`), re-queues `FAILED_*` (`resetFrom`), otherwise `replayed`. With `processNow` and Fabric enabled, runs one attempt inline if no worker holds it. 404 unknown parcel, 409 `parcel_not_registered` |
+| POST | `/api/v1/parcels/{id}/ledger/verify` | `blockchain:verify` | Recomputes the canonical payload; `result` ∈ `MATCH`, `MISMATCH`, `NOT_ANCHORED`, `LEDGER_UNAVAILABLE`, `ANCHOR_NOT_FOUND`, with per-check booleans. Read-only, audited |
+| GET | `/api/v1/blockchain/status` | `blockchain:tx_view` | Ledger reachability, counts of registered parcels per ledger state, recent anchors |
+| GET | `/api/v1/blockchain/parcels/{id}/anchor` | `blockchain:tx_view` | Diagnostics: exact ledger argument, lease, error detail, full attempt log |
+
+Roles: `status_view` and `verify` — land_officer, district_admin, national_admin;
+`anchor_request` — land_officer, national_admin; `tx_view` — national_admin. Responses
+contain hashes and opaque references only, never names or contact details.
+
+Internal (not part of the public API): the Fabric Gateway adapter (`fabric-gateway:8080`,
+no host port, bearer token) exposes `GET /v1/health`, `POST /v1/evaluate`,
+`POST /v1/submit`, `GET /v1/transactions/{txId}` with allow-listed chaincode functions
+(ADR-0015).
+
 ### Health
 | Method | Path |
 |---|---|
@@ -302,6 +326,8 @@ client IP.
 Alembic revision expected by the running API is unavailable, so it is usable as an
 orchestration gate. The `identity_usable` check mints a real token and asserts its claims:
 a Keycloak that is running but functionally unusable fails readiness (ADR-0013).
+`blockchain_fabric` (M7) asks the real ledger for the contract metadata through the
+adapter; it is `required: false`, so a ledger outage never makes the registry not-ready.
 
 ---
 

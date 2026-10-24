@@ -150,10 +150,30 @@
 - Screenshot suppression on certificate and document screens.
 - No sensitive values in device logs.
 
-### Ledger privacy
-- Hash-and-reference payloads only. Chaincode enforces 64-char lowercase hex on hash
-  arguments, blocking accidental PII anchoring.
-- Full geometry, documents, photos and personal records remain off-chain.
+### Ledger privacy and access (PR1-M7)
+- Hash-and-reference payloads only. The chaincode accepts **exactly** eleven fields and
+  refuses unknown ones, so personal data cannot be added under a new key; hashes must be
+  64-char lowercase hex, references must match fixed patterns.
+- Names, contact details, documents, photos, notes, application content, full geometry
+  and party identifiers remain off-chain (party ids only inside the ownership hash).
+  `tests/integration/test_m7_fabric_ledger.py` scans **every** anchor on the real ledger
+  for personal data and unexpected keys.
+- Only the NLAMSP client identity may write anchors (contract check, proven on the real
+  network by `self-test.sh`); endorsement requires both synthetic organisations.
+- The Python services hold **no** Fabric identity. The internal adapter is the only holder
+  of `User1@nla` (read-only volume), has **no host port**, requires
+  `FABRIC_ADAPTER_TOKEN` (≥ 24 chars, constant-time compare), allow-lists chaincode
+  functions and returns bounded, PEM-stripped diagnostics. Organisation **admin**
+  identities never leave the `fabric-tools` container.
+- Fabric peers run with `FABRIC_LOGGING_SPEC=nodeCmd=warning:info`: at INFO the peer
+  prints its merged configuration, including the CouchDB password, on every start.
+  `secret-audit.ps1` checks the Fabric containers' logs for every `.env` secret.
+- Development identities (cryptogen) live in the `sl-dlrbvp-fabric-crypto` volume; no key,
+  certificate, wallet or genesis block is committed (`.gitignore`, repository secret audit).
+- Ledger endpoints are officer/admin only with audited denials; citizens see a
+  plain-language label; diagnostics (`blockchain:tx_view`) are national-admin only.
+- **LEGAL VALIDATION REQUIRED:** whether hash commitments of personal data are personal
+  data under applicable law, and the evidentiary weight of a ledger anchor.
 
 ### Session handling in the web portal (PR1-M2)
 - The browser holds **only** a signed session identifier in an httpOnly cookie. Access and
@@ -267,7 +287,9 @@ boundaries, which are not authoritative administrative geometry.
 
 | Weakness | Accepted because | Must change before production |
 |---|---|---|
-| Fabric test crypto material and single orderer | Development network only | Yes |
+| Fabric test crypto material (cryptogen), single orderer, keys in a Docker volume, no HSM | Development network only | Yes |
+| Adapter authenticated by a shared bearer token over plain HTTP on the private Docker network | Internal-only service, no host port | Yes — mTLS or workload identity |
+| Chaincode-as-a-service connection without TLS | Private Docker network only | Yes |
 | Self-service citizen registration with no identity proofing | Synthetic identities only | Yes — civil registration integration (**LEGAL VALIDATION REQUIRED**) |
 | No MFA for officer and admin accounts | Prototype scope | Yes |
 | Local secrets in developer `.env` files | Developer convenience, nothing real | Yes — managed secret store |

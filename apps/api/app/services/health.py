@@ -6,8 +6,8 @@ discovery document is fetched, object storage is listed. Nothing is assumed
 from configuration alone.
 
 A check marked `required=False` may be down without making the service
-not-ready. In PR1-M1 that applies to Hyperledger Fabric, which is not wired up
-until PR1-M7.
+not-ready. That applies to Hyperledger Fabric (PR1-M7): the registry keeps
+working during a ledger outage and anchoring catches up afterwards.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.blockchain.gateway import get_gateway
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.db.schema import EXPECTED_SCHEMA_REVISION
@@ -281,21 +282,41 @@ async def _probe_object_storage(settings: Settings) -> str:
 
 
 async def _probe_fabric(settings: Settings) -> DependencyCheck:
-    """Fabric is not wired up until PR1-M7."""
+    """Ask the real ledger, through the adapter, for the contract's metadata.
+
+    Not required for readiness: registration works while the ledger is down
+    (anchors queue as PENDING / FAILED_RETRYABLE), so a ledger outage must not
+    take the registry offline.
+    """
     if not settings.fabric_enabled:
         return DependencyCheck(
             name="blockchain_fabric",
             status="skipped",
             latency_ms=None,
             required=False,
-            detail="Disabled until PR1-M7, which delivers Hyperledger Fabric.",
+            detail="FABRIC_ENABLED is false; anchoring requests queue until it is enabled.",
+        )
+    started = time.perf_counter()
+    try:
+        health = await asyncio.wait_for(
+            get_gateway(settings).health(), timeout=PROBE_TIMEOUT_SECONDS * 2
+        )
+    except Exception as exc:
+        elapsed = (time.perf_counter() - started) * 1000
+        return DependencyCheck(
+            "blockchain_fabric", "down", elapsed, False, f"Probe failed ({type(exc).__name__})."
+        )
+    elapsed = (time.perf_counter() - started) * 1000
+    if not health.ok:
+        return DependencyCheck(
+            "blockchain_fabric", "down", elapsed, False, f"Ledger unavailable: {health.detail}."
         )
     return DependencyCheck(
-        name="blockchain_fabric",
-        status="down",
-        latency_ms=None,
-        required=False,
-        detail="FABRIC_ENABLED is true but no gateway client exists before PR1-M7.",
+        "blockchain_fabric",
+        "up",
+        elapsed,
+        False,
+        f"Ledger reachable ({health.detail}; contract {health.contract_version}).",
     )
 
 

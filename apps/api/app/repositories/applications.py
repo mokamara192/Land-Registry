@@ -51,6 +51,8 @@ class ApplicationRow:
     # PR1-M6 outcome references. Never internal notes.
     registered_parcel_id: UUID | None = None
     registered_parcel_ref: str | None = None
+    # PR1-M7: drives the citizen's plain-language integrity label only.
+    registered_parcel_ledger_status: str | None = None
     rejection_reason: str | None = None
 
 
@@ -91,6 +93,7 @@ SELECT a.id, a.reference_no, a.applicant_subject, a.applicant_person_id, a.statu
        a.created_at, a.updated_at,
        a.submitted_applicant_name, a.submitted_contact_email, a.submitted_contact_phone,
        a.registered_parcel_id, rp.parcel_ref AS registered_parcel_ref,
+       rp.ledger_status AS registered_parcel_ledger_status,
        rd.reason AS rejection_reason
   FROM registration_applications a
   LEFT JOIN districts d ON d.id = a.district_id
@@ -133,6 +136,7 @@ def _application(row: Any) -> ApplicationRow:
         submitted_contact_phone=row.submitted_contact_phone,
         registered_parcel_id=row.registered_parcel_id,
         registered_parcel_ref=row.registered_parcel_ref,
+        registered_parcel_ledger_status=row.registered_parcel_ledger_status,
         rejection_reason=row.rejection_reason,
     )
 

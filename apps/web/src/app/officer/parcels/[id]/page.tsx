@@ -2,29 +2,127 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { ApiRefusal, StatusBadge, formatDateTime, formatNumber } from '@/components/officer/ui';
+import {
+  ApiRefusal,
+  OutcomeNotice,
+  StatusBadge,
+  formatDateTime,
+  formatNumber,
+} from '@/components/officer/ui';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
 import { isUuid } from '@/lib/officer/actions';
-import type { ParcelOwnership } from '@/lib/officer/types';
+import type { ParcelLedger, ParcelOwnership } from '@/lib/officer/types';
 
 export const dynamic = 'force-dynamic';
 
+/** Plain-language reasons for the last anchoring problem (no ledger jargon). */
+const PROBLEM_TEXT: Record<string, string> = {
+  NETWORK_UNAVAILABLE: 'the prototype ledger could not be reached',
+  PEER_UNAVAILABLE: 'the prototype ledger could not be reached',
+  ORDERER_UNAVAILABLE: 'the prototype ledger could not be reached',
+  CHAINCODE_UNAVAILABLE: 'the ledger service was not ready',
+  ENDORSEMENT_FAILURE: 'the two prototype authorities did not both confirm',
+  TIMEOUT_NOT_SUBMITTED: 'the ledger did not answer in time',
+  UNKNOWN_OUTCOME: 'the ledger reply was lost; it will be checked before any resend',
+  MVCC_CONFLICT: 'a simultaneous update; it will be checked and retried',
+  ANCHOR_CONFLICT: 'the ledger already holds a different record under this reference',
+  RETRY_EXHAUSTED: 'repeated attempts did not succeed',
+  LEDGER_DISABLED: 'the prototype ledger is switched off in this environment',
+};
+
+function LedgerCard({ ledger, parcelId }: { readonly ledger: ParcelLedger; readonly parcelId: string }) {
+  const a = ledger.anchor;
+  const problem = a?.lastErrorClass ?? null;
+  return (
+    <div className="card" aria-labelledby="ledger-heading">
+      <h2 id="ledger-heading">Ledger integrity record</h2>
+      <p className="muted">
+        A tamper-evidence record of this registration on the PROTOTYPE ledger (hashes only, no
+        personal data). The registration itself is held in the registry database and does not
+        depend on it.
+      </p>
+      <dl className="definition-list">
+        <dt>Status</dt>
+        <dd>
+          <StatusBadge status={ledger.ledgerStatus} /> {ledger.ledgerStatusLabel}
+        </dd>
+        {a !== null ? (
+          <>
+            <dt>Record reference</dt>
+            <dd>
+              <code>{a.anchorKey}</code>
+            </dd>
+            <dt>Ledger transaction</dt>
+            <dd>
+              {a.fabricTxId !== null ? <code className="hash">{a.fabricTxId}</code> : '—'}
+              {a.blockNumber !== null ? ` (block ${a.blockNumber})` : ''}
+            </dd>
+            <dt>Confirmed</dt>
+            <dd>{formatDateTime(a.confirmedAt)}</dd>
+            <dt>Record fingerprint</dt>
+            <dd>
+              <code className="hash">{a.payloadSha256}</code>
+            </dd>
+            <dt>Attempts</dt>
+            <dd>
+              {a.attemptCount}
+              {a.nextAttemptAt !== null ? ` · next try ${formatDateTime(a.nextAttemptAt)}` : ''}
+            </dd>
+            {problem !== null && ledger.ledgerStatus !== 'ANCHORED' ? (
+              <>
+                <dt>Last problem</dt>
+                <dd>{PROBLEM_TEXT[problem] ?? 'the ledger reported an error'}</dd>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </dl>
+      {ledger.allowedActions.length > 0 ? (
+        <form method="post" action={`/officer/parcels/${parcelId}/ledger`} className="actions">
+          {ledger.allowedActions.includes('REQUEST_ANCHOR') ? (
+            <button type="submit" name="action" value="REQUEST_ANCHOR" className="button">
+              Create integrity record now
+            </button>
+          ) : null}
+          {ledger.allowedActions.includes('RETRY_ANCHOR') ? (
+            <button type="submit" name="action" value="RETRY_ANCHOR" className="button">
+              Retry integrity record
+            </button>
+          ) : null}
+          {ledger.allowedActions.includes('VERIFY') ? (
+            <button type="submit" name="action" value="VERIFY" className="button">
+              Verify against the ledger
+            </button>
+          ) : null}
+        </form>
+      ) : null}
+      <p className="notice">{ledger.notice}</p>
+    </div>
+  );
+}
+
 /**
- * A registered parcel's ownership (PR1-M6). PROTOTYPE record: no certificate,
- * no QR code and no blockchain anchor exist yet (ledger status NOT_ANCHORED).
+ * A registered parcel's ownership (PR1-M6) and its ledger integrity record
+ * (PR1-M7). PROTOTYPE record: no certificate, QR code or transfer exists.
  */
 export default async function ParcelOwnershipPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ id: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
   if (!isUuid(id)) {
     notFound();
   }
   await requireAnyRole(['land_officer', 'district_admin', 'national_admin'], `/officer/parcels/${id}`);
-  const result = await authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`);
+  const query = await searchParams;
+  const [result, ledger] = await Promise.all([
+    authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),
+    authenticatedFetch<ParcelLedger>(`/api/v1/parcels/${id}/ledger`),
+  ]);
   if (!result.ok || result.data === null) {
     return (
       <>
@@ -58,6 +156,7 @@ export default async function ParcelOwnershipPage({
       <p className="notice">
         <strong>PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE.</strong> {notice}
       </p>
+      <OutcomeNotice params={query} />
 
       <div className="card">
         <h2>Parcel</h2>
@@ -70,7 +169,7 @@ export default async function ParcelOwnershipPage({
           <dt>Registered</dt>
           <dd>{formatDateTime(parcel.registeredAt)}</dd>
           <dt>Ledger status</dt>
-          <dd>{parcel.ledgerStatus} (no blockchain transaction exists before PR1-M7)</dd>
+          <dd>{parcel.ledgerStatus}</dd>
           <dt>Source survey</dt>
           <dd>
             {parcel.sourceSurveyId !== null ? (
@@ -81,6 +180,15 @@ export default async function ParcelOwnershipPage({
           </dd>
         </dl>
       </div>
+
+      {ledger.ok && ledger.data !== null ? (
+        <LedgerCard ledger={ledger.data} parcelId={id} />
+      ) : (
+        <div className="card">
+          <h2>Ledger integrity record</h2>
+          <ApiRefusal status={ledger.status} message={ledger.error} />
+        </div>
+      )}
 
       <div className="card">
         <h2>Ownership interests</h2>

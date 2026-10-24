@@ -127,11 +127,23 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------
-    # Hyperledger Fabric — wired up in PR1-M7
+    # Hyperledger Fabric anchoring (PR1-M7, ADR-0003, ADR-0015)
+    # The API never holds a Fabric identity: it calls the internal adapter.
     # ------------------------------------------------------------------
     fabric_enabled: bool = Field(default=False)
     fabric_channel: str = Field(default="landchannel")
     fabric_chaincode: str = Field(default="landregistry")
+    fabric_adapter_url: str = Field(default="http://fabric-gateway:8080")
+    fabric_adapter_token: SecretStr = Field(default=SecretStr(""))
+    # Durable anchor worker. Backoff: min(base * 2**(attempt-1), cap) seconds,
+    # no jitter (single worker in PR1). After max attempts -> FAILED_PERMANENT
+    # (RETRY_EXHAUSTED); an officer may request a retry.
+    anchor_worker_poll_seconds: float = Field(default=5.0, ge=0.2, le=300)
+    anchor_retry_base_seconds: float = Field(default=5.0, ge=0.1, le=600)
+    anchor_retry_cap_seconds: float = Field(default=300.0, ge=1, le=86_400)
+    anchor_max_attempts: int = Field(default=20, ge=1, le=1000)
+    # Claim lease. A worker that dies mid-attempt loses its claim after this.
+    anchor_lease_seconds: float = Field(default=180.0, ge=10, le=3600)
 
     # ------------------------------------------------------------------
     # Validators
@@ -164,6 +176,17 @@ class Settings(BaseSettings):
             raise ValueError(
                 "gis_measurement_zone_min_lon must be less than gis_measurement_zone_max_lon."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _fabric_adapter_token_when_enabled(self) -> Settings:
+        """An enabled ledger needs a real adapter token; never a guessable default."""
+        if self.fabric_enabled and len(self.fabric_adapter_token.get_secret_value()) < 24:
+            raise ValueError(
+                "FABRIC_ENABLED=true requires FABRIC_ADAPTER_TOKEN of at least 24 characters."
+            )
+        if self.anchor_retry_cap_seconds < self.anchor_retry_base_seconds:
+            raise ValueError("anchor_retry_cap_seconds must be >= anchor_retry_base_seconds.")
         return self
 
     @field_validator("public_owner_name_disclosure")

@@ -1,0 +1,162 @@
+# =============================================================================
+#  SL-DLRBVP PR1 — channel configuration for the DEVELOPMENT Fabric network
+#
+#  PROTOTYPE ONLY (ADR-0003). One application channel `landchannel` with two
+#  synthetic peer organisations and a single Raft orderer. The orderer uses the
+#  channel participation API (no system channel).
+#
+#  Paths are inside the fabric-tools container, where the crypto volume is
+#  mounted at /fabric.
+# =============================================================================
+Organizations:
+  - &OrdererOrg
+    Name: OrdererOrg
+    ID: OrdererMSP
+    MSPDir: /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrdererMSP.admin')"
+    OrdererEndpoints:
+      - orderer.sl-dlrbvp.local:7050
+
+  - &NLA
+    Name: NLAMSP
+    ID: NLAMSP
+    MSPDir: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('NLAMSP.admin', 'NLAMSP.peer', 'NLAMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('NLAMSP.admin', 'NLAMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('NLAMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('NLAMSP.peer')"
+    # Anchor peers are part of the genesis block so cross-organisation
+    # discovery (needed for AND-endorsement through the gateway) works
+    # without a separate channel config update.
+    AnchorPeers:
+      - Host: peer0.nla.sl-dlrbvp.local
+        Port: 7051
+
+  - &DLA
+    Name: DLAMSP
+    ID: DLAMSP
+    MSPDir: /fabric/organizations/peerOrganizations/dla.sl-dlrbvp.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('DLAMSP.admin', 'DLAMSP.peer', 'DLAMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('DLAMSP.admin', 'DLAMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('DLAMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('DLAMSP.peer')"
+    AnchorPeers:
+      - Host: peer0.dla.sl-dlrbvp.local
+        Port: 7051
+
+Capabilities:
+  Channel: &ChannelCapabilities
+    V2_0: true
+  Orderer: &OrdererCapabilities
+    V2_0: true
+  Application: &ApplicationCapabilities
+    V2_5: true
+
+Application: &ApplicationDefaults
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    # With two organisations, MAJORITY means both must approve a chaincode
+    # definition and both must endorse by default.
+    LifecycleEndorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+    Endorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+  Capabilities:
+    <<: *ApplicationCapabilities
+
+Orderer: &OrdererDefaults
+  Addresses:
+    - orderer.sl-dlrbvp.local:7050
+  BatchTimeout: 1s
+  BatchSize:
+    MaxMessageCount: 10
+    AbsoluteMaxBytes: 10 MB
+    PreferredMaxBytes: 512 KB
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    BlockValidation:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+
+Channel: &ChannelDefaults
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+  Capabilities:
+    <<: *ChannelCapabilities
+
+Profiles:
+  LandChannel:
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      OrdererType: etcdraft
+      EtcdRaft:
+        Consenters:
+          - Host: orderer.sl-dlrbvp.local
+            Port: 7050
+            ClientTLSCert: /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/tls/server.crt
+            ServerTLSCert: /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/tls/server.crt
+      Organizations:
+        - *OrdererOrg
+      Capabilities: *OrdererCapabilities
+    Application:
+      <<: *ApplicationDefaults
+      Organizations:
+        - *NLA
+        - *DLA
+      Capabilities: *ApplicationCapabilities

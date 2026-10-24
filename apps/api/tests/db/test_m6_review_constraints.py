@@ -381,14 +381,40 @@ class TestRegistrationIntegrity:
         )
         assert sqlstate(exc) in ("23514", "23505")
 
-    async def test_ledger_status_is_not_anchored_only(self, seeded: AsyncConnection) -> None:
+    async def test_ledger_status_cannot_be_set_without_an_anchor_record(
+        self, seeded: AsyncConnection
+    ) -> None:
+        # Updated in PR1-M7: the domain widened to six states (0010), but a parcel
+        # can still never claim a ledger state that no anchor record backs.
         ids = await _register(seeded)
         exc = await expect_db_error(
             seeded,
             "UPDATE parcels SET ledger_status = 'ANCHORED' WHERE id = CAST(:p AS uuid)",
             {"p": ids["parcel"]},
         )
-        assert (sqlstate(exc), constraint(exc)) == ("23514", "parcels_ledger_status")
+        assert sqlstate(exc) == "55000"
+        # An unknown value is refused too (by the mirror trigger, which runs
+        # before the CHECK); the CHECK itself names exactly the six M7 states.
+        exc = await expect_db_error(
+            seeded,
+            "UPDATE parcels SET ledger_status = 'CONFIRMED' WHERE id = CAST(:p AS uuid)",
+            {"p": ids["parcel"]},
+        )
+        assert sqlstate(exc) in ("55000", "23514")
+        definition = await scalar(
+            seeded,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'parcels_ledger_status'",
+        )
+        for state in (
+            "NOT_ANCHORED",
+            "PENDING",
+            "SUBMITTED",
+            "ANCHORED",
+            "FAILED_RETRYABLE",
+            "FAILED_PERMANENT",
+        ):
+            assert f"'{state}'" in definition, state
 
     async def test_registration_provenance_is_immutable(self, seeded: AsyncConnection) -> None:
         ids = await _register(seeded)
@@ -435,11 +461,15 @@ class TestRegistrationIntegrity:
             "ownership_interests_initial_registration_decision",
         )
 
-    async def test_no_certificate_or_ledger_tables_exist_before_m7_m8(
+    async def test_no_certificate_or_transfer_tables_exist_before_m8_m9(
         self, conn: AsyncConnection
     ) -> None:
-        for table in ("certificates", "ledger_transactions", "blockchain_anchors", "transfers"):
+        # Updated in PR1-M7: the M7 anchoring tables now exist by design; the
+        # certificate (M8) and transfer (M9) tables still must not.
+        for table in ("certificates", "certificate_verifications", "transfers", "qr_codes"):
             assert await scalar(conn, "SELECT to_regclass(:t)", {"t": table}) is None, table
+        for table in ("registration_anchors", "blockchain_transactions"):
+            assert await scalar(conn, "SELECT to_regclass(:t)", {"t": table}) is not None, table
 
     async def test_audit_events_are_append_only(self, seeded: AsyncConnection) -> None:
         audit = await scalar(

@@ -288,7 +288,15 @@ services:
       APPLICATION_REQUIRED_DOCUMENT_TYPES: ${APPLICATION_REQUIRED_DOCUMENT_TYPES:-PROOF_OF_CLAIM}
 
       PUBLIC_OWNER_NAME_DISCLOSURE: ${PUBLIC_OWNER_NAME_DISCLOSURE:-MASKED}
+
+      # --- Hyperledger Fabric anchoring (PR1-M7, ADR-0015) ---
+      # The API never holds a Fabric identity. It talks to the internal
+      # adapter, which is the only holder of the development client identity.
       FABRIC_ENABLED: ${FABRIC_ENABLED:-false}
+      FABRIC_ADAPTER_URL: ${FABRIC_ADAPTER_URL:-http://fabric-gateway:8080}
+      FABRIC_ADAPTER_TOKEN: ${FABRIC_ADAPTER_TOKEN:-}
+      FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
+      FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
 
       # PROTOTYPE ONLY. Lets readiness mint a real token and prove the realm is
       # actually usable rather than merely running — the gap that blocked
@@ -400,6 +408,277 @@ services:
       start_period: 20s
     networks: [sl-dlrbvp]
 
+  # ===========================================================================
+  #  Hyperledger Fabric DEVELOPMENT network (PR1-M7, ADR-0003, ADR-0015)
+  #
+  #  PROTOTYPE ONLY. Two SYNTHETIC organisations (Prototype National Land
+  #  Authority, Prototype District Land Authority), one Raft orderer, one
+  #  channel `landchannel`. Development identities from cryptogen live in the
+  #  `sl-dlrbvp-fabric-crypto` volume, never in the repository. No Fabric port
+  #  is published to the host. Lifecycle: blockchain/scripts/fabric_network.py
+  #
+  #  PostgreSQL stays the system of record. Fabric holds hash-only evidence.
+  # ===========================================================================
+
+  # One-shot: generate development crypto + genesis block if absent. Keeps
+  # existing material, so `up` never invalidates a running ledger.
+  fabric-crypto-init:
+    image: hyperledger/fabric-tools:2.5.16@sha256:1d163b2513453637c2eb8ffe00bfb367f6edb2fb824604818f30646f552c9f42
+    container_name: sl-dlrbvp-fabric-crypto-init
+    profiles: ['fabric']
+    restart: 'no'
+    entrypoint: ['/bin/bash', '/scripts/generate-crypto.sh']
+    environment: &fabric-tools-env
+      FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
+      FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
+      FABRIC_LOGGING_SPEC: WARNING
+    volumes: &fabric-tools-volumes
+      - fabric-crypto:/fabric
+      - ./blockchain/network:/config:ro
+      - ./blockchain/scripts/in-container:/scripts:ro
+    networks: [sl-dlrbvp]
+
+  # Administrative CLI (channel, deploy, status, self-test). Not started by
+  # `up`; used through `docker compose run --rm fabric-tools ...`. Holds the
+  # organisation ADMIN identities, which never leave this container.
+  fabric-tools:
+    image: hyperledger/fabric-tools:2.5.16@sha256:1d163b2513453637c2eb8ffe00bfb367f6edb2fb824604818f30646f552c9f42
+    profiles: ['fabric-tools']
+    restart: 'no'
+    entrypoint: ['/bin/bash']
+    environment: *fabric-tools-env
+    volumes: *fabric-tools-volumes
+    networks: [sl-dlrbvp]
+
+  fabric-orderer:
+    image: hyperledger/fabric-orderer:2.5.16@sha256:e322c57331d37e0a35ffae3cb3d3265a0e852211c0f801f2514cc15b964ffc93
+    container_name: sl-dlrbvp-fabric-orderer
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      FABRIC_LOGGING_SPEC: INFO
+      ORDERER_GENERAL_LISTENADDRESS: 0.0.0.0
+      ORDERER_GENERAL_LISTENPORT: '7050'
+      ORDERER_GENERAL_LOCALMSPID: OrdererMSP
+      ORDERER_GENERAL_LOCALMSPDIR: /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/msp
+      ORDERER_GENERAL_TLS_ENABLED: 'true'
+      ORDERER_GENERAL_TLS_PRIVATEKEY: &orderer-tls-key /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/tls/server.key
+      ORDERER_GENERAL_TLS_CERTIFICATE: &orderer-tls-cert /fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/tls/server.crt
+      ORDERER_GENERAL_TLS_ROOTCAS: &orderer-tls-ca '[/fabric/organizations/ordererOrganizations/sl-dlrbvp.local/orderers/orderer.sl-dlrbvp.local/tls/ca.crt]'
+      ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE: *orderer-tls-cert
+      ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY: *orderer-tls-key
+      ORDERER_GENERAL_CLUSTER_ROOTCAS: *orderer-tls-ca
+      # Channel participation API: no system channel, channels joined via osnadmin.
+      ORDERER_GENERAL_BOOTSTRAPMETHOD: none
+      ORDERER_CHANNELPARTICIPATION_ENABLED: 'true'
+      ORDERER_ADMIN_TLS_ENABLED: 'true'
+      ORDERER_ADMIN_TLS_CERTIFICATE: *orderer-tls-cert
+      ORDERER_ADMIN_TLS_PRIVATEKEY: *orderer-tls-key
+      ORDERER_ADMIN_TLS_ROOTCAS: *orderer-tls-ca
+      ORDERER_ADMIN_TLS_CLIENTROOTCAS: *orderer-tls-ca
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:7053
+      ORDERER_FILELEDGER_LOCATION: /var/hyperledger/production/orderer
+    volumes:
+      - fabric-crypto:/fabric:ro
+      - fabric-orderer-data:/var/hyperledger/production/orderer
+    depends_on:
+      fabric-crypto-init:
+        condition: service_completed_successfully
+    networks:
+      sl-dlrbvp:
+        aliases: [orderer.sl-dlrbvp.local]
+
+  fabric-couchdb-nla:
+    image: couchdb:3.4.2@sha256:2817ad50b5c5cf7461f5963670466197426605a790a19a6208068c509a2d8a59
+    container_name: sl-dlrbvp-fabric-couchdb-nla
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment: &fabric-couchdb-env
+      COUCHDB_USER: ${FABRIC_COUCHDB_USER:-fabric_state}
+      COUCHDB_PASSWORD: ${FABRIC_COUCHDB_PASSWORD:?FABRIC_COUCHDB_PASSWORD is required for the fabric profile - see .env.example}
+    volumes:
+      - fabric-couchdb-nla-data:/opt/couchdb/data
+    healthcheck: &fabric-couchdb-health
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:5984/_up > /dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks: [sl-dlrbvp]
+
+  fabric-couchdb-dla:
+    image: couchdb:3.4.2@sha256:2817ad50b5c5cf7461f5963670466197426605a790a19a6208068c509a2d8a59
+    container_name: sl-dlrbvp-fabric-couchdb-dla
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment: *fabric-couchdb-env
+    volumes:
+      - fabric-couchdb-dla-data:/opt/couchdb/data
+    healthcheck: *fabric-couchdb-health
+    networks: [sl-dlrbvp]
+
+  fabric-peer-nla:
+    image: hyperledger/fabric-peer:2.5.16@sha256:09ee75042de9983bfde31ca88a5bf033386351f10a990e4c48264ee50172dee0
+    container_name: sl-dlrbvp-fabric-peer-nla
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      # nodeCmd prints the merged core.yaml + environment at INFO on every start,
+      # which includes the CouchDB password. Found by secret-audit.ps1 (PR1-M7).
+      FABRIC_LOGGING_SPEC: nodeCmd=warning:info
+      CORE_PEER_ID: peer0.nla.sl-dlrbvp.local
+      CORE_PEER_ADDRESS: peer0.nla.sl-dlrbvp.local:7051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:7051
+      CORE_PEER_CHAINCODEADDRESS: peer0.nla.sl-dlrbvp.local:7052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:7052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.nla.sl-dlrbvp.local:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.nla.sl-dlrbvp.local:7051
+      CORE_PEER_LOCALMSPID: NLAMSP
+      CORE_PEER_MSPCONFIGPATH: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/peers/peer0.nla.sl-dlrbvp.local/msp
+      CORE_PEER_TLS_ENABLED: 'true'
+      CORE_PEER_TLS_CERT_FILE: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/peers/peer0.nla.sl-dlrbvp.local/tls/server.crt
+      CORE_PEER_TLS_KEY_FILE: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/peers/peer0.nla.sl-dlrbvp.local/tls/server.key
+      CORE_PEER_TLS_ROOTCERT_FILE: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/peers/peer0.nla.sl-dlrbvp.local/tls/ca.crt
+      CORE_PEER_GATEWAY_ENABLED: 'true'
+      CORE_PEER_PROFILE_ENABLED: 'false'
+      # Chaincode runs as a service in fabric-chaincode (built-in ccaas
+      # builder); the peer never needs the Docker socket.
+      CHAINCODE_AS_A_SERVICE_BUILDER_CONFIG: '{"peername":"peer0nla"}'
+      CORE_CHAINCODE_EXECUTETIMEOUT: 60s
+      CORE_LEDGER_STATE_STATEDATABASE: CouchDB
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: fabric-couchdb-nla:5984
+      CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME: ${FABRIC_COUCHDB_USER:-fabric_state}
+      CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD: ${FABRIC_COUCHDB_PASSWORD:?FABRIC_COUCHDB_PASSWORD is required}
+    volumes:
+      - fabric-crypto:/fabric:ro
+      - fabric-peer-nla-data:/var/hyperledger/production
+    depends_on:
+      fabric-crypto-init:
+        condition: service_completed_successfully
+      fabric-couchdb-nla:
+        condition: service_healthy
+    networks:
+      sl-dlrbvp:
+        aliases: [peer0.nla.sl-dlrbvp.local]
+
+  fabric-peer-dla:
+    image: hyperledger/fabric-peer:2.5.16@sha256:09ee75042de9983bfde31ca88a5bf033386351f10a990e4c48264ee50172dee0
+    container_name: sl-dlrbvp-fabric-peer-dla
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      # See fabric-peer-nla: keep the startup config dump (with secrets) out of logs.
+      FABRIC_LOGGING_SPEC: nodeCmd=warning:info
+      CORE_PEER_ID: peer0.dla.sl-dlrbvp.local
+      CORE_PEER_ADDRESS: peer0.dla.sl-dlrbvp.local:7051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:7051
+      CORE_PEER_CHAINCODEADDRESS: peer0.dla.sl-dlrbvp.local:7052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:7052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.dla.sl-dlrbvp.local:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.dla.sl-dlrbvp.local:7051
+      CORE_PEER_LOCALMSPID: DLAMSP
+      CORE_PEER_MSPCONFIGPATH: /fabric/organizations/peerOrganizations/dla.sl-dlrbvp.local/peers/peer0.dla.sl-dlrbvp.local/msp
+      CORE_PEER_TLS_ENABLED: 'true'
+      CORE_PEER_TLS_CERT_FILE: /fabric/organizations/peerOrganizations/dla.sl-dlrbvp.local/peers/peer0.dla.sl-dlrbvp.local/tls/server.crt
+      CORE_PEER_TLS_KEY_FILE: /fabric/organizations/peerOrganizations/dla.sl-dlrbvp.local/peers/peer0.dla.sl-dlrbvp.local/tls/server.key
+      CORE_PEER_TLS_ROOTCERT_FILE: /fabric/organizations/peerOrganizations/dla.sl-dlrbvp.local/peers/peer0.dla.sl-dlrbvp.local/tls/ca.crt
+      CORE_PEER_GATEWAY_ENABLED: 'true'
+      CORE_PEER_PROFILE_ENABLED: 'false'
+      CHAINCODE_AS_A_SERVICE_BUILDER_CONFIG: '{"peername":"peer0dla"}'
+      CORE_CHAINCODE_EXECUTETIMEOUT: 60s
+      CORE_LEDGER_STATE_STATEDATABASE: CouchDB
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: fabric-couchdb-dla:5984
+      CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME: ${FABRIC_COUCHDB_USER:-fabric_state}
+      CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD: ${FABRIC_COUCHDB_PASSWORD:?FABRIC_COUCHDB_PASSWORD is required}
+    volumes:
+      - fabric-crypto:/fabric:ro
+      - fabric-peer-dla-data:/var/hyperledger/production
+    depends_on:
+      fabric-crypto-init:
+        condition: service_completed_successfully
+      fabric-couchdb-dla:
+        condition: service_healthy
+    networks:
+      sl-dlrbvp:
+        aliases: [peer0.dla.sl-dlrbvp.local]
+
+  # landregistry chaincode, run as a service. Both peers connect to it; it
+  # waits until `fabric_network.py deploy` has published the package ID.
+  fabric-chaincode:
+    build:
+      context: ./blockchain/chaincode/landregistry
+      dockerfile: Dockerfile
+    image: sl-dlrbvp/landregistry-chaincode:1.0.0
+    container_name: sl-dlrbvp-fabric-chaincode
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    volumes:
+      - fabric-crypto:/fabric:ro
+    depends_on:
+      fabric-crypto-init:
+        condition: service_completed_successfully
+    networks:
+      sl-dlrbvp:
+        aliases: [landregistry-cc.sl-dlrbvp.local]
+
+  # Internal Fabric Gateway adapter (ADR-0015). The ONLY holder of the
+  # application identity (User1@nla). No host port.
+  fabric-gateway:
+    build:
+      context: ./blockchain/gateway
+      dockerfile: Dockerfile
+    image: sl-dlrbvp/fabric-gateway-adapter:0.1.0
+    container_name: sl-dlrbvp-fabric-gateway
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    environment:
+      FABRIC_ADAPTER_TOKEN: ${FABRIC_ADAPTER_TOKEN:?FABRIC_ADAPTER_TOKEN is required for the fabric profile - see .env.example}
+      FABRIC_PEER_ENDPOINT: peer0.nla.sl-dlrbvp.local:7051
+      FABRIC_PEER_HOST_ALIAS: peer0.nla.sl-dlrbvp.local
+      FABRIC_TLS_CA_FILE: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/peers/peer0.nla.sl-dlrbvp.local/tls/ca.crt
+      FABRIC_CERT_FILE: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/users/User1@nla.sl-dlrbvp.local/msp/signcerts/User1@nla.sl-dlrbvp.local-cert.pem
+      FABRIC_KEY_DIR: /fabric/organizations/peerOrganizations/nla.sl-dlrbvp.local/users/User1@nla.sl-dlrbvp.local/msp/keystore
+      FABRIC_MSP_ID: NLAMSP
+      FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
+      FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
+    volumes:
+      - fabric-crypto:/fabric:ro
+    depends_on:
+      fabric-peer-nla:
+        condition: service_started
+    networks: [sl-dlrbvp]
+
+  # Durable anchoring worker (PR1-M7). Same image as the API. Discovers
+  # REGISTERED parcels that are not anchored, claims work from PostgreSQL with
+  # a lease, reconciles against the ledger before every submit.
+  anchor-worker:
+    image: sl-dlrbvp/api:0.1.0
+    container_name: sl-dlrbvp-anchor-worker
+    profiles: ['fabric']
+    <<: [*restart-policy, *default-logging]
+    command: ['python', '-m', 'app.workers.anchor_worker']
+    # The API image's HTTP healthcheck does not apply: the worker serves no
+    # HTTP. Its liveness is visible in its log and in registration_anchors.
+    healthcheck:
+      disable: true
+    environment:
+      <<: *db-env
+      API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
+      API_LOG_FORMAT: ${API_LOG_FORMAT:-json}
+      FABRIC_ENABLED: ${FABRIC_ENABLED:-false}
+      FABRIC_ADAPTER_URL: ${FABRIC_ADAPTER_URL:-http://fabric-gateway:8080}
+      FABRIC_ADAPTER_TOKEN: ${FABRIC_ADAPTER_TOKEN:?FABRIC_ADAPTER_TOKEN is required}
+      FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
+      FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
+      ANCHOR_WORKER_POLL_SECONDS: ${ANCHOR_WORKER_POLL_SECONDS:-5}
+    # No depends_on postgis: that service is in the `core` profile, and a
+    # cross-profile dependency makes `--profile fabric` alone invalid. The
+    # worker waits for the database and the schema revision itself.
+    depends_on:
+      fabric-gateway:
+        condition: service_started
+    networks: [sl-dlrbvp]
+
 networks:
   sl-dlrbvp:
     name: sl-dlrbvp-network
@@ -410,3 +689,17 @@ volumes:
     name: sl-dlrbvp-postgis-data
   objectstore-data:
     name: sl-dlrbvp-objectstore-data
+  # Fabric development material and ledgers. `fabric_network.py reset`
+  # removes ALL of these (destroys the development ledger).
+  fabric-crypto:
+    name: sl-dlrbvp-fabric-crypto
+  fabric-orderer-data:
+    name: sl-dlrbvp-fabric-orderer-data
+  fabric-peer-nla-data:
+    name: sl-dlrbvp-fabric-peer-nla-data
+  fabric-peer-dla-data:
+    name: sl-dlrbvp-fabric-peer-dla-data
+  fabric-couchdb-nla-data:
+    name: sl-dlrbvp-fabric-couchdb-nla-data
+  fabric-couchdb-dla-data:
+    name: sl-dlrbvp-fabric-couchdb-dla-data

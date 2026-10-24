@@ -36,6 +36,14 @@ Last updated: 2026-10-23 (PR1-M5 completion sweep)
 | Live camera capture | ⛔ **Deferred** | ⛔ **Deferred** | VisionCamera 5 / Nitro stack removed; photo surface takes a durable file URI |
 | Location permission prompt | ⚠️ **Not run** | ⚠️ **Not run** | `ACCESS_FINE_LOCATION` declared; iOS usage strings present |
 
+### PR1-M7 ledger anchoring
+
+M7 adds **no mobile code**. Ledger anchoring is server-side (API, anchor worker, Fabric)
+and officer/admin views are web-only. The citizen application response gains an optional
+`integrityRecordLabel` string; the shared mobile client ignores unknown fields and does
+not display it yet. Native status is unchanged: `ANDROID NATIVE FIELD VALIDATION PENDING`,
+`IOS DEVICE VALIDATION PENDING`.
+
 ### PR1-M6 citizen status changes
 
 M6 adds no officer workflow to mobile (officer review is web-only). The shared citizen

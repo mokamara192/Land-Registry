@@ -67,16 +67,17 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M4 | Citizen registration | **COMPLETE** — verified citizen-owned draft, private document and idempotent submission workflow; no M5/M6/M7 work |
 | PR1-M5 | Surveyor mobile workflow (offline) | **COMPLETE** — verified assigned-survey download, encrypted offline store, ordered idempotent point/photo/submit outbox and server-side PostGIS submission to `SUBMITTED_FOR_REVIEW`; evidence and baseline SHA in [`PR1-M5-COMPLETION.md`](docs/prototype/PR1-M5-COMPLETION.md). Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING` |
 | PR1-M6 | Officer review, survey acceptance & prototype registration | **COMPLETE** — officer review queue and web portal, survey accept / correct / reject, atomic registration (decision, `REGISTERED` parcel, initial ownership, history) with a registration-time PostGIS conflict check, `NOT_ANCHORED` until M7; workflow in [`PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md), evidence in [`PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md). No Fabric, certificate, QR or transfer |
-| PR1-M7 | Blockchain | Not started |
+| PR1-M7 | Blockchain | **COMPLETE** — real **development** Hyperledger Fabric 2.5 network (two synthetic orgs, single Raft orderer, `landchannel`; not a production topology), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), hash-only registration anchors with a durable worker, reconciliation and verification; evidence in [`PR1-M7-COMPLETION.md`](docs/prototype/PR1-M7-COMPLETION.md). No certificate, QR or transfer |
 | PR1-M8 | Certificates & verification | Not started |
 | PR1-M9 | Ownership transfer | Not started |
 | PR1-M10 | Testing & demo readiness | Not started |
 
 Implemented so far: the development stack and health checks (M1), authentication and
-role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundation, and
-the verified PR1-M4 citizen application/document workflow. M4 supports only applications:
-it does not create a registered parcel, ownership interest, certificate, survey assignment
-or blockchain transaction.
+role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundation, the
+M4 citizen application/document workflow, the M5 offline surveyor workflow, M6 officer
+review and prototype registration, and M7 hash-only anchoring of registrations on a
+development Hyperledger Fabric network. Anchoring is integrity evidence for synthetic
+records; it does not register land. No certificate, QR code or transfer exists yet.
 
 **PR1 limitation:** the web session store is process-local memory and is valid only for
 the single-process prototype deployment. It is not production-ready
@@ -115,8 +116,18 @@ Synthetic test accounts are listed in
 [`infrastructure/docker/keycloak/README.md`](infrastructure/docker/keycloak/README.md);
 their shared password is `KEYCLOAK_DEMO_USER_PASSWORD` in your `.env`.
 
-Hyperledger Fabric is a separate `fabric` compose profile and is not needed before
-PR1-M7, so `blockchain_fabric` reports *skipped* in readiness.
+Hyperledger Fabric (PR1-M7) is a separate `fabric` compose profile. The core profile
+never starts or depends on it; with `FABRIC_ENABLED=false` readiness reports
+`blockchain_fabric` *skipped* and registrations queue as `PENDING`. To run anchoring:
+
+```bash
+python blockchain/scripts/fabric_network.py bootstrap   # network, channel, chaincode, self-test
+# set FABRIC_ENABLED=true in .env
+docker compose --profile core --profile fabric up -d api anchor-worker
+```
+
+See [`docs/blockchain/FABRIC-NETWORK.md`](docs/blockchain/FABRIC-NETWORK.md).
+`fabric_network.py reset --destroy-ledger` destroys the development ledger.
 
 For workspace development (`pnpm install`, typecheck, lint, test, mobile bundling) see the
 setup guide.

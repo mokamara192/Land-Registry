@@ -15,8 +15,12 @@
       - the review queue renders and filters (seeded APP-2026-9960xx cases)
       - start review, survey assignment, survey acceptance and registration
         approval through the portal forms, each re-authorised by the API
-      - the approved case shows a PROTOTYPE registered parcel, NOT_ANCHORED,
-        with a single whole-share initial interest
+      - the approved case shows a PROTOTYPE registered parcel with a single
+        whole-share initial interest
+      - PR1-M7: the parcel is anchored on the REAL development Fabric network
+        (real tx ID + block), verification through the portal reports MATCH,
+        a repeated request is an idempotent replay, the citizen sees only a plain
+        label, and a citizen is refused the ledger API
       - replaying a decision form (same idempotency key) is harmless
       - a stale form is refused with a version conflict
       - a cross-site form POST is refused before reaching the API (CSRF)
@@ -240,7 +244,7 @@ function Api([string] $Token, [string] $Method, [string] $Path, $Json = $null, [
     $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     $parsed = $null
     if ($text) { try { $parsed = $text | ConvertFrom-Json } catch { $parsed = $null } }
-    return [pscustomobject]@{ Status = [int]$response.StatusCode; Data = $parsed }
+    return [pscustomobject]@{ Status = [int]$response.StatusCode; Data = $parsed; Raw = $text }
 }
 
 function New-SubmittedApplication([string] $CitizenToken) {
@@ -299,7 +303,7 @@ function Submit-Survey([string] $SurveyorToken, [string] $SurveyId, $Ring) {
 function Has-Jwt([string] $Html) { return ($Html -match 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}') }
 
 Write-Host ''
-Write-Host 'SL-DLRBVP - PR1-M6 officer portal end-to-end' -ForegroundColor White
+Write-Host 'SL-DLRBVP - PR1-M6/M7 officer portal end-to-end (review, registration, ledger)' -ForegroundColor White
 Write-Host 'PROTOTYPE: synthetic accounts and data. Registered parcels are not legal titles.' -ForegroundColor DarkYellow
 
 $citizenToken = Get-Token $CitizenUser
@@ -397,10 +401,51 @@ $final = Api $officerToken 'GET' "/api/v1/officer/applications/$($app.id)"
 Assert-Condition 'the case is REGISTERED with a linked parcel' ($final.Data.status -eq 'REGISTERED' -and $final.Data.registeredParcelId) "status=$($final.Data.status)"
 if ($final.Data.registeredParcelId) {
     $parcelPage = Send $officer 'GET' "$WebBaseUrl/officer/parcels/$($final.Data.registeredParcelId)"
-    Assert-Condition 'parcel page states PROTOTYPE and NOT_ANCHORED' `
-    ($parcelPage.Status -eq 200 -and $parcelPage.Body -like '*PROTOTYPE*NOT A LEGALLY BINDING LAND TITLE*' -and $parcelPage.Body -like '*NOT_ANCHORED*')
+    # PR1-M7: registration never waits for the ledger, so the page may already show
+    # PENDING or ANCHORED (the worker runs every few seconds). The page must state
+    # the prototype disclaimer and carry the ledger integrity card.
+    Assert-Condition 'parcel page states PROTOTYPE and shows the ledger integrity record' `
+    ($parcelPage.Status -eq 200 -and $parcelPage.Body -like '*PROTOTYPE*NOT A LEGALLY BINDING LAND TITLE*' -and $parcelPage.Body -like '*Ledger integrity record*')
     Assert-Condition 'parcel page shows one whole-share initial interest' ($parcelPage.Body -like '*1/1*' -and $parcelPage.Body -like '*INITIAL_REGISTRATION*')
     Assert-Condition 'parcel HTML carries no JWT' (-not (Has-Jwt $parcelPage.Body))
+
+    # -------------------------------------------------------------------------
+    Write-Heading '2a. PR1-M7 ledger integrity record (real development Fabric network)'
+    $parcelId = $final.Data.registeredParcelId
+    $ledgerApi = Api $officerToken 'GET' "/api/v1/parcels/$parcelId/ledger"
+    Assert-Condition 'ledger status API answers for the officer' ($ledgerApi.Status -eq 200) "status=$($ledgerApi.Status)"
+    $ledgerState = if ($ledgerApi.Status -eq 200) { $ledgerApi.Data.ledgerStatus } else { $null }
+    Assert-Condition 'a newly registered parcel has a real ledger state' ($ledgerState -in @('NOT_ANCHORED', 'PENDING', 'SUBMITTED', 'ANCHORED', 'FAILED_RETRYABLE')) "ledgerStatus=$ledgerState"
+    if ($ledgerState -ne 'ANCHORED') {
+        $ledgerAction = if ($ledgerState -like 'FAILED*') { 'RETRY_ANCHOR' } else { 'REQUEST_ANCHOR' }
+        $requested = Post-Form $officer "/officer/parcels/$parcelId/ledger" @{ action = $ledgerAction }
+        Assert-Condition 'officer can request the integrity record through the portal' ((Get-Outcome $requested) -eq 'result=anchor_requested') (Get-Outcome $requested)
+    }
+    $anchored = $false
+    for ($i = 0; $i -lt 30 -and -not $anchored; $i++) {
+        $poll = Api $officerToken 'GET' "/api/v1/parcels/$parcelId/ledger"
+        if ($poll.Status -eq 200 -and $poll.Data.ledgerStatus -eq 'ANCHORED') { $anchored = $true } else { Start-Sleep -Seconds 2 }
+    }
+    Assert-Condition 'the parcel is ANCHORED on the development ledger' $anchored
+    $ledger = (Api $officerToken 'GET' "/api/v1/parcels/$parcelId/ledger").Data
+    Assert-Condition 'the anchor carries a real 64-hex Fabric transaction ID and a block number' `
+    ($ledger.anchor.fabricTxId -match '^[0-9a-f]{64}$' -and $null -ne $ledger.anchor.blockNumber) "tx=$($ledger.anchor.fabricTxId) block=$($ledger.anchor.blockNumber)"
+    $ledgerPage = Send $officer 'GET' "$WebBaseUrl/officer/parcels/$parcelId"
+    Assert-Condition 'parcel page shows the transaction ID and offers verification' `
+    ($ledgerPage.Body -like "*$($ledger.anchor.fabricTxId)*" -and $ledgerPage.Body -like '*value="VERIFY"*')
+    $crossVerify = Post-Form $officer "/officer/parcels/$parcelId/ledger" @{ action = 'VERIFY' } 'https://attacker.example'
+    Assert-Condition 'cross-site ledger form POST is refused (CSRF)' ($crossVerify.Status -eq 403) "status=$($crossVerify.Status)"
+    $verified = Post-Form $officer "/officer/parcels/$parcelId/ledger" @{ action = 'VERIFY' }
+    Assert-Condition 'verification through the portal reports MATCH' ((Get-Outcome $verified) -eq 'result=verify_match') (Get-Outcome $verified)
+    $replayAnchor = Api $officerToken 'POST' "/api/v1/parcels/$parcelId/ledger/anchor" @{}
+    Assert-Condition 'requesting an anchored parcel again is an idempotent replay' `
+    ($replayAnchor.Status -eq 200 -and $replayAnchor.Data.replayed -eq $true -and $replayAnchor.Data.ledger.anchor.fabricTxId -eq $ledger.anchor.fabricTxId) "status=$($replayAnchor.Status)"
+    Assert-Condition 'ledger card HTML carries no JWT' (-not (Has-Jwt $ledgerPage.Body))
+    $citizenView = Api $citizenToken 'GET' "/api/v1/applications/$($app.id)"
+    Assert-Condition 'the citizen sees a plain integrity label and no transaction ID' `
+    ($citizenView.Status -eq 200 -and $citizenView.Data.integrityRecordLabel -eq 'Integrity record created' -and $citizenView.Raw -notlike "*$($ledger.anchor.fabricTxId)*") "label=$($citizenView.Data.integrityRecordLabel)"
+    $citizenLedger = Api $citizenToken 'GET' "/api/v1/parcels/$parcelId/ledger"
+    Assert-Condition 'a citizen is refused the ledger status API (403)' ($citizenLedger.Status -eq 403) "status=$($citizenLedger.Status)"
 }
 
 # -----------------------------------------------------------------------------

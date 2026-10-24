@@ -103,5 +103,5 @@ async def prototype_info(settings: SettingsDependency) -> PrototypeInfoResponse:
         ),
         publicOwnerNameDisclosure=settings.public_owner_name_disclosure.value,
         fabricEnabled=settings.fabric_enabled,
-        milestone="PR1-M5 — Surveyor offline field workflow",
+        milestone="PR1-M7 — Hyperledger Fabric registration anchoring",
     )

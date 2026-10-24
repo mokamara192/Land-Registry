@@ -61,6 +61,10 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "certificate:issue",
         "transfer:review",
         "transfer:approve",
+        # PR1-M7
+        "blockchain:status_view",
+        "blockchain:anchor_request",
+        "blockchain:verify",
     },
     "district_admin": {
         "district:caseload_manage",
@@ -69,6 +73,9 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "district:map_view",
         "district:report_view",
         "audit:view_district",
+        # PR1-M7: may see and verify, not request anchoring
+        "blockchain:status_view",
+        "blockchain:verify",
     },
     "national_admin": {
         "user:manage",
@@ -79,6 +86,9 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:tx_view",
         "audit:view_national",
         "report:view_national",
+        "blockchain:status_view",
+        "blockchain:anchor_request",
+        "blockchain:verify",
     },
 }
 
@@ -98,6 +108,11 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "user:manage",
         "role:manage",
         "audit:view_national",
+        # PR1-M7: citizens see a plain status label only, never ledger operations
+        "blockchain:status_view",
+        "blockchain:anchor_request",
+        "blockchain:verify",
+        "blockchain:tx_view",
     },
     "surveyor": {
         # A surveyor may capture a survey but never approve one.
@@ -110,6 +125,10 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "user:manage",
         "role:manage",
         "audit:view_national",
+        "blockchain:status_view",
+        "blockchain:anchor_request",
+        "blockchain:verify",
+        "blockchain:tx_view",
     },
     "land_officer": {
         # An officer processes cases; national administration is separate.
@@ -131,6 +150,7 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "audit:view_national",
         "report:view_national",
         "blockchain:tx_view",
+        "blockchain:anchor_request",
     },
     "national_admin": {
         # A national administrator configures the system; they do not perform

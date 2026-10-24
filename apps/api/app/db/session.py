@@ -47,6 +47,13 @@ def get_engine() -> AsyncEngine:
     return _engine
 
 
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    """The process-wide session factory (workers open their own sessions)."""
+    if _session_factory is None:
+        raise RuntimeError("Session factory not initialised. Call init_engine() at startup.")
+    return _session_factory
+
+
 async def dispose_engine() -> None:
     """Release pooled connections on shutdown."""
     global _engine, _session_factory

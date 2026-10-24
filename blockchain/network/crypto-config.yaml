@@ -1,0 +1,43 @@
+# =============================================================================
+#  SL-DLRBVP PR1 — Hyperledger Fabric DEVELOPMENT identities (cryptogen)
+#
+#  PROTOTYPE ONLY. Generates locally created test certificates and keys for a
+#  development network (ADR-0003, ADR-0015). The organisations are SYNTHETIC
+#  prototype organisations. They are NOT real Sierra Leone government bodies or
+#  nodes, and nothing signed with this material has any legal effect.
+#
+#  Output goes to the `sl-dlrbvp-fabric-crypto` Docker volume, never into the
+#  repository. Regenerating it (reset) invalidates the existing ledger.
+# =============================================================================
+OrdererOrgs:
+  - Name: PrototypeOrderer
+    Domain: sl-dlrbvp.local
+    EnableNodeOUs: true
+    Specs:
+      - Hostname: orderer
+        SANS:
+          - orderer.sl-dlrbvp.local
+
+PeerOrgs:
+  # Prototype National Land Authority (synthetic). Holds the application client
+  # identity used by the backend adapter.
+  - Name: PrototypeNationalLandAuthority
+    Domain: nla.sl-dlrbvp.local
+    EnableNodeOUs: true
+    Template:
+      Count: 1
+      SANS:
+        - peer0.nla.sl-dlrbvp.local
+    Users:
+      Count: 1
+
+  # Prototype District Land Authority (synthetic). Second endorsing organisation.
+  - Name: PrototypeDistrictLandAuthority
+    Domain: dla.sl-dlrbvp.local
+    EnableNodeOUs: true
+    Template:
+      Count: 1
+      SANS:
+        - peer0.dla.sl-dlrbvp.local
+    Users:
+      Count: 1

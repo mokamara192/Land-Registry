@@ -291,7 +291,25 @@ def run(args: argparse.Namespace) -> int:
             "disclaimer states the prototype has no legal effect",
             "NOT A LEGALLY BINDING LAND TITLE" in str(b.get("disclaimer", "")),
         )
-        report.check("Fabric is disabled before PR1-M7", b.get("fabricEnabled") is False)
+        # PR1-M7: Fabric may be enabled or not, but the ledger is never a required
+        # readiness dependency, and when enabled it must actually answer.
+        fabric = next(
+            (
+                c
+                for c in (_get(ready.body, "checks") or [])
+                if isinstance(c, dict) and c.get("name") == "blockchain_fabric"
+            ),
+            None,
+        )
+        fabric_status = fabric.get("status") if isinstance(fabric, dict) else None
+        expected = "up" if b.get("fabricEnabled") is True else "skipped"
+        report.check(
+            "Fabric ledger state matches FABRIC_ENABLED and is optional (PR1-M7)",
+            isinstance(fabric, dict)
+            and fabric.get("required") is False
+            and fabric_status == expected,
+            f"fabricEnabled={b.get('fabricEnabled')}, blockchain_fabric={fabric_status}",
+        )
     else:
         report.check("prototype-info endpoint responded", False, f"status={info.status}")
 

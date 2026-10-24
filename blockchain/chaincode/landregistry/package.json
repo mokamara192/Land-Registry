@@ -1,0 +1,24 @@
+{
+  "name": "landregistry-chaincode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SL-DLRBVP PR1 landregistry chaincode: hash-only registration anchors. PROTOTYPE ONLY; synthetic data; no legal effect.",
+  "license": "UNLICENSED",
+  "main": "dist/src/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"dist/test/**/*.test.js\"",
+    "start:server": "fabric-chaincode-node server --chaincode-address=$CHAINCODE_SERVER_ADDRESS --chaincode-id=$CHAINCODE_ID"
+  },
+  "dependencies": {
+    "fabric-contract-api": "2.5.8",
+    "fabric-shim": "2.5.8"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

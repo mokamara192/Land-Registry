@@ -34,6 +34,7 @@ from app.schemas.applications import (
     DocumentUploadResponse,
 )
 from app.services import applications
+from app.services.anchoring import citizen_ledger_label
 from app.services.authorization import Capability
 from app.services.workflow import citizen_label
 
@@ -111,6 +112,9 @@ def _application(
         updatedAt=app.updated_at,
         statusLabel=citizen_label(app.status),
         registeredParcelRef=app.registered_parcel_ref,
+        integrityRecordLabel=citizen_ledger_label(app.registered_parcel_ledger_status)
+        if app.registered_parcel_ledger_status is not None
+        else None,
         # Only the citizen-facing registration rejection reason, never internal notes.
         decisionReason=app.rejection_reason if app.status == "REJECTED" else None,
         documents=[_document(document) for document in documents],

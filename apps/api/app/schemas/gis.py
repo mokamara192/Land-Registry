@@ -16,6 +16,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.blockchain import LedgerStatus
+
 SYNTHETIC_NOTICE = (
     "PROTOTYPE — synthetic cadastral data. Parcels, boundaries and measurements have "
     "no legal effect, and spatial relationships are facts, not legal findings."
@@ -158,10 +160,13 @@ class ParcelResponse(_Response):
     )
     source_survey_id: UUID | None = Field(default=None, alias="sourceSurveyId")
     registered_at: datetime | None = Field(default=None, alias="registeredAt")
-    ledger_status: Literal["NOT_ANCHORED"] = Field(
+    ledger_status: LedgerStatus = Field(
         default="NOT_ANCHORED",
         alias="ledgerStatus",
-        description="Blockchain anchoring is PR1-M7. Until then every parcel is NOT_ANCHORED.",
+        description=(
+            "PR1-M7 ledger anchoring state (hash-only integrity evidence). A parcel is "
+            "REGISTERED in PostgreSQL whatever this value is."
+        ),
     )
     notice: str = SYNTHETIC_NOTICE
 

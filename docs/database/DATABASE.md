@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete.
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete.
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -211,7 +211,7 @@ existed.
 | `surveys` | `CORRECTION_REQUESTED` state; decided ⇒ submitted; one `ACCEPTED` survey per application; one successor per survey. `sl_surveys_m5_guard` allows `SUBMITTED_FOR_REVIEW` → decision only with a matching `survey_reviews` row at the same capture version; decided surveys are final |
 | `survey_reviews` (new) | One append-only decision per survey revision. `ACCEPTED` ⇔ `accepted_geometry` (valid, copied in SQL from `draft_geometry`) with area/perimeter/SRID; reason required for reject/correction; successor only for correction; idempotency key + request SHA-256 |
 | `registration_decisions` (new) | One append-only decision per application. `APPROVED` requires review, survey, parcel, interest type and final validation report; `REJECTED` forbids parcel/interest and requires a reason |
-| `parcels` | `registered_at`, `registered_by_subject` (both or neither), `ledger_status` CHECK = `NOT_ANCHORED` only (M7 widens it); unique `registration_application_id` and `source_survey_id`; `parcels_06_registration_guard` makes registration provenance immutable without rewriting the M3 guard |
+| `parcels` | `registered_at`, `registered_by_subject` (both or neither), `ledger_status` CHECK = `NOT_ANCHORED` only (widened by M7 `0010`, below); unique `registration_application_id` and `source_survey_id`; `parcels_06_registration_guard` makes registration provenance immutable without rewriting the M3 guard |
 | `ownership_interests` | `registration_decision_id` (only for `INITIAL_REGISTRATION`), immutable through the interest guard |
 | `application_events` | Extended (not duplicated) with `from_status`, `to_status`, `actor_capability`, `reason`, `survey_id`, `parcel_id`, `txid`; deferred constraint trigger `registration_applications_history_required` refuses a post-submission status change with no matching transition row in the same transaction (ADR-0014) |
 | `audit_events` (new) | Append-only officer audit, no foreign keys so denials of guessed ids are kept; bounded details (ADR-0014) |
@@ -238,3 +238,28 @@ reached through the guarded transitions with its history rows:
 
 Seed documents are metadata only (no stored object), seeded validation reports say
 `NOT_EVALUATED`, and seeded decisions have no `audit_events` rows.
+
+### M7 ledger anchoring
+
+Forward-only Alembic `0010_m7_fabric_anchoring` (downgrade refuses: snapshots and the
+attempt log are evidence of real ledger transactions). Additive; **no backfill** — the
+anchor worker creates snapshots for existing `REGISTERED` parcels.
+
+| Change | Purpose / principal constraints |
+|---|---|
+| `registration_anchors` (new) | One immutable anchoring snapshot per registration decision plus its delivery state. Unique `anchor_key` (`'reg:v1:' ‖ decision`), unique decision, one `INITIAL_REGISTRATION` per parcel. `canonical_payload`, `ownership_state_canonical`, `payload_sha256`, `geometry_sha256`, `ownership_state_sha256`, `ledger_input` (exact chaincode argument), channel/chaincode/function. CHECKs recompute both document hashes in SQL. Status `PENDING`/`SUBMITTED`/`ANCHORED`/`FAILED_RETRYABLE`/`FAILED_PERMANENT`; `ANCHORED` ⇒ 64-hex `fabric_tx_id` and `confirmed_at`. Scheduling: `attempt_count`, `next_attempt_at`, lease `locked_until`/`locked_by` (paired). Ledger facts: `fabric_tx_id`, `block_number`, `ledger_tx_timestamp`, `submitted_at`, `confirmed_at`. Diagnostics: `last_error_class` (shape-checked), `last_error_detail` (≤ 500), `correlation_id`, `requested_by_subject`, `version` |
+| `sl_registration_anchors_insert_guard` | A snapshot needs an `APPROVED` decision for that parcel and application, a `REGISTERED` parcel with `registered_at`; it starts `PENDING` with no attempts |
+| `sl_registration_anchors_guard` | Snapshot columns immutable; transition matrix (`docs/blockchain/M7-WORKFLOW.md` §3); `ANCHORED` terminal (only a missing block number may be filled); attempt count never decreases; no delete |
+| `blockchain_transactions` (new) | Append-only attempt log: one row per `RECONCILE`/`SUBMIT` per attempt (`UNIQUE (anchor_id, attempt_no, operation)`), worker id, correlation id; outcome `COMMITTED`, `ALREADY_ANCHORED`, `FOUND_ON_LEDGER`, `NOT_ON_LEDGER`, `CONFLICT`, `FAILED`, `ABANDONED` written exactly once with tx ID, block, validation code, error class / submitted flag / detail |
+| `parcels.ledger_status` | CHECK widened to the six states; `parcels_ledger_requires_registration`; trigger `parcels_07_ledger_guard`: the value must mirror the anchor record's status, never returns to `NOT_ANCHORED`, `ANCHORED` final |
+| `audit_events.resource_type` | Adds `REGISTRATION_ANCHOR`, `BLOCKCHAIN` |
+
+Indexes: `registration_anchors_work_idx` (`next_attempt_at` WHERE status due) for the
+worker claim; `registration_anchors_status_idx`; `blockchain_transactions_anchor_idx`,
+`blockchain_transactions_open_idx`.
+
+Verification: `tests/db/test_m7_anchoring.py` (guards, state machine with a test-only
+ledger double, verification results, no M8/M9 side effects, populated `0009 → head`
+upgrade), `tests/db/test_migrations.py` (fresh → head), and the real-Fabric suites in
+`tests/integration/`. The live development database was upgraded `0009 → 0010` on
+2026-10-24; the worker then discovered and anchored its 9 registered parcels.

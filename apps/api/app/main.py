@@ -4,11 +4,11 @@ PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
 legally register land and does not issue legally binding Sierra Leone land
 titles.
 
-Scope to PR1-M6: configuration, logging, error handling, bearer authentication,
+Scope to PR1-M7: configuration, logging, error handling, bearer authentication,
 M3 GIS foundations, M4 citizen applications, the M5 surveyor capture workflow,
-and M6 officer review, survey decisions and prototype registration (parcel,
-initial ownership, history, audit). No Fabric anchoring (M7), certificate or
-QR (M8), or ownership transfer (M9).
+M6 officer review and prototype registration, and M7 hash-only Hyperledger
+Fabric anchoring of registrations (through the internal gateway adapter). No
+certificate or QR (M8), or ownership transfer (M9).
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.v1.routers import applications as applications_router
 from app.api.v1.routers import auth as auth_router
+from app.api.v1.routers import blockchain as blockchain_router
 from app.api.v1.routers import gis as gis_router
 from app.api.v1.routers import health as health_router
 from app.api.v1.routers import officer as officer_router
@@ -42,11 +43,12 @@ DESCRIPTION = """
 > Sierra Leone land titles. All users, parcels, documents and certificates are
 > synthetic demonstration data.
 
-Milestone **PR1-M6 (Officer review & registration)** adds the officer review
-queue, survey accept / reject / correction decisions, and atomic prototype
-registration that creates an authoritative REGISTERED parcel, the initial
-ownership interest and its history. Registered parcels are `NOT_ANCHORED`:
-no Fabric transaction, certificate, QR code or transfer is created.
+Milestone **PR1-M7 (Hyperledger Fabric anchoring)** anchors each prototype
+registration on a development Fabric network as hash-only integrity evidence:
+an immutable canonical snapshot is hashed, submitted through the internal
+gateway adapter and confirmed from the peer's commit status. PostgreSQL remains
+the system of record; a parcel is REGISTERED whether or not anchoring has
+succeeded. No certificate, QR code or transfer is created.
 """
 
 
@@ -140,6 +142,8 @@ def create_app() -> FastAPI:
     app.include_router(surveys_router.router)
     # M6 officer routes use distinct /officer/* paths plus /parcels/{id}/ownership.
     app.include_router(officer_router.router)
+    # M7 ledger routes: /parcels/{id}/ledger*, /blockchain/*.
+    app.include_router(blockchain_router.router)
     app.include_router(gis_router.router)
 
     return app

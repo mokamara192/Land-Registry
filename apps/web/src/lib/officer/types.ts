@@ -276,7 +276,7 @@ export interface ParcelOwnership {
     readonly perimeterM: number;
     readonly measurementSrid: number;
     readonly registeredAt: string | null;
-    readonly ledgerStatus: 'NOT_ANCHORED';
+    readonly ledgerStatus: LedgerStatus;
     readonly sourceSurveyId: string | null;
     readonly registrationApplicationId: string | null;
   };
@@ -294,4 +294,83 @@ export interface ParcelOwnership {
 export interface EvidenceDownload {
   readonly url: string;
   readonly expiresInSeconds: number;
+}
+
+// ---------------------------------------------------------------------------
+// PR1-M7 ledger anchoring (mirrors app/schemas/blockchain.py)
+// ---------------------------------------------------------------------------
+export type LedgerStatus =
+  | 'NOT_ANCHORED'
+  | 'PENDING'
+  | 'SUBMITTED'
+  | 'ANCHORED'
+  | 'FAILED_RETRYABLE'
+  | 'FAILED_PERMANENT';
+
+export type VerificationResult =
+  | 'MATCH'
+  | 'MISMATCH'
+  | 'NOT_ANCHORED'
+  | 'LEDGER_UNAVAILABLE'
+  | 'ANCHOR_NOT_FOUND';
+
+export interface LedgerAnchorSummary {
+  readonly anchorKey: string;
+  readonly anchorSchema: string;
+  readonly payloadSha256: string;
+  readonly geometrySha256: string;
+  readonly ownershipStateSha256: string;
+  readonly channel: string;
+  readonly chaincode: string;
+  readonly fabricTxId: string | null;
+  readonly blockNumber: number | null;
+  readonly submittedAt: string | null;
+  readonly confirmedAt: string | null;
+  readonly attemptCount: number;
+  readonly nextAttemptAt: string | null;
+  readonly lastErrorClass: string | null;
+}
+
+export interface ParcelLedger {
+  readonly parcelId: string;
+  readonly parcelRef: string;
+  readonly parcelStatus: string;
+  readonly ledgerStatus: LedgerStatus;
+  readonly ledgerStatusLabel: string;
+  readonly anchor: LedgerAnchorSummary | null;
+  readonly allowedActions: readonly ('REQUEST_ANCHOR' | 'RETRY_ANCHOR' | 'VERIFY')[];
+  readonly notice: string;
+}
+
+export interface LedgerVerification {
+  readonly result: VerificationResult;
+  readonly parcelRef: string;
+  readonly fabricTxId: string | null;
+  readonly blockNumber: number | null;
+  readonly checks: Readonly<Record<string, boolean | null>>;
+  readonly detail: string;
+  readonly verifiedAt: string;
+}
+
+export interface BlockchainStatus {
+  readonly ledger: {
+    readonly enabled: boolean;
+    readonly reachable: boolean;
+    readonly detail: string;
+    readonly channel: string;
+    readonly chaincode: string;
+    readonly contractVersion: string | null;
+  };
+  readonly counts: Readonly<Record<string, number>>;
+  readonly recent: readonly {
+    readonly id: string;
+    readonly parcelId: string;
+    readonly parcelRef: string;
+    readonly status: LedgerStatus;
+    readonly attemptCount: number;
+    readonly fabricTxId: string | null;
+    readonly lastErrorClass: string | null;
+    readonly updatedAt: string;
+  }[];
+  readonly notice: string;
 }
