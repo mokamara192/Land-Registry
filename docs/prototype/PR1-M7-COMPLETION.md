@@ -14,7 +14,7 @@
 
 ## Baseline commit
 
-The verified M7 baseline commit SHA is **`PENDING-SHA`**
+The verified M7 baseline commit SHA is **`899bb1e987e2098823b6e0ca426af74ab274a022`**
 (`feat: complete PR1 M7 Hyperledger Fabric anchoring`, on `main`). This completion
 record is committed immediately after the baseline because a Git commit cannot contain
 its own SHA. It does not begin PR1-M8.
