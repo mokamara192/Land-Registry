@@ -461,14 +461,20 @@ class TestRegistrationIntegrity:
             "ownership_interests_initial_registration_decision",
         )
 
-    async def test_no_certificate_or_transfer_tables_exist_before_m8_m9(
-        self, conn: AsyncConnection
-    ) -> None:
-        # Updated in PR1-M7: the M7 anchoring tables now exist by design; the
-        # certificate (M8) and transfer (M9) tables still must not.
-        for table in ("certificates", "certificate_verifications", "transfers", "qr_codes"):
+    async def test_no_transfer_tables_exist_before_m9(self, conn: AsyncConnection) -> None:
+        # Updated in PR1-M7 (anchoring tables) and PR1-M8 (certificate tables): those now
+        # exist by design. Transfer (M9) tables still must not, and M8 keeps no separate QR
+        # table (the QR is rendered from the certificate's public reference).
+        for table in ("transfers", "qr_codes"):
             assert await scalar(conn, "SELECT to_regclass(:t)", {"t": table}) is None, table
-        for table in ("registration_anchors", "blockchain_transactions"):
+        for table in (
+            "registration_anchors",
+            "blockchain_transactions",
+            "certificates",
+            "certificate_ledger_events",
+            "certificate_events",
+            "certificate_verifications",
+        ):
             assert await scalar(conn, "SELECT to_regclass(:t)", {"t": table}) is not None, table
 
     async def test_audit_events_are_append_only(self, seeded: AsyncConnection) -> None:

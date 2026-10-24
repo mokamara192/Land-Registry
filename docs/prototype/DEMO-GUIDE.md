@@ -1,8 +1,10 @@
 # DEMO-GUIDE — SL-DLRBVP PR1
 
 **Status:** Outline set at PR1-M0. PR1-M4 adds a verified citizen application/demo
-scenario, PR1-M5 the surveyor scenario and PR1-M6 the officer review and registration
-scenarios (Demos 0c, 0d) below; the complete cross-role demonstration remains finalised in
+scenario, PR1-M5 the surveyor scenario, PR1-M6 the officer review and registration
+scenarios (Demos 0c, 0d), PR1-M7 the ledger scenario (Demo 0e) and PR1-M8 the certificate
+scenario (Demo 0f; PR1-M8 — COMPLETE) below; the
+complete cross-role demonstration remains finalised in
 PR1-M10 once later milestone screens exist. Demos 0c/0d consume seeded cases; to repeat
 them, restore the pre-demo database backup (the seed adds its M6 cases only once).
 
@@ -166,7 +168,7 @@ is a legal title.*
 15. `docker compose --profile fabric start fabric-orderer fabric-peer-nla fabric-peer-dla`.
 16. Within the backoff window the worker reconciles and anchors the queued parcel; the
     page shows `ANCHORED`.
-17. Sign in as `national.admin` → http://localhost:3000/admin/blockchain: ledger
+17. Sign in as `admin.national` → http://localhost:3000/admin/blockchain: ledger
     reachable, counts per state, recent attempts with error classes.
 18. API `GET /api/v1/blockchain/parcels/{id}/anchor` (national admin): the exact
     ledger argument and the attempt log (`RECONCILE NOT_ON_LEDGER`, `SUBMIT FAILED`, …,
@@ -184,6 +186,93 @@ is a legal title.*
 transactions only; failure handling and reconciliation are visible. It does not prove
 certificate or transfer anchoring (M8/M9). **LEGAL VALIDATION REQUIRED** on evidentiary
 use.
+
+### Demo 0f — Prototype certificate, QR, public verification and revocation (PR1-M8)
+Status: **PR1-M8 — COMPLETE.** Needs migration
+`0011`, the upgraded Fabric network (`landregistry` 1.1.0, adapter 0.2.0; SETUP.md §5b),
+`FABRIC_ENABLED=true` and the anchor worker running. Set `PUBLIC_VERIFICATION_BASE_URL` to
+an address the phone can reach **before** issuing: the QR is frozen into the PDF. Use a
+parcel registered from an application submitted by `aminata.citizen` (Demos 0–0c, or a
+case created by `web-officer-e2e.ps1`); the seeded `SL-WAU-996005` belongs to a seed-only
+citizen, so it works for steps 1–9 and 13–27 but not for the citizen view. Say first:
+*this is a prototype certificate from synthetic data; it is not a legally binding land
+title, and the ledger holds only its fingerprint.*
+
+1. Sign in at http://localhost:3000/sign-in as `fatmata.officer` (land officer).
+2. Review queue → the registered application → its parcel (`/officer/parcels/<id>`).
+   Ledger status **ANCHORED** with its 64-hex transaction ID (M7).
+3. Click **Verify against the ledger** → `MATCH`. A certificate requires this.
+4. Show the **Prototype certificate** card: *Eligible for a new certificate: Yes*,
+   registration ledger status `ANCHORED`, registration verification `MATCH`. Explain that
+   the server decides eligibility (problem codes are listed when it says No).
+5. Click **Issue prototype certificate**. The portal redirects to
+   `/officer/certificates/<id>` with *Prototype certificate issued…* or *Prototype
+   certificate prepared and its PDF stored…* (pending ledger confirmation).
+6. Refresh until the status badge reads **ISSUED** (worker or inline delivery, normally a
+   few seconds). Explain: `ISSUED` is written only after Fabric confirms the commit.
+7. Show the certificate number `SLP-YYYY-XXXX-XXXX` (random, not sequential), the
+   snapshot facts, *Certificate date (generated)* and *Issued (ledger confirmed)*.
+8. Show **Ledger commitments**: `ISSUE`, `ANCHORED`, `IssueCertificate`, a real 64-hex
+   transaction ID, block number, confirmation time, attempts.
+9. Show the history: `PREPARED`, `PDF GENERATED`, `ANCHOR REQUESTED`, `ISSUED`.
+10. Click **Download PDF**. Show the diagonal watermark, "PROTOTYPE — NOT A LEGALLY BINDING
+    LAND TITLE" at top and bottom, "SL-DLRBVP Prototype Registry Authority" described as
+    fictional, no crest, seal or signature, the QR, the verification address, the
+    template version `pr1-certificate-v1` in the footer and the LEGAL VALIDATION REQUIRED
+    text.
+11. `Get-FileHash -Algorithm SHA256 <downloaded.pdf>` → equals *PDF SHA-256* on the page
+    (PowerShell prints upper-case hex). That hash is what the ledger holds.
+12. Click **Verify certificate against the ledger** → `MATCH` (snapshot, stored PDF,
+    ledger record and registration agree).
+13. Point out the QR card: the QR holds only `<base>/verify/<32-char reference>`; no name,
+    status or ledger data. A land officer is **not** offered *Revoke*.
+14. Citizen: sign in to the mobile app as `aminata.citizen`, open the registered
+    application → **Prototype certificate**: number, *Issued — verifiable*, certificate
+    date, *Integrity record created*, no transaction ID or hash.
+    `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`: until a
+    native build exists, show the same data via `GET /api/v1/me/certificates` with the
+    citizen's token.
+15. Tap **Open certificate PDF**: the app obtains a 2-minute signed API link and hands it
+    to the device's viewer (no storage URL). Same native-validation labels apply.
+16. Scan the QR on the PDF with a phone (or open the address in a signed-out browser
+    profile). `/verify/<reference>` shows **VALID prototype certificate**, no login.
+17. Show the projection: certificate number, parcel reference, **masked** owner name
+    (e.g. `A***** K*****`), district/community, area, registration date, certificate
+    date, valid from, issuing authority, *Ledger integrity: Matches the prototype ledger
+    integrity record*, the prototype disclaimer. No
+    transaction ID, internal id or storage location.
+18. On `/verify`, enter the certificate number → the same **VALID** result.
+19. Open `/verify/` followed by 32 `A` characters → *Not a valid prototype certificate*
+    (generic `INVALID`), with no detail.
+    Unknown and unissued references look identical.
+20. On the verification page, **Check this PDF file** with the genuine download →
+    *File check: MATCH*. The file was checked in memory and not stored.
+21. Make a modified copy (`Copy-Item c.pdf modified.pdf; Add-Content modified.pdf 'x'`)
+    and check it → *File check: MISMATCH*. Explain: an altered PDF can carry a genuine
+    QR, so compare the displayed details and use the file check.
+22. Sign out; sign in as `admin.national` (national administrator) and open the same
+    `/officer/certificates/<id>`. *Revoke* is offered only to this role.
+23. Revoke with reason `SYNTHETIC_TEST` and an explanation. The page shows the **REVOKED**
+    banner with reason, time and actor; the explanation stays off the ledger (only its
+    SHA-256 is committed).
+24. Commitments now list `REVOKE` → `ANCHORED` with its own transaction ID; history adds
+    `REVOKED` and `REVOCATION ANCHORED`. The `ISSUE` record, the snapshot and the PDF are
+    unchanged: **Download PDF** still returns the original bytes with the same SHA-256.
+25. Reload the public page → *REVOKED — do not rely on this certificate*. Re-check the genuine PDF →
+    *MATCH*, with the warning that the certificate is revoked.
+26. Outage (scratch database, real ledger stopped and restarted):
+    `python blockchain/scripts/fabric_scenarios.py certificate-outage`. It shows a
+    prepared certificate staying `PENDING_ANCHOR` (public `INVALID`) during the outage,
+    a new issue request refused because the registration `MATCH` cannot be confirmed
+    (`registration_verification_ledger_unavailable`), registrations untouched, and after
+    restart the certificate reconciled to `ISSUED` / `VALID`. Ends with
+    `SCENARIO certificate-outage: PASSED` or `FAILED`.
+27. Close: nothing here transfers ownership (M9); `SUPERSEDED` is modelled but not
+    reachable in M8. LEGAL VALIDATION REQUIRED on the certificate format, authority,
+    signatures, disclosure level and the evidential meaning of a verification result.
+
+**Proves (once gates pass):** S-09 and S-10 as narrowed in `PR1-SCOPE.md` §3b. Real Fabric
+transactions only. Development topology only (single orderer, no production CA/HSM).
 
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.
@@ -223,6 +312,8 @@ transaction view afterwards for AC-16 and AC-26.
 **Proves:** AC-11, AC-12, AC-13, AC-32.
 
 ### Demo 4 — QR verification
+M0 outline. The M8 implementation is Demo 0f: the encumbrance flag and the RBAC full-name
+view are not part of the M8 public page.
 1. In a signed-out browser, scan or open the certificate QR from Demo 1.
 2. Verification page returns `VALID`, showing parcel ID, certificate number, registration
    and certificate status, area, general location, blockchain integrity status and the
@@ -246,6 +337,8 @@ transaction view afterwards for AC-16 and AC-26.
 **Proves:** AC-22 to AC-25, AC-33.
 
 ### Demo 6 — Tampered certificate
+M0 outline. In M8 there is no seeded tampered certificate; Demo 0f steps 20–21 show the
+file check (`MISMATCH` for an altered file).
 1. Verify the altered certificate from the seeded invalid-certificate scenario.
 2. System detects the hash mismatch against the ledger anchor and returns `INVALID`.
 3. Contrast with the `VALID` result from Demo 4.

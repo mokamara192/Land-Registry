@@ -160,6 +160,80 @@ class LedgerHealth:
     contract_version: str | None = None
 
 
+def _record_fields(record: dict[str, Any], fields: tuple[str, ...]) -> dict[str, str]:
+    return {field: str(record.get(field)) for field in fields}
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerCertificateRecord:
+    """A certificate issuance or revocation record as stored on the ledger (M8)."""
+
+    tx_id: str
+    tx_timestamp: str
+    submitter_msp_id: str
+    raw: dict[str, Any]
+
+    @classmethod
+    def from_record(cls, record: Any) -> LedgerCertificateRecord:
+        if not isinstance(record, dict):
+            raise GatewayError(
+                "INTERNAL_ERROR",
+                retryable=True,
+                submitted="NO",
+                detail="ledger returned a certificate record of unexpected shape",
+            )
+        try:
+            return cls(
+                tx_id=str(record["txId"]),
+                tx_timestamp=str(record["txTimestamp"]),
+                submitter_msp_id=str(record["submitterMspId"]),
+                raw=record,
+            )
+        except KeyError as exc:
+            raise GatewayError(
+                "INTERNAL_ERROR",
+                retryable=True,
+                submitted="NO",
+                detail="ledger returned a certificate record of unexpected shape",
+            ) from exc
+
+    def input_fields(self, fields: tuple[str, ...]) -> dict[str, str]:
+        """The caller-supplied fields of the record, for exact comparison."""
+        return _record_fields(self.raw, fields)
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerCertificate:
+    """`GetCertificate`: the issuance record and, if any, the revocation record."""
+
+    certificate_key: str
+    issuance: LedgerCertificateRecord
+    revocation: LedgerCertificateRecord | None
+
+    @property
+    def revoked(self) -> bool:
+        return self.revocation is not None
+
+
+@dataclass(frozen=True, slots=True)
+class CertificateSubmitResult:
+    """A committed, VALID IssueCertificate / RevokeCertificate transaction."""
+
+    transaction_id: str
+    block_number: int | None
+    validation_code: str
+    #: ISSUED | ALREADY_ISSUED | REVOKED | ALREADY_REVOKED
+    outcome: str
+    #: The record this call concerns (issuance for Issue, revocation for Revoke).
+    record: LedgerCertificateRecord
+
+
+CERTIFICATE_SUBMIT_OUTCOMES = {
+    "IssueCertificate": ("ISSUED", "ALREADY_ISSUED", "certificate"),
+    "RevokeCertificate": ("REVOKED", "ALREADY_REVOKED", "revocation"),
+}
+
+
 class BlockchainGateway(Protocol):
     """Everything the backend may ask of the ledger."""
 
@@ -182,6 +256,19 @@ class BlockchainGateway(Protocol):
     async def list_anchors(
         self, page_size: int, bookmark: str = ""
     ) -> tuple[list[LedgerAnchor], str]: ...
+
+    # -- PR1-M8 certificates -------------------------------------------------
+    async def get_certificate(self, certificate_key: str) -> LedgerCertificate | None: ...
+
+    async def submit_certificate(
+        self, function: str, ledger_input_json: str
+    ) -> CertificateSubmitResult: ...
+
+    async def certificate_history(self, certificate_key: str) -> list[dict[str, Any]]: ...
+
+    async def list_certificates(
+        self, page_size: int, bookmark: str = ""
+    ) -> tuple[list[dict[str, Any]], str]: ...
 
 
 def _to_int(value: Any) -> int | None:
@@ -232,6 +319,22 @@ class DisabledGateway:
     async def list_anchors(
         self, page_size: int, bookmark: str = ""
     ) -> tuple[list[LedgerAnchor], str]:
+        raise self._error()
+
+    async def get_certificate(self, certificate_key: str) -> LedgerCertificate | None:
+        raise self._error()
+
+    async def submit_certificate(
+        self, function: str, ledger_input_json: str
+    ) -> CertificateSubmitResult:
+        raise self._error()
+
+    async def certificate_history(self, certificate_key: str) -> list[dict[str, Any]]:
+        raise self._error()
+
+    async def list_certificates(
+        self, page_size: int, bookmark: str = ""
+    ) -> tuple[list[dict[str, Any]], str]:
         raise self._error()
 
 
@@ -441,6 +544,75 @@ class FabricAdapterGateway:
         result = await self._evaluate("ListAnchors", str(page_size), bookmark)
         anchors = [LedgerAnchor.from_record(a) for a in result.get("anchors") or []]
         return anchors, str(result.get("bookmark") or "")
+
+    # -- PR1-M8 certificates -------------------------------------------------
+    async def get_certificate(self, certificate_key: str) -> LedgerCertificate | None:
+        result = await self._evaluate("GetCertificate", certificate_key)
+        if not result.get("found"):
+            return None
+        revocation = result.get("revocation")
+        return LedgerCertificate(
+            certificate_key=certificate_key,
+            issuance=LedgerCertificateRecord.from_record(result.get("certificate")),
+            revocation=(
+                LedgerCertificateRecord.from_record(revocation) if revocation is not None else None
+            ),
+        )
+
+    async def submit_certificate(
+        self, function: str, ledger_input_json: str
+    ) -> CertificateSubmitResult:
+        if function not in CERTIFICATE_SUBMIT_OUTCOMES:
+            raise ValueError(f"not a certificate function: {function}")
+        fresh, replay, record_field = CERTIFICATE_SUBMIT_OUTCOMES[function]
+        data = await self._request(
+            "POST",
+            "/v1/submit",
+            body={"function": function, "args": [ledger_input_json]},
+            deadline_seconds=self.SUBMIT_TIMEOUT_SECONDS,
+            is_submit=True,
+        )
+        tx_id = str(data.get("transactionId") or "")
+        try:
+            result = json.loads(data["result"])
+            outcome = str(result["status"])
+            record = LedgerCertificateRecord.from_record(result[record_field])
+        except (KeyError, TypeError, ValueError, GatewayError) as exc:
+            # Committed VALID but unreadable result: reconcile, never guess.
+            raise GatewayError(
+                "UNKNOWN_OUTCOME",
+                retryable=True,
+                submitted="YES",
+                detail="committed transaction returned an unreadable result",
+                transaction_id=tx_id or None,
+            ) from exc
+        if outcome not in (fresh, replay):
+            raise GatewayError(
+                "UNKNOWN_OUTCOME",
+                retryable=True,
+                submitted="YES",
+                detail=f"unexpected chaincode status {outcome!r}",
+                transaction_id=tx_id or None,
+            )
+        return CertificateSubmitResult(
+            transaction_id=tx_id,
+            block_number=_to_int(data.get("blockNumber")),
+            validation_code=str(data.get("validationCode") or ""),
+            outcome=outcome,
+            record=record,
+        )
+
+    async def certificate_history(self, certificate_key: str) -> list[dict[str, Any]]:
+        result = await self._evaluate("GetCertificateHistory", certificate_key)
+        events = result.get("events")
+        return events if isinstance(events, list) else []
+
+    async def list_certificates(
+        self, page_size: int, bookmark: str = ""
+    ) -> tuple[list[dict[str, Any]], str]:
+        result = await self._evaluate("ListCertificates", str(page_size), bookmark)
+        records = [r for r in result.get("certificates") or [] if isinstance(r, dict)]
+        return records, str(result.get("bookmark") or "")
 
 
 _gateway: BlockchainGateway | None = None

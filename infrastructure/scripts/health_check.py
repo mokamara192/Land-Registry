@@ -310,6 +310,22 @@ def run(args: argparse.Namespace) -> int:
             and fabric_status == expected,
             f"fabricEnabled={b.get('fabricEnabled')}, blockchain_fabric={fabric_status}",
         )
+        # PR1-M8: public verification answers an unknown (well-formed) reference
+        # with the generic INVALID result, discloses nothing, and keeps the
+        # prototype disclaimer (ADR-0010, ADR-0016). Writes one hashed
+        # verification-log row per run; nothing else changes.
+        unknown = probe(f"{args.api}/api/v1/public/certificates/{'H' * 32}", timeout)
+        ub = unknown.body if isinstance(unknown.body, dict) else {}
+        report.check(
+            "public verification of an unknown reference is a generic INVALID (PR1-M8)",
+            unknown.status == 200
+            and ub.get("result") == "INVALID"
+            and ub.get("certificateNumber") is None
+            and ub.get("ownerName") is None
+            and ub.get("parcelRef") is None
+            and "NOT A LEGALLY BINDING LAND TITLE" in str(ub.get("disclaimer", "")),
+            f"status={unknown.status}, result={ub.get('result')}",
+        )
     else:
         report.check("prototype-info endpoint responded", False, f"status={info.status}")
 
@@ -328,6 +344,13 @@ def run(args: argparse.Namespace) -> int:
         "web app reached the API server-side",
         reached,
         "The /status page rendered the API readiness report.",
+    )
+
+    verify_page = probe(f"{args.web}/verify", timeout)
+    report.check(
+        "public certificate verification page renders (PR1-M8)",
+        verify_page.status == 200 and "NOT A LEGALLY BINDING LAND TITLE" in verify_page.raw,
+        f"status={verify_page.status}",
     )
 
     kc = probe(f"{args.keycloak_mgmt}/health/ready", timeout)

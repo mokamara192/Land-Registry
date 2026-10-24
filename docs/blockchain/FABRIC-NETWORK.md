@@ -1,4 +1,4 @@
-# Fabric development network guide (PR1-M7)
+# Fabric development network guide (PR1-M7, PR1-M8)
 
 > PROTOTYPE / LOCAL DEVELOPMENT ONLY. Synthetic organisations, cryptogen development
 > identities, single orderer, one host. Not hardened. The organisations are **not**
@@ -50,6 +50,12 @@ python blockchain/scripts/fabric_network.py down        # remove containers, kee
 python blockchain/scripts/fabric_network.py reset --destroy-ledger   # DESTROYS the ledger
 ```
 
+`python blockchain/scripts/fabric_network.py upgrade` (PR1-M8) moves a running network
+to the chaincode and adapter versions in the tree without touching volumes: it builds and
+starts the new `fabric-chaincode` and `fabric-gateway` images, approves the new definition
+for both organisations and commits it at the committed sequence + 1 (or does nothing if
+that version is already committed), waits for adapter health and prints status.
+
 Individual steps: `up`, `channel`, `deploy`, `self-test`. All are idempotent:
 existing crypto, channel membership, installed packages and committed definitions are
 detected and kept.
@@ -72,10 +78,14 @@ docker compose --profile core --profile fabric up -d api anchor-worker
 * Channel `landchannel`, profile `LandChannel` (`blockchain/network/configtx.yaml`),
   capabilities V2_0 / V2_5, anchor peers in the genesis block (needed for cross-org
   discovery through the gateway), `BatchTimeout` 1 s.
-* Chaincode `landregistry` 1.0.0, sequence 1, signature policy
-  `AND('NLAMSP.peer','DLAMSP.peer')`. The CCaaS package is built deterministically (fixed
-  tar mtime/owner, `gzip -n`), so the package ID is reproducible:
-  `landregistry_1.0.0:8ee8991d…98a05` (verified on this machine).
+* Chaincode `landregistry`, signature policy `AND('NLAMSP.peer','DLAMSP.peer')`. M7
+  committed 1.0.0 at sequence 1; PR1-M8 commits **1.1.0** (`FABRIC_CHAINCODE_VERSION`):
+  sequence 1 on a fresh ledger (`bootstrap`), sequence 2 on an existing M7 ledger
+  (`upgrade`). The CCaaS package is built deterministically (fixed tar mtime/owner,
+  `gzip -n`), so the package ID is reproducible: `landregistry_1.0.0:8ee8991d…98a05`
+  (M7, verified on this machine). The 1.1.0 package ID will be recorded in
+  `PR1-M8-COMPLETION.md`.
+* Images: `sl-dlrbvp/landregistry-chaincode:1.1.0`, `sl-dlrbvp/fabric-gateway-adapter:0.2.0`.
 
 ## 5. Self-test
 
@@ -89,7 +99,10 @@ docker compose --profile core --profile fabric up -d api anchor-worker
 
 `python blockchain/scripts/fabric_scenarios.py outage|restart|all` stops/starts real
 Fabric containers between phases of `tests/integration/test_m7_fabric_scenarios.py`
-(see [RETRY-RECONCILIATION.md](RETRY-RECONCILIATION.md) §5).
+(see [RETRY-RECONCILIATION.md](RETRY-RECONCILIATION.md) §5). PR1-M8 adds
+`certificate-outage`, `certificate-restart` and `m8` (both) driving
+`tests/integration/test_m8_fabric_scenarios.py`
+(see [CERTIFICATE-REVOCATION-RECONCILIATION.md](CERTIFICATE-REVOCATION-RECONCILIATION.md)).
 
 ## 7. Production gaps (not addressed in PR1)
 

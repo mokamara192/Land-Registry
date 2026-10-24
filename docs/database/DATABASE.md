@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete.
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. Head: `0011_m8_certificates` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -263,3 +263,36 @@ ledger double, verification results, no M8/M9 side effects, populated `0009 → 
 upgrade), `tests/db/test_migrations.py` (fresh → head), and the real-Fabric suites in
 `tests/integration/`. The live development database was upgraded `0009 → 0010` on
 2026-10-24; the worker then discovered and anchored its 9 registered parcels.
+
+### M8 prototype certificates
+
+Forward-only Alembic `0011_m8_certificates` (revises `0010_m7_fabric_anchoring`; downgrade
+refuses: issued certificates, their ledger commitments, history and the public verification
+log must be retained). Additive: nothing from M3–M7 is dropped, rewritten or backfilled, and
+no certificate is created by the migration. Readiness and the anchor worker expect
+`EXPECTED_SCHEMA_REVISION = "0011_m8_certificates"`; the worker idles until the database is
+at that revision. Specification: `docs/prototype/CERTIFICATE-SPECIFICATION.md`.
+
+| Change | Purpose / principal constraints |
+|---|---|
+| `certificates` (new) | One immutable snapshot per issuance. Unique `certificate_number` (`^SLP-[0-9]{4}-XXXX-XXXX$`, Crockford base32), unique `public_verification_id` (32 URL-safe chars), unique `(parcel_id, idempotency_key)`. Schema CHECKs: `certificate_schema = 'sl-dlrbvp/certificate-anchor/v1'`, `snapshot_schema = 'sl-dlrbvp/certificate-snapshot/v1'`, `issuance_context = 'INITIAL_REGISTRATION'` (M9 widens). FKs to parcel, decision, application and registration anchor (`ON DELETE RESTRICT`). `snapshot_sha256` recomputed in SQL from `snapshot_canonical` (≤ 16 000 chars). Write-once artefact: `pdf_object_key` (`certificates/YYYY/MM/DD/<uuid>.pdf`), `pdf_sha256`, `pdf_size_bytes` (1..5 242 880), `pdf_etag`, `pdf_stored_at` — set together or not at all. Status `PREPARING`/`PENDING_ANCHOR`/`ISSUED`/`REVOKED`/`SUPERSEDED`/`FAILED` with shape CHECKs (`ISSUED`+ ⇒ `issued_at`; `REVOKED` ⇔ `revoked_at`, `revoked_by_subject`, reason code and reason text 1..2000; `SUPERSEDED` ⇔ `superseded_at`; `FAILED` ⇔ `failed_at`). Revocation reason codes `ISSUED_IN_ERROR`, `DATA_CORRECTION_REQUIRED`, `FRAUD_SUSPECTED`, `SYNTHETIC_TEST` |
+| `certificates_live_per_parcel` | Partial unique index: at most one `PREPARING`/`PENDING_ANCHOR`/`ISSUED` certificate per parcel |
+| `sl_certificates_insert_guard` | Insert only for an `ANCHORED` registration anchor of a `REGISTERED`, `ledger_status = 'ANCHORED'` parcel with an `APPROVED` decision, matching parcel/decision/application/ownership-state reference; a new row starts `PREPARING` with no artefact or lifecycle facts |
+| `sl_certificates_guard` | Snapshot and identity columns immutable; artefact written once, only on `PREPARING → PENDING_ANCHOR`; lifecycle facts written once; transitions `PREPARING → PENDING_ANCHOR | FAILED`, `PENDING_ANCHOR → ISSUED | FAILED`, `ISSUED → REVOKED | SUPERSEDED`; `REVOKED`/`SUPERSEDED`/`FAILED` final; `ISSUED` only with an `ANCHORED` ISSUE commitment carrying a `fabric_tx_id`; no delete |
+| `certificate_ledger_events` (new) | Ledger commitments and delivery state, mirroring `registration_anchors`. `UNIQUE (certificate_id, event_kind)`, kind `ISSUE` (`IssueCertificate`) or `REVOKE` (`RevokeCertificate`), `ledger_key = 'cert:v1:' ‖ certificate_id`, `ledger_input` (exact chaincode argument, ≤ 4096) with SQL-recomputed SHA-256, same status set, lease, attempt and ledger-fact columns as M7 |
+| `sl_certificate_ledger_events_insert_guard` / `_guard` | ISSUE needs a `PENDING_ANCHOR` certificate, REVOKE a `REVOKED` one; starts `PENDING` with no attempts. Commitment content immutable; `ANCHORED` final; transition matrix as M7 plus `FAILED_PERMANENT → PENDING` (explicit retry); attempt count never decreases; no delete |
+| `blockchain_transactions` (generalised) | `anchor_id` now nullable; new `certificate_event_id` FK; CHECK `num_nonnulls(anchor_id, certificate_event_id) = 1`; unique `(certificate_event_id, attempt_no, operation)`; `sl_blockchain_transactions_guard` replaced to freeze the new column too. One attempt log for both kinds of commitment |
+| `certificate_events` (new) | Append-only history: `PREPARED`, `PDF_GENERATED`, `ANCHOR_REQUESTED`, `ANCHOR_RETRY_REQUESTED`, `ISSUED`, `ISSUE_FAILED`, `VERIFICATION_MISMATCH`, `REVOKED`, `REVOCATION_ANCHORED`, `SUPERSEDED`; bounded `details` (≤ 4000) |
+| `certificate_verifications` (new) | Append-only public verification log (ADR-0010): `lookup_type` (`PUBLIC_REFERENCE`, `CERTIFICATE_NUMBER`, `PDF_CHECK`), keyed-HMAC `lookup_hash` and `client_hash` only (no raw IP or lookup value), optional certificate FK, `public_result` (incl. `MATCH`, `MISMATCH`, `RATE_LIMITED`), `internal_result` |
+| `audit_events.resource_type` | Adds `CERTIFICATE` |
+
+Indexes: `certificates_parcel_idx`, `certificates_status_idx`,
+`certificate_ledger_events_work_idx` (`next_attempt_at` WHERE status due) for the worker
+claim, `certificate_ledger_events_status_idx`, `blockchain_transactions_certificate_idx`,
+`certificate_verifications_time_idx`, `certificate_verifications_certificate_idx`.
+
+Tests: `tests/db/test_m8_certificates.py` (eligibility, issuance, idempotency and
+concurrency, verification and tamper detection, revocation, database guards, no M9 side
+effects, populated `0010 → 0011` upgrade preserving anchors). Results will be recorded in
+`PR1-M8-COMPLETION.md`; take a `pg_dump` backup before upgrading a live development
+database (`docs/development/SETUP.md`).

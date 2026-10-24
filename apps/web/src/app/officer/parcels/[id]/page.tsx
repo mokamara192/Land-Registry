@@ -11,7 +11,9 @@ import {
 } from '@/components/officer/ui';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
-import { isUuid } from '@/lib/officer/actions';
+import { eligibilityProblemText } from '@/lib/certificates/outcomes';
+import type { ParcelCertificates } from '@/lib/certificates/types';
+import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
 import type { ParcelLedger, ParcelOwnership } from '@/lib/officer/types';
 
 export const dynamic = 'force-dynamic';
@@ -102,9 +104,109 @@ function LedgerCard({ ledger, parcelId }: { readonly ledger: ParcelLedger; reado
   );
 }
 
+function CertificateCard({
+  data,
+  parcelId,
+}: {
+  readonly data: ParcelCertificates;
+  readonly parcelId: string;
+}) {
+  const { eligibility, current } = data;
+  const previous = data.certificates.filter((c) => c.id !== current?.id);
+  return (
+    <div className="card" aria-labelledby="certificate-heading">
+      <h2 id="certificate-heading">Prototype certificate</h2>
+      <p className="muted">
+        A certificate can be issued only for an anchored registration that verifies against the
+        ledger. The server decides eligibility; this page only shows its answer.
+      </p>
+      <dl className="definition-list">
+        <dt>Eligible for a new certificate</dt>
+        <dd>{eligibility.eligible ? 'Yes' : 'No'}</dd>
+        <dt>Registration ledger status</dt>
+        <dd>
+          <StatusBadge status={eligibility.registrationLedgerStatus} />
+          {eligibility.registrationVerification !== null
+            ? ` · verification ${eligibility.registrationVerification.replaceAll('_', ' ')}`
+            : ''}
+        </dd>
+        <dt>Current certificate</dt>
+        <dd>
+          {current !== null ? (
+            <>
+              <Link href={`/officer/certificates/${current.id}` as Route}>
+                {current.certificateNumber}
+              </Link>{' '}
+              <StatusBadge status={current.status} />
+            </>
+          ) : (
+            'None'
+          )}
+        </dd>
+        {current !== null ? (
+          <>
+            <dt>Issue ledger transaction</dt>
+            <dd>
+              {current.issueTxId !== null ? <code className="hash">{current.issueTxId}</code> : '—'}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      {!eligibility.eligible && eligibility.problems.length > 0 ? (
+        <>
+          <p>Why a certificate cannot be issued now:</p>
+          <ul>
+            {eligibility.problems.map((code) => (
+              <li key={code}>{eligibilityProblemText(code)}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {previous.length > 0 ? (
+        <table className="table">
+          <caption>Previous certificates for this parcel</caption>
+          <thead>
+            <tr>
+              <th scope="col">Certificate</th>
+              <th scope="col">Status</th>
+              <th scope="col">Generated</th>
+              <th scope="col">Revoked</th>
+            </tr>
+          </thead>
+          <tbody>
+            {previous.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <Link href={`/officer/certificates/${c.id}` as Route}>{c.certificateNumber}</Link>
+                </td>
+                <td>
+                  <StatusBadge status={c.status} />
+                </td>
+                <td className="numeric">{formatDateTime(c.generatedAt)}</td>
+                <td className="numeric">{formatDateTime(c.revokedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {data.allowedActions.includes('ISSUE_CERTIFICATE') ? (
+        <form method="post" action={`/officer/parcels/${parcelId}/certificate`} className="actions">
+          <input type="hidden" name="action" value="ISSUE_CERTIFICATE" />
+          <input type="hidden" name="idempotencyKey" value={newIdempotencyKey()} />
+          <button type="submit" className="button">
+            Issue prototype certificate
+          </button>
+        </form>
+      ) : null}
+      <p className="notice">{data.notice}</p>
+    </div>
+  );
+}
+
 /**
- * A registered parcel's ownership (PR1-M6) and its ledger integrity record
- * (PR1-M7). PROTOTYPE record: no certificate, QR code or transfer exists.
+ * A registered parcel's ownership (PR1-M6), its ledger integrity record
+ * (PR1-M7) and its prototype certificates (PR1-M8). PROTOTYPE record: a
+ * certificate is not a legally binding title, and no transfer exists yet (M9).
  */
 export default async function ParcelOwnershipPage({
   params,
@@ -119,9 +221,10 @@ export default async function ParcelOwnershipPage({
   }
   await requireAnyRole(['land_officer', 'district_admin', 'national_admin'], `/officer/parcels/${id}`);
   const query = await searchParams;
-  const [result, ledger] = await Promise.all([
+  const [result, ledger, certificates] = await Promise.all([
     authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),
     authenticatedFetch<ParcelLedger>(`/api/v1/parcels/${id}/ledger`),
+    authenticatedFetch<ParcelCertificates>(`/api/v1/parcels/${id}/certificates`),
   ]);
   if (!result.ok || result.data === null) {
     return (
@@ -187,6 +290,15 @@ export default async function ParcelOwnershipPage({
         <div className="card">
           <h2>Ledger integrity record</h2>
           <ApiRefusal status={ledger.status} message={ledger.error} />
+        </div>
+      )}
+
+      {certificates.ok && certificates.data !== null ? (
+        <CertificateCard data={certificates.data} parcelId={id} />
+      ) : (
+        <div className="card" aria-labelledby="certificate-heading">
+          <h2 id="certificate-heading">Prototype certificate</h2>
+          <ApiRefusal status={certificates.status} message={certificates.error} />
         </div>
       )}
 

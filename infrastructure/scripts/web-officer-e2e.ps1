@@ -50,6 +50,8 @@ param(
     [string] $DistrictUser = 'saidu.district',
     [string] $CitizenUser = 'aminata.citizen',
     [string] $SurveyorUser = 'musa.surveyor',
+    # PR1-M8: certificate revocation is a national-administrator control.
+    [string] $AdminUser = 'admin.national',
     # Optional: when a form is not found, save the page HTML here (outside the repo).
     [string] $DumpDir = ''
 )
@@ -446,6 +448,115 @@ if ($final.Data.registeredParcelId) {
     ($citizenView.Status -eq 200 -and $citizenView.Data.integrityRecordLabel -eq 'Integrity record created' -and $citizenView.Raw -notlike "*$($ledger.anchor.fabricTxId)*") "label=$($citizenView.Data.integrityRecordLabel)"
     $citizenLedger = Api $citizenToken 'GET' "/api/v1/parcels/$parcelId/ledger"
     Assert-Condition 'a citizen is refused the ledger status API (403)' ($citizenLedger.Status -eq 403) "status=$($citizenLedger.Status)"
+
+    # -------------------------------------------------------------------------
+    Write-Heading '2b. PR1-M8 prototype certificate, QR and public verification (real Fabric)'
+    $certPage = Send $officer 'GET' "$WebBaseUrl/officer/parcels/$parcelId"
+    Assert-Condition 'parcel page shows the prototype certificate card and the issue form' `
+    ($certPage.Body -like '*Prototype certificate*' -and $certPage.Body -like '*value="ISSUE_CERTIFICATE"*')
+    $issueFields = Get-FormFields $certPage.Body 'ISSUE_CERTIFICATE'
+    $crossIssue = Post-Form $officer "/officer/parcels/$parcelId/certificate" $issueFields 'https://attacker.example'
+    Assert-Condition 'cross-site certificate issue POST is refused (CSRF)' ($crossIssue.Status -eq 403) "status=$($crossIssue.Status)"
+    $issued = Post-Form $officer "/officer/parcels/$parcelId/certificate" $issueFields
+    $issueOutcome = Get-Outcome $issued
+    Assert-Condition 'officer issues the certificate through the portal' ($issueOutcome -in @('result=certificate_issued', 'result=certificate_pending_anchor')) $issueOutcome
+    $certId = $null
+    if ($issued.Location -match '/officer/certificates/([0-9a-f-]{36})') { $certId = $matches[1] }
+    Assert-Condition 'the portal redirects to the new certificate page' ($null -ne $certId) "location=$($issued.Location)"
+    $replayIssue = Post-Form $officer "/officer/parcels/$parcelId/certificate" $issueFields
+    Assert-Condition 'repeating the same issue form is an idempotent replay' (($replayIssue.Location -like "*$certId*") -and ((Get-Outcome $replayIssue) -eq 'result=certificate_replayed')) (Get-Outcome $replayIssue)
+    $isIssued = $false
+    for ($i = 0; $i -lt 30 -and -not $isIssued; $i++) {
+        $certApi = Api $officerToken 'GET' "/api/v1/certificates/$certId"
+        if ($certApi.Status -eq 200 -and $certApi.Data.status -eq 'ISSUED') { $isIssued = $true } else { Start-Sleep -Seconds 2 }
+    }
+    Assert-Condition 'the certificate becomes ISSUED only after its ledger commitment' $isIssued
+    $cert = (Api $officerToken 'GET' "/api/v1/certificates/$certId").Data
+    $issueCommit = @($cert.commitments) | Where-Object { $_.kind -eq 'ISSUE' } | Select-Object -First 1
+    Assert-Condition 'the certificate commitment has a real 64-hex Fabric tx ID and a block' `
+    ($issueCommit.status -eq 'ANCHORED' -and $issueCommit.fabricTxId -match '^[0-9a-f]{64}$' -and $null -ne $issueCommit.blockNumber) "tx=$($issueCommit.fabricTxId) block=$($issueCommit.blockNumber)"
+    Assert-Condition 'the certificate number and PDF hash are well-formed' `
+    ($cert.certificateNumber -match '^SLP-[0-9]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$' -and $cert.pdfSha256 -match '^[0-9a-f]{64}$')
+    $certHtml = Send $officer 'GET' "$WebBaseUrl/officer/certificates/$certId"
+    Assert-Condition 'certificate page shows the tx ID, the QR image with alt text and the prototype notice' `
+    ($certHtml.Status -eq 200 -and $certHtml.Body -like "*$($issueCommit.fabricTxId)*" -and $certHtml.Body -like '*alt="QR code linking to the public verification page*' -and $certHtml.Body -like '*NOT A LEGALLY BINDING LAND TITLE*')
+    Assert-Condition 'the land officer is not offered revocation' ($certHtml.Body -notlike '*name="action" value="REVOKE"*')
+    Assert-Condition 'certificate page HTML carries no JWT' (-not (Has-Jwt $certHtml.Body))
+    $pdfReq = New-Object System.Net.Http.HttpRequestMessage('GET', "$WebBaseUrl/officer/certificates/$certId/pdf")
+    $null = $pdfReq.Headers.TryAddWithoutValidation('Cookie', (Get-CookieHeader $officer "$WebBaseUrl/"))
+    $pdfResp = $officer.Client.SendAsync($pdfReq).GetAwaiter().GetResult()
+    $pdfBytes = $pdfResp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+    $pdfHash = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($pdfBytes))).Replace('-', '').ToLowerInvariant()
+    Assert-Condition 'officer downloads the exact PDF: application/pdf, %PDF-, SHA-256 equals the recorded hash' `
+    ([int]$pdfResp.StatusCode -eq 200 -and "$($pdfResp.Content.Headers.ContentType)" -like 'application/pdf*' -and [System.Text.Encoding]::ASCII.GetString($pdfBytes, 0, 5) -eq '%PDF-' -and $pdfHash -eq $cert.pdfSha256) "status=$([int]$pdfResp.StatusCode) hash=$pdfHash"
+    $publicId = $cert.publicVerificationId
+    $anon = New-Session
+    $publicPage = Send $anon 'GET' "$WebBaseUrl/verify/$publicId"
+    $ownerName = @($cert.snapshot.owners)[0].displayName
+    Assert-Condition 'the public page (no login) reports VALID with the prototype disclaimer' `
+    ($publicPage.Status -eq 200 -and $publicPage.Body -like '*VALID prototype certificate*' -and $publicPage.Body -like '*NOT A LEGALLY BINDING LAND TITLE*') "status=$($publicPage.Status)"
+    Assert-Condition 'the public page masks the owner and shows no tx ID, object key or internal id' `
+    ($publicPage.Body -notlike "*$ownerName*" -and $publicPage.Body -notlike "*$($issueCommit.fabricTxId)*" -and $publicPage.Body -notlike '*certificates/20*' -and $publicPage.Body -notlike "*$certId*")
+    $publicApi = $api.GetAsync("$ApiBaseUrl/api/v1/public/certificates/$publicId").GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+    Assert-Condition 'the public API returns VALID with a masked owner name' ($publicApi.result -eq 'VALID' -and $publicApi.ownerName -like '*`**' -and $publicApi.ownerName -ne $ownerName) "owner=$($publicApi.ownerName)"
+    $unknown = $api.GetAsync("$ApiBaseUrl/api/v1/public/certificates/$('A' * 32)").GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+    Assert-Condition 'an unknown public reference gets the generic INVALID answer' ($unknown.result -eq 'INVALID' -and $null -eq $unknown.certificateNumber)
+
+    function Post-Pdf($Session, [string] $PublicId, [byte[]] $Bytes, [string] $Origin = $WebBaseUrl) {
+        $multipart = New-Object System.Net.Http.MultipartFormDataContent
+        $part = New-Object System.Net.Http.ByteArrayContent(, $Bytes)
+        $part.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/pdf')
+        $multipart.Add($part, 'file', 'certificate.pdf')
+        return Send $Session 'POST' "$WebBaseUrl/verify/$PublicId/check" $multipart @{ Origin = $Origin }
+    }
+    $genuine = Post-Pdf $anon $publicId $pdfBytes
+    Assert-Condition 'public PDF check of the genuine file reports MATCH' ($genuine.Location -like '*pdf=match*') "location=$($genuine.Location)"
+    $tampered = [byte[]]$pdfBytes.Clone()
+    $tampered[[int]($tampered.Length / 2)] = $tampered[[int]($tampered.Length / 2)] -bxor 1
+    $mismatch = Post-Pdf $anon $publicId $tampered
+    Assert-Condition 'public PDF check of a one-byte-modified copy reports MISMATCH' ($mismatch.Location -like '*pdf=mismatch*') "location=$($mismatch.Location)"
+    $crossPdf = Post-Pdf $anon $publicId $pdfBytes 'https://attacker.example'
+    Assert-Condition 'cross-site public PDF check POST is refused (CSRF)' ($crossPdf.Status -eq 403) "status=$($crossPdf.Status)"
+    $mine = Api $citizenToken 'GET' '/api/v1/me/certificates'
+    $mineItem = @($mine.Data.items) | Where-Object { $_.id -eq $certId } | Select-Object -First 1
+    Assert-Condition 'the citizen owner sees the certificate without ledger diagnostics' `
+    ($null -ne $mineItem -and $mineItem.status -eq 'ISSUED' -and $mine.Raw -notlike "*$($issueCommit.fabricTxId)*") "status=$($mine.Status)"
+    $citizenPdf = Api $citizenToken 'GET' "/api/v1/me/certificates/$certId/pdf"
+    Assert-Condition 'the citizen owner can download the certificate PDF' ($citizenPdf.Status -eq 200)
+    $link = Api $citizenToken 'POST' "/api/v1/me/certificates/$certId/download-link" @{}
+    Assert-Condition 'the citizen gets a short-lived signed download path (no S3 URL)' `
+    ($link.Status -eq 200 -and $link.Data.path -like '/api/v1/certificate-downloads/*' -and $link.Raw -notlike '*8333*' -and $link.Raw -notlike '*X-Amz*')
+    $otherToken = Get-Token 'ibrahim.citizen'
+    $otherPdf = Api $otherToken 'GET' "/api/v1/me/certificates/$certId/pdf"
+    Assert-Condition 'another citizen cannot download this certificate (404)' ($otherPdf.Status -eq 404) "status=$($otherPdf.Status)"
+    $forgedRevoke = Post-Form $officer "/officer/certificates/$certId/actions" @{ action = 'REVOKE'; reasonCode = 'SYNTHETIC_TEST'; reason = 'forged'; idempotencyKey = "web-$([guid]::NewGuid())" }
+    Assert-Condition 'the API refuses a forged land-officer revocation' ((Get-Outcome $forgedRevoke) -eq 'error=forbidden') (Get-Outcome $forgedRevoke)
+    $admin = Login-Portal $AdminUser "/officer/certificates/$certId"
+    Assert-Condition 'national_admin portal login completes' ($null -ne $admin)
+    if ($null -ne $admin) {
+        $adminPage = Send $admin 'GET' "$WebBaseUrl/officer/certificates/$certId"
+        $revokeFields = Get-FormFields $adminPage.Body 'REVOKE'
+        Assert-Condition 'the national administrator is offered revocation' ($null -ne $revokeFields)
+        $noReason = $revokeFields.Clone(); $noReason['reasonCode'] = 'SYNTHETIC_TEST'
+        $refused = Post-Form $admin "/officer/certificates/$certId/actions" $noReason
+        Assert-Condition 'revocation without a reason is refused' ((Get-Outcome $refused) -eq 'error=reason_required') (Get-Outcome $refused)
+        $withReason = $revokeFields.Clone(); $withReason['reasonCode'] = 'SYNTHETIC_TEST'; $withReason['reason'] = 'Synthetic e2e revocation.'
+        $revoked = Post-Form $admin "/officer/certificates/$certId/actions" $withReason
+        Assert-Condition 'the national administrator revokes with a reason' ((Get-Outcome $revoked) -eq 'result=certificate_revoked') (Get-Outcome $revoked)
+        $revokedPublic = Send (New-Session) 'GET' "$WebBaseUrl/verify/$publicId"
+        Assert-Condition 'public verification now reports REVOKED' ($revokedPublic.Body -like '*REVOKED*' -and $revokedPublic.Body -notlike '*VALID prototype certificate*')
+        $revokeAnchored = $false
+        for ($i = 0; $i -lt 30 -and -not $revokeAnchored; $i++) {
+            $after = (Api $officerToken 'GET' "/api/v1/certificates/$certId").Data
+            $rc = @($after.commitments) | Where-Object { $_.kind -eq 'REVOKE' } | Select-Object -First 1
+            if ($rc.status -eq 'ANCHORED') { $revokeAnchored = $true } else { Start-Sleep -Seconds 2 }
+        }
+        Assert-Condition 'the revocation is appended to the ledger (REVOKE commitment ANCHORED)' $revokeAnchored
+        $after = (Api $officerToken 'GET' "/api/v1/certificates/$certId").Data
+        Assert-Condition 'the original PDF hash and history are retained after revocation' `
+        ($after.pdfSha256 -eq $cert.pdfSha256 -and (@($after.history).eventType -contains 'ISSUED') -and (@($after.history).eventType -contains 'REVOKED'))
+        try { $null = Send $admin 'GET' "$WebBaseUrl/api/auth/logout" } catch { }
+    }
 }
 
 # -----------------------------------------------------------------------------

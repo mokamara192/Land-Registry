@@ -654,10 +654,18 @@ class TestNoM8M9SideEffects:
                     {"a": case["app"]},
                 )
             ).scalar()
-            for table in ("certificates", "transfers", "qr_codes"):
+            # PR1-M8 added the certificates table; anchoring itself still creates
+            # no certificate, and no transfer table exists (M9).
+            for table in ("transfers", "qr_codes"):
                 assert (
                     await s.execute(text("SELECT to_regclass(:t)"), {"t": table})
                 ).scalar() is None
+            assert (
+                await s.execute(
+                    text("SELECT count(*) FROM certificates WHERE parcel_id = CAST(:p AS uuid)"),
+                    {"p": case["parcel"]},
+                )
+            ).scalar() == 0
         assert before == after and app_status == "REGISTERED"
 
 

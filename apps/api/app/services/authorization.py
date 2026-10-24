@@ -73,6 +73,12 @@ class Capability(StrEnum):
     BLOCKCHAIN_ANCHOR_REQUEST = "blockchain:anchor_request"
     BLOCKCHAIN_VERIFY = "blockchain:verify"
 
+    # PR1-M8 prototype certificates (officer and administrator scope).
+    # CERTIFICATE_ISSUE (land officer) and CERTIFICATE_VIEW_OWN (citizen) exist above.
+    CERTIFICATE_VIEW = "certificate:view"
+    #: Revocation is deliberately an administrator-only control, separate from issuance.
+    CERTIFICATE_REVOKE = "certificate:revoke"
+
 
 _CITIZEN: frozenset[Capability] = frozenset(
     {
@@ -113,6 +119,7 @@ _LAND_OFFICER: frozenset[Capability] = frozenset(
         Capability.BLOCKCHAIN_STATUS_VIEW,
         Capability.BLOCKCHAIN_ANCHOR_REQUEST,
         Capability.BLOCKCHAIN_VERIFY,
+        Capability.CERTIFICATE_VIEW,
     }
 )
 
@@ -129,6 +136,7 @@ _DISTRICT_ADMIN: frozenset[Capability] = frozenset(
         Capability.CERTIFICATE_VERIFY,
         Capability.BLOCKCHAIN_STATUS_VIEW,
         Capability.BLOCKCHAIN_VERIFY,
+        Capability.CERTIFICATE_VIEW,
     }
 )
 
@@ -146,6 +154,8 @@ _NATIONAL_ADMIN: frozenset[Capability] = frozenset(
         Capability.BLOCKCHAIN_STATUS_VIEW,
         Capability.BLOCKCHAIN_ANCHOR_REQUEST,
         Capability.BLOCKCHAIN_VERIFY,
+        Capability.CERTIFICATE_VIEW,
+        Capability.CERTIFICATE_REVOKE,
     }
 )
 

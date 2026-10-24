@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { GRPC, classify, sanitise } from '../src/classify';
-import { EVALUATE_FUNCTIONS, SUBMIT_FUNCTIONS, tokenMatches, validateCall } from '../src/server';
+import {
+  EVALUATE_FUNCTIONS,
+  FUNCTION_ARG_COUNTS,
+  SUBMIT_FUNCTIONS,
+  tokenMatches,
+  validateCall,
+} from '../src/server';
 
 describe('classify', () => {
   it('maps chaincode codes to permanent, not-submitted failures', () => {
@@ -80,5 +86,90 @@ describe('adapter request guards', () => {
     assert.equal(typeof validateCall({ function: 'ListAnchors', args: [1] }, EVALUATE_FUNCTIONS), 'string');
     assert.equal(typeof validateCall({ function: 'ListAnchors', args: ['x'.repeat(5000)] }, EVALUATE_FUNCTIONS), 'string');
     assert.equal(typeof validateCall([], EVALUATE_FUNCTIONS), 'string');
+  });
+
+  it('allows the PR1-M8 certificate functions on the right endpoint only', () => {
+    for (const fn of ['IssueCertificate', 'RevokeCertificate']) {
+      assert.deepEqual(validateCall({ function: fn, args: ['{}'] }, SUBMIT_FUNCTIONS), { fn, args: ['{}'] });
+      assert.equal(typeof validateCall({ function: fn, args: ['{}'] }, EVALUATE_FUNCTIONS), 'string', fn);
+    }
+    for (const [fn, args] of [
+      ['GetCertificate', ['cert:v1:x']],
+      ['VerifyCertificate', ['cert:v1:x', 'a'.repeat(64)]],
+      ['GetCertificateHistory', ['cert:v1:x']],
+      ['ListCertificates', ['10', '']],
+    ] as const) {
+      assert.deepEqual(validateCall({ function: fn, args: [...args] }, EVALUATE_FUNCTIONS), { fn, args: [...args] });
+      assert.equal(typeof validateCall({ function: fn, args: [...args] }, SUBMIT_FUNCTIONS), 'string', fn);
+    }
+    // No update or delete function exists on either endpoint.
+    for (const fn of ['UpdateCertificate', 'DeleteCertificate', 'DeleteAnchor', 'PutState']) {
+      assert.equal(typeof validateCall({ function: fn, args: [] }, SUBMIT_FUNCTIONS), 'string', fn);
+      assert.equal(typeof validateCall({ function: fn, args: [] }, EVALUATE_FUNCTIONS), 'string', fn);
+    }
+  });
+
+  it('enforces the exact argument count of every allow-listed function', () => {
+    for (const fn of [...SUBMIT_FUNCTIONS, ...EVALUATE_FUNCTIONS]) {
+      assert.ok(fn in FUNCTION_ARG_COUNTS, `${fn} has a declared argument count`);
+    }
+    assert.deepEqual(
+      { ...FUNCTION_ARG_COUNTS },
+      {
+        AnchorRegistration: 1,
+        IssueCertificate: 1,
+        RevokeCertificate: 1,
+        GetContractInfo: 0,
+        GetRegistrationAnchor: 1,
+        VerifyRegistration: 2,
+        GetParcelHistory: 1,
+        ListAnchors: 2,
+        GetCertificate: 1,
+        VerifyCertificate: 2,
+        GetCertificateHistory: 1,
+        ListCertificates: 2,
+      },
+    );
+    assert.equal(typeof validateCall({ function: 'IssueCertificate', args: [] }, SUBMIT_FUNCTIONS), 'string');
+    assert.equal(typeof validateCall({ function: 'RevokeCertificate', args: ['{}', '{}'] }, SUBMIT_FUNCTIONS), 'string');
+    assert.equal(typeof validateCall({ function: 'VerifyCertificate', args: ['cert:v1:x'] }, EVALUATE_FUNCTIONS), 'string');
+    assert.equal(typeof validateCall({ function: 'ListCertificates', args: ['10'] }, EVALUATE_FUNCTIONS), 'string');
+    assert.equal(typeof validateCall({ function: 'GetContractInfo', args: ['x'] }, EVALUATE_FUNCTIONS), 'string');
+    assert.deepEqual(validateCall({ function: 'GetContractInfo', args: [] }, EVALUATE_FUNCTIONS), {
+      fn: 'GetContractInfo',
+      args: [],
+    });
+    assert.deepEqual(validateCall({ function: 'ListAnchors', args: ['10', ''] }, EVALUATE_FUNCTIONS), {
+      fn: 'ListAnchors',
+      args: ['10', ''],
+    });
+  });
+});
+
+describe('classify (PR1-M8 certificate codes)', () => {
+  it('maps certificate chaincode codes to permanent, not-submitted failures', () => {
+    for (const [code, expected] of [
+      ['SL_CERTIFICATE_CONFLICT', 'ANCHOR_CONFLICT'],
+      ['SL_PARCEL_CERTIFICATE_ACTIVE', 'ANCHOR_CONFLICT'],
+      ['SL_CERTIFICATE_NOT_FOUND', 'CHAINCODE_VALIDATION'],
+      ['SL_REGISTRATION_ANCHOR_MISSING', 'CHAINCODE_VALIDATION'],
+      ['SL_REGISTRATION_ANCHOR_MISMATCH', 'CHAINCODE_VALIDATION'],
+    ] as const) {
+      const c = classify({
+        phase: 'ENDORSE',
+        grpcCode: GRPC.ABORTED,
+        messages: ['failed to endorse', `NLAMSP@peer0: chaincode response 500, ${code}: detail`],
+      });
+      assert.equal(c.classification, expected, code);
+      assert.equal(c.retryable, false, code);
+      assert.equal(c.submitted, 'NO', code);
+      assert.equal(c.chaincodeCode, code);
+    }
+  });
+
+  it('keeps classifying an unknown SL_ code by transport facts, not as a chaincode code', () => {
+    const c = classify({ phase: 'ENDORSE', grpcCode: GRPC.UNAVAILABLE, messages: ['SL_SOMETHING_NEW: x'] });
+    assert.equal(c.chaincodeCode, null);
+    assert.equal(c.classification, 'PEER_UNAVAILABLE');
   });
 });

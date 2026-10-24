@@ -9,7 +9,7 @@ in code and configuration, and anything not exercised on iOS is labelled
 > No feature may be represented as validated on a platform until it has actually been
 > built and run there. Nothing in this document claims native validation has occurred.
 
-Last updated: 2026-10-23 (PR1-M5 completion sweep)
+Last updated: 2026-10-24 (PR1-M8 citizen certificate view — shared-code gates passed; native validation still pending)
 
 ---
 
@@ -19,9 +19,41 @@ Last updated: 2026-10-23 (PR1-M5 completion sweep)
 |---|---|
 | **Android physical/native build validation** | **PENDING — `ANDROID NATIVE FIELD VALIDATION PENDING`** — no Gradle build, no device or emulator run. Blocker: no Android SDK in the environment (`ANDROID_HOME`/`ANDROID_SDK_ROOT` unset, no `%LOCALAPPDATA%\Android\Sdk`, `adb`/`sdkmanager`/`emulator` not found, `JAVA_HOME` unset) |
 | **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run (no macOS host) |
-| **Shared React Native TypeScript tests** | **PASSING** — 75 tests in 9 suites (PR1-M6 sweep) |
-| **Android Metro bundle** | **PASSING** (release, `--reset-cache`) |
-| **iOS Metro bundle** | **PASSING** (release, `--reset-cache`) |
+| **Shared React Native TypeScript tests** | **PASSING** — 105 tests in 10 suites (PR1-M8 sweep, includes the new `certificateApi` suite) |
+| **Android Metro bundle** | **PASSING** — release, `--reset-cache`, 1,527,135 B (PR1-M8) |
+| **iOS Metro bundle** | **PASSING** — release, `--reset-cache`, 1,520,920 B (PR1-M8) |
+
+### PR1-M8 citizen prototype certificate view
+
+Shared code only; no new dependency and no native module. The citizen home screen shows a
+"Prototype certificate" section for a `REGISTERED` application with a registered parcel
+reference. It loads `GET /api/v1/me/certificates` once per opened application, shows the
+"PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE" banner, certificate number, parcel
+reference, plain-language status, certificate date, issue date, and the server's
+integrity-record label. The client maps responses field by field, so no ledger
+transaction identifier or other Fabric diagnostic reaches the UI.
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Certificate list mapping, selection (ISSUED first, else most recent), status labels, download-path and verification-URL checks | ✅ Unit-tested | ✅ Unit-tested | `certificateApi` Jest suite (injected fetch mocks), part of the 105/105 run |
+| Citizen certificate section on the home screen | ⚠️ **Bundled, not run** | ⚠️ **Bundled, not run** | Resolves in both release bundles; `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+| PDF opened by the system handler: `POST …/download-link` returns a 2-minute signed path, the app opens `${apiBaseUrl}${path}` through React Native core `Linking.openURL` (no bearer header needed) | ⚠️ **Not run** — `ANDROID NATIVE FIELD VALIDATION PENDING` | ⚠️ **Not run** — `IOS DEVICE VALIDATION PENDING` | No device has opened a PDF; behaviour depends on an installed viewer/browser |
+| Public verification page opened through `Linking.openURL` (http/https only) | ⚠️ **Not run** — `ANDROID NATIVE FIELD VALIDATION PENDING` | ⚠️ **Not run** — `IOS DEVICE VALIDATION PENDING` | — |
+
+Caveats for device testing:
+
+- The download URL uses the app's API base URL: `http://10.0.2.2:8000` on the Android
+  emulator, `http://localhost:8000` on the iOS simulator. A physical device needs the
+  development machine's LAN address (see `src/config/env.ts`).
+- The verification URL is built by the API from its `PUBLIC_VERIFICATION_BASE_URL` setting,
+  the web portal's public address (`http://localhost:3000` by default). From an emulator or
+  a physical device `localhost` is the device itself, so the page is not reachable without
+  configuring that variable to an address the device can reach.
+- The links are plain HTTP in development. Android opens them in the external browser or
+  PDF viewer, not in the app; `Linking.openURL` needs no `<queries>` manifest entry because
+  the app never calls `canOpenURL`. Production requires TLS.
+- Signed download links expire after 2 minutes; the API's signing key is per process, so
+  an API restart invalidates outstanding links.
 
 ### PR1-M5 surveyor field workflow
 
@@ -174,5 +206,6 @@ platform-validation activity, not reopened M5 implementation.
 | 2026-10-22 | Both | Windows, PR1-M4 completion sweep | Typecheck/lint, Jest 46/46, Metro release bundle Android + iOS; M4 readable-local-URI upload boundary only | Pass — no native/device status change |
 | 2026-10-23 | Both | Windows, PR1-M5 completion sweep | Typecheck/lint, Jest 74/74 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including surveyor screens and GNSS/NetInfo/OP-SQLite adapters | Pass — no native/device status change |
 | 2026-10-24 | Both | Windows, PR1-M6 completion sweep | Typecheck/lint, Jest 75/75 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including the M6 citizen review-state display | Pass — no native/device status change |
+| 2026-10-24 | Both | Windows, PR1-M8 citizen certificate view | Typecheck/lint, Jest 105/105 in 10 suites (new `certificateApi` suite), Metro release bundle Android (1,527,135 B) + iOS (1,520,920 B) (`--reset-cache`) including the citizen certificate section | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no Android SDK) |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

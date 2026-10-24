@@ -65,6 +65,8 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:status_view",
         "blockchain:anchor_request",
         "blockchain:verify",
+        # PR1-M8
+        "certificate:view",
     },
     "district_admin": {
         "district:caseload_manage",
@@ -76,6 +78,8 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         # PR1-M7: may see and verify, not request anchoring
         "blockchain:status_view",
         "blockchain:verify",
+        # PR1-M8: may view certificates, not issue or revoke them
+        "certificate:view",
     },
     "national_admin": {
         "user:manage",
@@ -89,6 +93,9 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:status_view",
         "blockchain:anchor_request",
         "blockchain:verify",
+        # PR1-M8: revocation is an administrator control, separate from issuance
+        "certificate:view",
+        "certificate:revoke",
     },
 }
 
@@ -113,6 +120,9 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:anchor_request",
         "blockchain:verify",
         "blockchain:tx_view",
+        # PR1-M8: own certificates only, never the officer views or revocation
+        "certificate:view",
+        "certificate:revoke",
     },
     "surveyor": {
         # A surveyor may capture a survey but never approve one.
@@ -129,6 +139,9 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:anchor_request",
         "blockchain:verify",
         "blockchain:tx_view",
+        "certificate:view",
+        "certificate:revoke",
+        "certificate:view_own",
     },
     "land_officer": {
         # An officer processes cases; national administration is separate.
@@ -140,6 +153,8 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "report:view_national",
         "blockchain:tx_view",
         "survey:capture",
+        # PR1-M8: the issuing officer cannot revoke (administrator-only control)
+        "certificate:revoke",
     },
     "district_admin": {
         # District administration stops short of national configuration.
@@ -151,6 +166,9 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "report:view_national",
         "blockchain:tx_view",
         "blockchain:anchor_request",
+        # PR1-M8: read-only for certificates
+        "certificate:issue",
+        "certificate:revoke",
     },
     "national_admin": {
         # A national administrator configures the system; they do not perform
@@ -272,6 +290,38 @@ class TestPublicSurface:
     def test_everything_else_requires_authentication(self, client: httpx.Client, path: str) -> None:
         assert client.get(path).status_code == 401
 
+    def test_public_certificate_verification_needs_no_token_and_is_generic(
+        self, client: httpx.Client
+    ) -> None:
+        """PR1-M8: unknown references give the same INVALID body, no ids, no stack."""
+        for path in (
+            "/api/v1/public/certificates/" + "A" * 32,
+            "/api/v1/public/certificates/not-a-reference",
+            "/api/v1/public/certificate-numbers/SLP-2026-AAAA-AAAA",
+        ):
+            response = client.get(path)
+            assert response.status_code == 200, (path, response.text)
+            body = response.json()
+            assert body["result"] == "INVALID" and body["certificateNumber"] is None
+            assert (
+                "Traceback" not in response.text and "NOT A LEGALLY BINDING" in body["disclaimer"]
+            )
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/api/v1/certificates"),
+            ("GET", "/api/v1/me/certificates"),
+            ("GET", "/api/v1/certificates/00000000-0000-4000-8000-000000000000"),
+            ("POST", "/api/v1/certificates/00000000-0000-4000-8000-000000000000/revoke"),
+            ("POST", "/api/v1/parcels/00000000-0000-4000-8000-000000000000/certificates"),
+        ],
+    )
+    def test_certificate_mutations_and_views_require_authentication(
+        self, client: httpx.Client, method: str, path: str
+    ) -> None:
+        assert client.request(method, path, json={}).status_code == 401
+
     def test_public_config_exposes_no_secret(self, client: httpx.Client) -> None:
         body = client.get("/api/v1/auth/config").text.lower()
         for forbidden in ("secret", "password", "client_secret", "private"):
@@ -308,3 +358,75 @@ class TestStatusSemantics:
         response = client.get(path)
         assert response.json()["error"]["correlationId"]
         assert response.headers.get("X-Correlation-Id")
+
+
+# =============================================================================
+# 6. PR1-M8 certificate endpoint boundaries (server-side, not UI hiding)
+# =============================================================================
+_NO_CERT = "00000000-0000-4000-8000-000000000000"
+
+
+class TestCertificateBoundaries:
+    @pytest.mark.parametrize(
+        "role_key", ["citizen", "surveyor", "land_officer", "district_admin", "no_roles"]
+    )
+    def test_only_the_national_administrator_may_revoke(
+        self, client: httpx.Client, auth_header, role_key: str
+    ) -> None:  # type: ignore[no-untyped-def]
+        response = client.post(
+            f"/api/v1/certificates/{_NO_CERT}/revoke",
+            json={"reasonCode": "SYNTHETIC_TEST", "reason": "matrix probe"},
+            headers={**auth_header(role_key), "Idempotency-Key": "matrix-probe-0001"},
+        )
+        assert response.status_code == 403, (role_key, response.text)
+
+    def test_national_administrator_passes_the_revocation_guard(
+        self, client: httpx.Client, auth_header
+    ) -> None:  # type: ignore[no-untyped-def]
+        response = client.post(
+            f"/api/v1/certificates/{_NO_CERT}/revoke",
+            json={"reasonCode": "SYNTHETIC_TEST", "reason": "matrix probe"},
+            headers={**auth_header("national_admin"), "Idempotency-Key": "matrix-probe-0002"},
+        )
+        # Past the capability guard: the certificate does not exist.
+        assert (
+            response.status_code == 404
+            and response.json()["error"]["code"] == "certificate_not_found"
+        )
+
+    @pytest.mark.parametrize(
+        "role_key", ["citizen", "surveyor", "district_admin", "national_admin", "no_roles"]
+    )
+    def test_only_the_land_officer_may_issue(
+        self, client: httpx.Client, auth_header, role_key: str
+    ) -> None:  # type: ignore[no-untyped-def]
+        response = client.post(
+            f"/api/v1/parcels/{_NO_CERT}/certificates",
+            json={},
+            headers={**auth_header(role_key), "Idempotency-Key": "matrix-probe-0003"},
+        )
+        assert response.status_code == 403, (role_key, response.text)
+
+    @pytest.mark.parametrize("role_key", ["citizen", "surveyor", "no_roles"])
+    def test_officer_certificate_views_are_refused(
+        self, client: httpx.Client, auth_header, role_key: str
+    ) -> None:  # type: ignore[no-untyped-def]
+        for path in (
+            f"/api/v1/certificates/{_NO_CERT}",
+            f"/api/v1/certificates/{_NO_CERT}/pdf",
+            "/api/v1/certificates",
+        ):
+            assert client.get(path, headers=auth_header(role_key)).status_code == 403, (
+                role_key,
+                path,
+            )
+
+    def test_citizen_cannot_reach_another_owners_certificate(
+        self, client: httpx.Client, auth_header
+    ) -> None:  # type: ignore[no-untyped-def]
+        response = client.get(
+            f"/api/v1/me/certificates/{_NO_CERT}/pdf", headers=auth_header("citizen")
+        )
+        assert response.status_code == 404
+        listing = client.get("/api/v1/me/certificates", headers=auth_header("citizen_other"))
+        assert listing.status_code == 200 and isinstance(listing.json()["items"], list)

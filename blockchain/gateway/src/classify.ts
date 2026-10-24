@@ -64,6 +64,12 @@ const CHAINCODE_CODES: Record<string, { classification: Classification; retryabl
   SL_VALIDATION: { classification: 'CHAINCODE_VALIDATION', retryable: false },
   SL_SCHEMA_UNSUPPORTED: { classification: 'CHAINCODE_VALIDATION', retryable: false },
   SL_ACCESS_DENIED: { classification: 'AUTHORIZATION_FAILURE', retryable: false },
+  // PR1-M8 certificate anchoring (landregistry 1.1.0).
+  SL_CERTIFICATE_CONFLICT: { classification: 'ANCHOR_CONFLICT', retryable: false },
+  SL_PARCEL_CERTIFICATE_ACTIVE: { classification: 'ANCHOR_CONFLICT', retryable: false },
+  SL_CERTIFICATE_NOT_FOUND: { classification: 'CHAINCODE_VALIDATION', retryable: false },
+  SL_REGISTRATION_ANCHOR_MISSING: { classification: 'CHAINCODE_VALIDATION', retryable: false },
+  SL_REGISTRATION_ANCHOR_MISMATCH: { classification: 'CHAINCODE_VALIDATION', retryable: false },
 };
 
 const MAX_DETAIL = 300;

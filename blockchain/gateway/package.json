@@ -1,6 +1,6 @@
 {
   "name": "sl-dlrbvp-fabric-gateway-adapter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Internal adapter between the SL-DLRBVP Python API and the official Hyperledger Fabric Gateway client (ADR-0015). PROTOTYPE ONLY.",
   "license": "UNLICENSED",

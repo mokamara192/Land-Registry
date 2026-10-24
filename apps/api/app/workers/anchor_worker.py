@@ -12,7 +12,8 @@ anchor nor write it twice.
 
 Each pass:
   1. discovery - REGISTERED parcels with no anchoring snapshot get one (PENDING);
-  2. drain     - claim due anchors one at a time and run one attempt each.
+  2. drain     - claim due anchors one at a time and run one attempt each;
+  3. PR1-M8    - claim due certificate commitments (ISSUE / REVOKE) the same way.
 """
 
 from __future__ import annotations
@@ -34,7 +35,8 @@ from app.core.logging import configure_logging, correlation_id_var, get_logger
 from app.db import session as db
 from app.db.schema import EXPECTED_SCHEMA_REVISION
 from app.repositories import anchoring as repo
-from app.services import anchoring
+from app.repositories import certificates as cert_repo
+from app.services import anchoring, certificates
 
 logger = get_logger(__name__)
 
@@ -110,8 +112,51 @@ async def drain(settings: Settings, gateway: BlockchainGateway, wid: str) -> int
     return processed
 
 
-async def run_once(settings: Settings, gateway: BlockchainGateway, wid: str) -> tuple[int, int]:
-    return await discover(settings), await drain(settings, gateway, wid)
+async def drain_certificates(settings: Settings, gateway: BlockchainGateway, wid: str) -> int:
+    """PR1-M8: deliver certificate commitments (ISSUE / REVOKE), same model as anchors.
+
+    Certificates are created only by an officer request; the worker never
+    prepares a certificate or touches object storage. It only delivers the
+    commitment already recorded in PostgreSQL and reconciles before submitting.
+    """
+    processed = 0
+    async with db.session_factory()() as session:
+        for _ in range(MAX_PER_PASS):
+            async with session.begin():
+                claimed = await cert_repo.claim_ledger_event(
+                    session, worker_id=wid, lease_seconds=settings.anchor_lease_seconds
+                )
+            if claimed is None:
+                break
+            token = correlation_id_var.set(f"cert-{claimed.id}-{claimed.attempt_count + 1}")
+            try:
+                outcome = await certificates.process_claimed_event(
+                    session, settings, gateway, claimed, wid
+                )
+                logger.info(
+                    "certificate_attempt_processed",
+                    event_id=str(outcome.event_id),
+                    status=outcome.status,
+                    detail=outcome.detail,
+                )
+            except Exception as exc:
+                logger.error("certificate_attempt_crashed", exception_type=type(exc).__name__)
+                if session.in_transaction():
+                    await session.rollback()
+            finally:
+                correlation_id_var.reset(token)
+            processed += 1
+    return processed
+
+
+async def run_once(
+    settings: Settings, gateway: BlockchainGateway, wid: str
+) -> tuple[int, int, int]:
+    return (
+        await discover(settings),
+        await drain(settings, gateway, wid),
+        await drain_certificates(settings, gateway, wid),
+    )
 
 
 async def main(once: bool) -> None:

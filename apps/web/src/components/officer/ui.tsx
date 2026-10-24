@@ -20,6 +20,13 @@ const STATUS_TONE: Record<string, string> = {
   FAILED_RETRYABLE: 'badge--degraded',
   FAILED_PERMANENT: 'badge--down',
   ANCHORED: 'badge--up',
+  // PR1-M8 certificate states
+  PREPARING: 'badge--skipped',
+  PENDING_ANCHOR: 'badge--degraded',
+  ISSUED: 'badge--up',
+  REVOKED: 'badge--down',
+  SUPERSEDED: 'badge--down',
+  FAILED: 'badge--down',
   UP: 'badge--up',
   DOWN: 'badge--down',
 };

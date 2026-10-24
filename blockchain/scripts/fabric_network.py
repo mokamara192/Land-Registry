@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lifecycle of the SL-DLRBVP DEVELOPMENT Hyperledger Fabric network (PR1-M7).
+"""Lifecycle of the SL-DLRBVP DEVELOPMENT Hyperledger Fabric network (PR1-M7, PR1-M8).
 
 PROTOTYPE ONLY. Synthetic organisations, development identities, synthetic data.
 Cross-platform: Python standard library + Docker Compose; no PowerShell or bash
@@ -9,7 +9,12 @@ needed on the host (the Fabric CLI runs inside the pinned fabric-tools image).
     python blockchain/scripts/fabric_network.py channel     create landchannel and join both peers
     python blockchain/scripts/fabric_network.py deploy      package/install/approve/commit landregistry
     python blockchain/scripts/fabric_network.py self-test   prove the contract answers and refuses a DLA writer
-    python blockchain/scripts/fabric_network.py bootstrap   up + channel + deploy + self-test
+    python blockchain/scripts/fabric_network.py bootstrap   up + channel + deploy + self-test (fresh ledger:
+                                                            landregistry 1.1.0 at sequence 1)
+    python blockchain/scripts/fabric_network.py upgrade     rebuild chaincode + adapter images, commit the new
+                                                            definition (committed sequence + 1), run both new
+                                                            images, wait for adapter health, then status.
+                                                            Keeps the ledger: never touches volumes.
     python blockchain/scripts/fabric_network.py status      read-only inspection
     python blockchain/scripts/fabric_network.py stop        stop Fabric containers (ledger kept)
     python blockchain/scripts/fabric_network.py start       start stopped Fabric containers again
@@ -100,6 +105,47 @@ def wait_for_chaincode(since_epoch: int, timeout_s: float = 90) -> None:
     sys.exit("chaincode server did not start; see `docker logs sl-dlrbvp-fabric-chaincode`")
 
 
+def wait_for_healthy(container: str, timeout_s: float = 120) -> None:
+    """Block until Docker reports `container` healthy (its image HEALTHCHECK)."""
+    deadline = time.monotonic() + timeout_s
+    status = "unknown"
+    while time.monotonic() < deadline:
+        out = subprocess.run(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+                container,
+            ],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        )
+        status = out.stdout.strip() or "missing"
+        if status == "healthy":
+            print(f"{container} is healthy", flush=True)
+            return
+        if status == "none":
+            sys.exit(f"{container} has no healthcheck; cannot confirm it is serving")
+        time.sleep(3)
+    sys.exit(
+        f"{container} did not become healthy within {int(timeout_s)} s (last: {status}); "
+        f"see `docker logs {container}`"
+    )
+
+
+def print_running_images(*containers: str) -> None:
+    for container in containers:
+        out = subprocess.run(
+            ["docker", "inspect", "--format", "{{.Config.Image}}", container],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        )
+        print(f"{container}: {out.stdout.strip() or 'not running'}", flush=True)
+
+
 def cmd_up(_: argparse.Namespace) -> None:
     compose("up", "-d", "--build", *NETWORK_SERVICES)
 
@@ -115,6 +161,30 @@ def cmd_deploy(_: argparse.Namespace) -> None:
     since = int(time.time()) - 1
     compose("restart", "fabric-chaincode")
     wait_for_chaincode(since)
+
+
+def cmd_upgrade(args: argparse.Namespace) -> None:
+    """Move a running network to the chaincode/adapter versions in this tree.
+
+    Non-destructive: no `down`, no volume removal, no channel change. The ledger,
+    its anchors and the development identities are kept; deploy-chaincode.sh
+    commits the new definition at the committed sequence + 1 (or does nothing if
+    this version is already committed).
+    """
+    print(
+        "Upgrading the development Fabric network in place (ledger volumes are KEPT).",
+        flush=True,
+    )
+    # Order matters: run the NEW chaincode image first (1.1.0 code is a superset
+    # of 1.0.0, so it can serve the still-committed old definition), then commit
+    # the new definition. cmd_deploy restarts the container so it picks up the
+    # new package ID. Old code never serves the new definition.
+    compose("build", "fabric-chaincode", "fabric-gateway")
+    compose("up", "-d", "--no-deps", "fabric-chaincode", "fabric-gateway")
+    cmd_deploy(args)
+    wait_for_healthy("sl-dlrbvp-fabric-gateway", timeout_s=120)
+    print_running_images("sl-dlrbvp-fabric-chaincode", "sl-dlrbvp-fabric-gateway")
+    cmd_status(args)
 
 
 def cmd_self_test(_: argparse.Namespace) -> None:
@@ -178,6 +248,7 @@ def main() -> None:
         ("deploy", cmd_deploy),
         ("self-test", cmd_self_test),
         ("bootstrap", cmd_bootstrap),
+        ("upgrade", cmd_upgrade),
         ("status", cmd_status),
         ("stop", cmd_stop),
         ("start", cmd_start),

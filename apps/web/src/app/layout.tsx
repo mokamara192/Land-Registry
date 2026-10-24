@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { PrototypeBanner } from '@/components/PrototypeBanner';
@@ -26,15 +27,22 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
                 Digital Land Registry &amp; Blockchain Verification Platform
               </p>
             </div>
-            <p className="site-header__tagline">
-              Secure Land. Verified Ownership. Transparent Transactions.
-            </p>
+            <div>
+              <p className="site-header__tagline">
+                Secure Land. Verified Ownership. Transparent Transactions.
+              </p>
+              <nav className="site-header__nav" aria-label="Main">
+                <Link href="/">Home</Link>
+                <Link href="/verify">Verify a certificate</Link>
+              </nav>
+            </div>
           </div>
         </header>
         <main className="site-main">{children}</main>
         <footer className="site-footer">
           <p>
-            Prototype Release 1 · Milestone PR1-M1 (Foundation) · Issued under the placeholder
+            Prototype Release 1 · Milestone PR1-M8 (Prototype certificates and public
+            verification) · Issued under the placeholder
             label &ldquo;SL-DLRBVP Prototype Registry Authority&rdquo;. No real authority&rsquo;s
             name or branding is used.
           </p>

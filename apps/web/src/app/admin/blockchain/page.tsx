@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ApiRefusal, StatusBadge, formatDateTime } from '@/components/officer/ui';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
+import type { CertificateCounts, CertificateStatus } from '@/lib/certificates/types';
 import type { BlockchainStatus } from '@/lib/officer/types';
 
 export const dynamic = 'force-dynamic';
@@ -17,14 +18,29 @@ const STATE_ORDER = [
   'ANCHORED',
 ] as const;
 
+const CERTIFICATE_STATE_ORDER: readonly CertificateStatus[] = [
+  'PREPARING',
+  'PENDING_ANCHOR',
+  'ISSUED',
+  'REVOKED',
+  'SUPERSEDED',
+  'FAILED',
+];
+
 /**
  * National administrator overview of PR1-M7 ledger anchoring: reachability of
  * the development Fabric network and the anchoring state of every registered
- * parcel. Diagnostics only; no personal data (the API returns none).
+ * parcel, plus PR1-M8 prototype certificate counts by status (shown only when
+ * that call succeeds). Diagnostics only; no personal data (the API returns none).
  */
 export default async function BlockchainAdminPage() {
   await requireAnyRole(['national_admin'], '/admin/blockchain');
-  const result = await authenticatedFetch<BlockchainStatus>('/api/v1/blockchain/status');
+  const [result, certificates] = await Promise.all([
+    authenticatedFetch<BlockchainStatus>('/api/v1/blockchain/status'),
+    authenticatedFetch<CertificateCounts>('/api/v1/certificates'),
+  ]);
+  const certificateCounts =
+    certificates.ok && certificates.data !== null ? certificates.data.counts : null;
 
   return (
     <>
@@ -79,6 +95,30 @@ export default async function BlockchainAdminPage() {
               </tbody>
             </table>
           </div>
+
+          {certificateCounts !== null ? (
+            <div className="card" aria-labelledby="certificate-counts-heading">
+              <h2 id="certificate-counts-heading">Prototype certificates by status</h2>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Certificates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CERTIFICATE_STATE_ORDER.map((state) => (
+                    <tr key={state}>
+                      <td>
+                        <StatusBadge status={state} />
+                      </td>
+                      <td className="numeric">{certificateCounts[state] ?? 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
           <div className="card">
             <h2>Recent anchoring activity</h2>

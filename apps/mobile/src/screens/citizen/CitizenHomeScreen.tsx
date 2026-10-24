@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +24,14 @@ import {
   type CitizenApplication,
   type DraftInput,
 } from '../../features/applications/applicationApi';
+import {
+  certificateForParcel,
+  isOpenableVerificationUrl,
+  listMyCertificates,
+  readableCertificateStatus,
+  requestDownloadLink,
+  type CitizenCertificate,
+} from '../../features/certificates/certificateApi';
 import { theme } from '../../theme';
 
 type Screen = 'list' | 'edit' | 'review';
@@ -80,6 +89,174 @@ function toDraftInput(form: DraftForm, version: number): DraftInput {
 
 function idempotencyKey(): string {
   return `mobile-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+const SESSION_EXPIRED = 'Your session has expired. Sign in again.';
+
+type CertificateLoad =
+  | { readonly state: 'loading' }
+  | { readonly state: 'error'; readonly error: string }
+  | { readonly state: 'loaded'; readonly certificate: CitizenCertificate | null };
+
+/** Date part of an ISO timestamp, as sent by the server. */
+function datePart(timestamp: string): string {
+  return timestamp.slice(0, 10);
+}
+
+/**
+ * Citizen "My prototype certificate" section (PR1-M8).
+ *
+ * Mounted once per opened REGISTERED application (keyed by application id), so
+ * certificates load once per open. Shared code for Android and iOS; the only
+ * platform touch-point is React Native core `Linking`, which hands the URL to
+ * the OS. ANDROID NATIVE FIELD VALIDATION PENDING. IOS DEVICE VALIDATION PENDING.
+ */
+function PrototypeCertificateSection({
+  parcelRef,
+  getToken,
+}: {
+  readonly parcelRef: string;
+  readonly getToken: () => Promise<string>;
+}) {
+  const [load, setLoad] = useState<CertificateLoad>({ state: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [opening, setOpening] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoad({ state: 'loading' });
+    const run = async (): Promise<void> => {
+      try {
+        const result = await listMyCertificates(await getToken());
+        if (!active) return;
+        if (result.ok) {
+          setLoad({ state: 'loaded', certificate: certificateForParcel(result.data.items, parcelRef) });
+        } else {
+          setLoad({ state: 'error', error: result.status === 401 ? SESSION_EXPIRED : result.error });
+        }
+      } catch (error) {
+        if (active) {
+          setLoad({
+            state: 'error',
+            error: error instanceof Error ? error.message : 'Could not load the prototype certificate.',
+          });
+        }
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+    // Reloads only on mount or an explicit retry. getToken is deliberately not
+    // a dependency: it is a fresh closure on every parent render.
+  }, [parcelRef, attempt]);
+
+  const certificate = load.state === 'loaded' ? load.certificate : null;
+
+  const openPdf = async (target: CitizenCertificate): Promise<void> => {
+    setOpening(true);
+    setNotice(null);
+    try {
+      const link = await requestDownloadLink(target.id, await getToken());
+      if (!link.ok) {
+        setNotice(link.status === 401 ? SESSION_EXPIRED : link.error);
+        return;
+      }
+      await Linking.openURL(link.data.url);
+      setNotice(
+        `The certificate PDF was handed to your device's viewer. The download link expires after ${link.data.expiresInSeconds} seconds.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error && error.message === SESSION_EXPIRED
+          ? SESSION_EXPIRED
+          : 'The certificate PDF could not be opened on this device. Try again.',
+      );
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  const openVerification = async (target: CitizenCertificate): Promise<void> => {
+    setNotice(null);
+    if (!isOpenableVerificationUrl(target.verificationUrl)) {
+      setNotice('The public verification link is not a web address, so it was not opened.');
+      return;
+    }
+    try {
+      await Linking.openURL(target.verificationUrl);
+    } catch {
+      setNotice('The public verification page could not be opened on this device.');
+    }
+  };
+
+  return (
+    <View style={styles.documentBox}>
+      <Text style={styles.subtitle}>Prototype certificate</Text>
+      <Text accessibilityRole="text" style={styles.prototypeBanner}>
+        PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE
+      </Text>
+      {load.state === 'loading' ? (
+        <ActivityIndicator accessibilityLabel="Loading prototype certificate" />
+      ) : null}
+      {load.state === 'error' ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.message}>{load.error}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading the prototype certificate"
+            style={styles.secondary}
+            onPress={() => setAttempt((current) => current + 1)}
+          >
+            <Text style={styles.secondaryText}>Retry</Text>
+          </Pressable>
+        </>
+      ) : null}
+      {load.state === 'loaded' && certificate === null ? (
+        <Text accessibilityLiveRegion="polite" style={styles.cardCaption}>
+          No prototype certificate has been issued for this parcel yet.
+        </Text>
+      ) : null}
+      {certificate !== null ? (
+        <>
+          <Text style={styles.cardTitle}>Certificate number: {certificate.certificateNumber}</Text>
+          <Text style={styles.cardCaption}>Parcel reference: {certificate.parcelRef}</Text>
+          <Text style={styles.cardStatus}>
+            Status: {readableCertificateStatus(certificate.status)}
+          </Text>
+          <Text style={styles.cardCaption}>Certificate date: {certificate.certificateDate}</Text>
+          {certificate.issuedAt ? (
+            <Text style={styles.cardCaption}>Issued: {datePart(certificate.issuedAt)}</Text>
+          ) : null}
+          {certificate.revokedAt ? (
+            <Text style={styles.cardCaption}>Revoked: {datePart(certificate.revokedAt)}</Text>
+          ) : null}
+          <Text style={styles.cardCaption}>Integrity record: {certificate.integrityRecordLabel}</Text>
+          {certificate.notice ? <Text style={styles.cardCaption}>{certificate.notice}</Text> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open certificate PDF"
+            accessibilityState={{ disabled: opening, busy: opening }}
+            style={styles.primary}
+            disabled={opening}
+            onPress={() => void openPdf(certificate)}
+          >
+            <Text style={styles.primaryText}>{opening ? 'Opening…' : 'Open certificate PDF'}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open public verification page"
+            style={styles.secondary}
+            onPress={() => void openVerification(certificate)}
+          >
+            <Text style={styles.secondaryText}>Open public verification page</Text>
+          </Pressable>
+        </>
+      ) : null}
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.message}>{notice}</Text> : null}
+    </View>
+  );
 }
 
 export function CitizenHomeScreen() {
@@ -324,6 +501,13 @@ export function CitizenHomeScreen() {
           record, not a legally binding land title.
         </Text>
       ) : null}
+      {selected.status === 'REGISTERED' && selected.registeredParcelRef ? (
+        <PrototypeCertificateSection
+          key={selected.id}
+          parcelRef={selected.registeredParcelRef}
+          getToken={token}
+        />
+      ) : null}
       {selected.status === 'REJECTED' && selected.decisionReason ? (
         <Text style={styles.submitted}>Reason: {selected.decisionReason}</Text>
       ) : null}
@@ -412,6 +596,7 @@ const styles = StyleSheet.create({
   back: { color: theme.colour.accent, fontWeight: '700' },
   status: { color: theme.colour.accent, fontWeight: '700' },
   submitted: { color: theme.colour.warningInk, fontWeight: '700' },
+  prototypeBanner: { backgroundColor: theme.colour.warningBg, borderColor: theme.colour.warningBorder, borderRadius: theme.radius.sm, borderWidth: 1, color: theme.colour.warningInk, fontSize: theme.fontSize.body, fontWeight: '700', padding: theme.spacing.sm, textAlign: 'center' },
   field: { gap: theme.spacing.xs },
   label: { color: theme.colour.ink, fontSize: theme.fontSize.small, fontWeight: '700' },
   input: { backgroundColor: theme.colour.surface, borderColor: theme.colour.border, borderRadius: theme.radius.sm, borderWidth: 1, color: theme.colour.ink, minHeight: 44, padding: theme.spacing.sm },

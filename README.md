@@ -68,7 +68,7 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M5 | Surveyor mobile workflow (offline) | **COMPLETE** — verified assigned-survey download, encrypted offline store, ordered idempotent point/photo/submit outbox and server-side PostGIS submission to `SUBMITTED_FOR_REVIEW`; evidence and baseline SHA in [`PR1-M5-COMPLETION.md`](docs/prototype/PR1-M5-COMPLETION.md). Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING` |
 | PR1-M6 | Officer review, survey acceptance & prototype registration | **COMPLETE** — officer review queue and web portal, survey accept / correct / reject, atomic registration (decision, `REGISTERED` parcel, initial ownership, history) with a registration-time PostGIS conflict check, `NOT_ANCHORED` until M7; workflow in [`PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md), evidence in [`PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md). No Fabric, certificate, QR or transfer |
 | PR1-M7 | Blockchain | **COMPLETE** — real **development** Hyperledger Fabric 2.5 network (two synthetic orgs, single Raft orderer, `landchannel`; not a production topology), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), hash-only registration anchors with a durable worker, reconciliation and verification; evidence in [`PR1-M7-COMPLETION.md`](docs/prototype/PR1-M7-COMPLETION.md). No certificate, QR or transfer |
-| PR1-M8 | Certificates & verification | Not started |
+| PR1-M8 | Certificates & verification | **PR1-M8 — COMPLETE** — prototype certificates (immutable snapshot, WeasyPrint PDF, SHA-256 of the exact bytes committed to Fabric by `landregistry` 1.1.0, `ISSUED` only after ledger confirmation), QR to a public `/verify` page with masked owner name, PDF file check, administrator-only revocation (ADR-0016, Accepted); workflow in [`PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md), evidence in [`PR1-M8-COMPLETION.md`](docs/prototype/PR1-M8-COMPLETION.md). No transfer |
 | PR1-M9 | Ownership transfer | Not started |
 | PR1-M10 | Testing & demo readiness | Not started |
 
@@ -77,7 +77,9 @@ role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundati
 M4 citizen application/document workflow, the M5 offline surveyor workflow, M6 officer
 review and prototype registration, and M7 hash-only anchoring of registrations on a
 development Hyperledger Fabric network. Anchoring is integrity evidence for synthetic
-records; it does not register land. No certificate, QR code or transfer exists yet.
+records; it does not register land. M8 (PR1-M8 — IMPLEMENTED and verified, awaiting
+approval) adds prototype certificates marked "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE", QR and
+public verification, and revocation. No ownership transfer exists yet (M9).
 
 **PR1 limitation:** the web session store is process-local memory and is valid only for
 the single-process prototype deployment. It is not production-ready
@@ -129,6 +131,11 @@ docker compose --profile core --profile fabric up -d api anchor-worker
 See [`docs/blockchain/FABRIC-NETWORK.md`](docs/blockchain/FABRIC-NETWORK.md).
 `fabric_network.py reset --destroy-ledger` destroys the development ledger.
 
+An existing M7 network (chaincode 1.0.0, sequence 1) moves to the M8 chaincode (1.1.0,
+sequence 2) and adapter (0.2.0) in place, keeping the ledger:
+`python blockchain/scripts/fabric_network.py upgrade`. Full M8 upgrade steps:
+[`SETUP.md`](docs/development/SETUP.md).
+
 For workspace development (`pnpm install`, typecheck, lint, test, mobile bundling) see the
 setup guide.
 
@@ -145,6 +152,11 @@ setup guide.
 | [`docs/prototype/PR1-M4-WORKFLOW.md`](docs/prototype/PR1-M4-WORKFLOW.md) | M4 draft/submission, BOLA, document consistency and provisional-location design |
 | [`docs/prototype/PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md) | M6 review state machine, geometry promotion, registration transaction, idempotency, limitations |
 | [`docs/prototype/PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md) | M6 verification evidence, live migration record and outstanding items |
+| [`docs/prototype/PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md) | M8 certificate lifecycle, eligibility, idempotency, delivery, outage, revocation, M9 boundary |
+| [`docs/prototype/CERTIFICATE-SPECIFICATION.md`](docs/prototype/CERTIFICATE-SPECIFICATION.md) | Certificate snapshot, PDF content, numbering, time semantics, ledger commitments, hashing |
+| [`docs/prototype/PUBLIC-VERIFICATION.md`](docs/prototype/PUBLIC-VERIFICATION.md) | Public verification endpoints, projection, masking, status mapping, PDF check, rate limits |
+| [`docs/prototype/QR-DESIGN.md`](docs/prototype/QR-DESIGN.md) | QR content, encoding and decoding test |
+| [`docs/blockchain/CERTIFICATE-REVOCATION-RECONCILIATION.md`](docs/blockchain/CERTIFICATE-REVOCATION-RECONCILIATION.md) | Certificate revocation, retry and reconciliation of ledger commitments |
 | [`docs/development/REPOSITORY-HISTORY.md`](docs/development/REPOSITORY-HISTORY.md) | Note on the `42355c7` history-reconciliation merge |
 | [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) | System architecture, component responsibilities, invariants |
 | [`docs/architecture/adr/`](docs/architecture/adr/README.md) | Architecture Decision Records |

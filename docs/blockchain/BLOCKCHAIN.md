@@ -1,9 +1,10 @@
 # BLOCKCHAIN — SL-DLRBVP PR1
 
-**Status:** Implemented in PR1-M7 (registration anchoring). Certificate anchoring is
-PR1-M8; transfer anchoring is PR1-M9.
+**Status:** Implemented in PR1-M7 (registration anchoring). Certificate anchoring and
+revocation (PR1-M8, §8): **PR1-M8 — COMPLETE**.
+Transfer anchoring is PR1-M9.
 **Platform:** Hyperledger Fabric 2.5 LTS (permissioned) · **Decisions:** ADR-0003,
-ADR-0007, ADR-0015 (gateway adapter — Accepted)
+ADR-0007, ADR-0015 (gateway adapter — Accepted), ADR-0016 (certificates — Accepted)
 
 > PROTOTYPE. Development network, development identities (cryptogen), synthetic data.
 > The ledger is an integrity witness. It is **not** a legal register of ownership and
@@ -20,6 +21,7 @@ Detailed documents:
 | [CANONICAL-PAYLOAD.md](CANONICAL-PAYLOAD.md) | Byte-exact canonical payload and hash specification (v1) |
 | [FABRIC-NETWORK.md](FABRIC-NETWORK.md) | Network topology, pinned images, lifecycle commands, identities |
 | [RETRY-RECONCILIATION.md](RETRY-RECONCILIATION.md) | Failure classes, backoff, unknown outcomes, recovery |
+| [CERTIFICATE-REVOCATION-RECONCILIATION.md](CERTIFICATE-REVOCATION-RECONCILIATION.md) | M8 certificate revocation, ISSUE/REVOKE retry and reconciliation, operator actions |
 
 ---
 
@@ -50,9 +52,10 @@ Prototype National Land Authority (NLAMSP)     Prototype District Land Authority
 
 OrdererMSP: orderer.sl-dlrbvp.local   single Raft node, channel participation API
 Channel:    landchannel               members NLAMSP, DLAMSP
-Chaincode:  landregistry 1.0.0        chaincode-as-a-service (fabric-chaincode container)
+Chaincode:  landregistry 1.1.0        chaincode-as-a-service (fabric-chaincode container);
+                                      M7 ran 1.0.0 at sequence 1, M8 upgrades to sequence 2
 Endorsement: AND('NLAMSP.peer','DLAMSP.peer')
-Client:     internal adapter (fabric-gateway, official @hyperledger/fabric-gateway)
+Client:     internal adapter 0.2.0 (fabric-gateway, official @hyperledger/fabric-gateway)
             identity User1@nla (NLAMSP client), used only by the adapter
 ```
 
@@ -145,7 +148,7 @@ PostgreSQL record and compares it with the stored snapshot and the ledger anchor
 | `ANCHOR_NOT_FOUND` | The database records an anchor but the ledger has none (e.g. after a ledger reset) |
 
 Verification is read-only towards both stores and is audited. A mismatch is reported,
-never "repaired". Public certificate verification is PR1-M8.
+never "repaired". Certificate verification (PR1-M8) is in §8.
 
 ---
 
@@ -158,4 +161,56 @@ never "repaired". Public certificate verification is PR1-M8.
 | `registerParcel` + `registerOwnership` | One `AnchorRegistration` with geometry + ownership commitments | One registration decision is one atomic fact; avoids partial anchoring |
 | Idempotency on `correlationId` | Idempotency on the business key `anchorId` | Survives retries with new correlation IDs |
 | `hash_version` | `anchorSchema` (`sl-dlrbvp/registration-anchor/v1`) | Same purpose; versioned per document |
-| Certificate / transfer functions | Not implemented | PR1-M8 / PR1-M9 scope |
+| Certificate / transfer functions | Certificates in 1.1.0 (PR1-M8, §8); transfer not implemented | PR1-M9 scope |
+| `parcels.record_hash` anchored by the certificate (ADR-0007) | Certificate commitment references the M7 registration anchor and commits the SHA-256 of the exact PDF bytes | ADR-0016 |
+
+---
+
+## 8. PR1-M8 certificate anchoring
+
+**PR1-M8 — COMPLETE** (ADR-0016, Accepted).
+Specification: `docs/prototype/CERTIFICATE-SPECIFICATION.md`; contract detail:
+[CHAINCODE.md](CHAINCODE.md) §8; recovery:
+[CERTIFICATE-REVOCATION-RECONCILIATION.md](CERTIFICATE-REVOCATION-RECONCILIATION.md).
+
+| Item | M8 behaviour |
+|---|---|
+| Chaincode | `landregistry` **1.1.0**: adds `IssueCertificate`, `RevokeCertificate`, `GetCertificate`, `VerifyCertificate`, `GetCertificateHistory`, `ListCertificates`. M7 functions unchanged |
+| Business key | `cert:v1:<certificate_id>`; schema `sl-dlrbvp/certificate-anchor/v1` |
+| ISSUE record | References and SHA-256 commitments only, incl. `pdfSha256` (exact PDF bytes) and `snapshotSha256`; chaincode adds `docType`, `txId`, `txTimestamp`, `submitterMspId` |
+| REVOKE record | Separate write-once record: reason code and `reasonSha256`, never the reason text. The issuance record is never modified |
+| Cross-checks | Registration anchor `reg:v1:<registrationRef>` must exist on the ledger and agree on parcel id, parcel ref, registration ref and payload hash; at most one unrevoked certificate per parcel |
+| Never on-chain | Names, contact details, IDs, addresses, the PDF, the snapshot, storage keys, revocation reason text |
+| Writers / readers | Writes: `NLAMSP` only. Reads: `NLAMSP`, `DLAMSP` |
+| Delivery | Same worker, lease and reconcile-first model as M7; attempts in the shared `blockchain_transactions` log |
+| Certificate state | `ISSUED` is written only after a VALID commit or a ledger read-back of the identical ISSUE record |
+
+### 8.1 Lifecycle upgrade (1.0.0 / seq 1 → 1.1.0 / seq 2)
+
+Non-destructive: no `down`, no volume removal, no channel change; existing M7 anchors stay
+readable and verify under 1.1.0 (`TestM7RegressionAfterUpgrade` in
+`tests/integration/test_m8_fabric_certificates.py`).
+
+```bash
+python blockchain/scripts/fabric_network.py upgrade
+```
+
+The script builds and runs the new chaincode image first (1.1.0 code is a superset of
+1.0.0, so it can serve the still-committed definition), then `deploy-chaincode.sh` has
+both organisations approve and commits 1.1.0 at the committed sequence + 1, restarts the
+chaincode container for the new package ID, starts adapter 0.2.0 and waits for its health.
+If 1.1.0 is already committed it changes nothing. A fresh `bootstrap` commits 1.1.0 at
+sequence 1.
+
+### 8.2 Adapter 0.2.0
+
+Allow-lists `IssueCertificate` and `RevokeCertificate` (submit, 1 argument each) and
+`GetCertificate` (1), `VerifyCertificate` (2), `GetCertificateHistory` (1),
+`ListCertificates` (2) (evaluate). Chaincode codes are classified:
+`SL_CERTIFICATE_CONFLICT`, `SL_PARCEL_CERTIFICATE_ACTIVE` → `ANCHOR_CONFLICT`;
+`SL_CERTIFICATE_NOT_FOUND`, `SL_REGISTRATION_ANCHOR_MISSING`,
+`SL_REGISTRATION_ANCHOR_MISMATCH` → `CHAINCODE_VALIDATION`; all non-retryable. No business
+logic is added (ADR-0015 boundaries hold).
+
+Development topology only: single orderer, cryptogen identities, no production CA or HSM.
+LEGAL VALIDATION REQUIRED: the evidential effect of a certificate ledger record.

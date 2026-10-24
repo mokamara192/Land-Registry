@@ -12,8 +12,15 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # curl is needed for the container HEALTHCHECK below.
+# PR1-M8: WeasyPrint renders certificate PDFs with Pango/HarfBuzz; DejaVu is the
+# bundled font family the certificate template names explicitly (ADR-0007).
 RUN apt-get update \
-    && apt-get install --no-install-recommends -y curl \
+    && apt-get install --no-install-recommends -y \
+        curl \
+        libpango-1.0-0 \
+        libpangoft2-1.0-0 \
+        libharfbuzz-subset0 \
+        fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependencies first so the layer caches independently of source changes.

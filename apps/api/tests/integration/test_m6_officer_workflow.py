@@ -140,8 +140,13 @@ def test_full_registration_creates_exactly_one_parcel_ownership_and_history(
     assert mine["registeredParcelRef"] == parcel["parcelRef"]
     assert "internalNote" not in mine and "auditTrail" not in mine
 
-    # No M7/M8/M9 side effects exist to call.
-    for path in ("/api/v1/certificates", "/api/v1/blockchain/transactions", "/api/v1/transfers"):
+    # Updated in PR1-M8: the certificate API now exists by design, but registration alone
+    # creates no certificate (M8 issues one only on an explicit officer request after the
+    # registration is anchored). Transfer (M9) endpoints still do not exist.
+    certs = client.get(f"/api/v1/parcels/{parcel['id']}/certificates", headers=officer)
+    assert certs.status_code == 200, certs.text
+    assert certs.json()["certificates"] == [] and certs.json()["current"] is None
+    for path in ("/api/v1/blockchain/transactions", "/api/v1/transfers"):
         assert client.get(path, headers=officer).status_code == 404, path
 
 

@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 # Package, install, approve and commit the landregistry chaincode as a
-# chaincode-as-a-service definition (ADR-0015). Idempotent.
+# chaincode-as-a-service definition (ADR-0015). Idempotent and non-destructive.
+#
+#   - fresh channel:                commits CC_VERSION at sequence 1;
+#   - committed version differs:    upgrades to CC_VERSION at committed sequence + 1
+#                                   (ledger state is kept; nothing is reset);
+#   - committed version matches:    changes nothing;
+#   - an org already approved this exact definition (same sequence, version and
+#     package ID): its approve step is skipped.
+# The committed definition (version and sequence) is printed at the end.
 #
 # The package contains only connection details (the code runs in the
 # fabric-chaincode container), so its bytes - and therefore its package ID -
@@ -33,19 +41,47 @@ for org in nla dla; do
   fi
 done
 
+query_committed() {
+  peer lifecycle chaincode querycommitted --channelID "$CHANNEL_NAME" --name "$CC_NAME" 2>/dev/null || true
+}
+committed_field() {
+  # $1 = committed text, $2 = Version | Sequence
+  printf '%s' "$1" | sed -n "s/.*$2: \([^,]*\),.*/\1/p"
+}
+print_committed() {
+  use_org nla
+  local out
+  out="$(query_committed)"
+  printf '%s\n' "$out"
+  log "committed definition: ${CC_NAME} version $(committed_field "$out" Version) sequence $(committed_field "$out" Sequence)"
+}
+
 use_org nla
-COMMITTED="$(peer lifecycle chaincode querycommitted --channelID "$CHANNEL_NAME" --name "$CC_NAME" 2>/dev/null || true)"
+COMMITTED="$(query_committed)"
 COMMITTED_SEQ="$(printf '%s' "$COMMITTED" | sed -n 's/.*Sequence: \([0-9]*\),.*/\1/p')"
 COMMITTED_VER="$(printf '%s' "$COMMITTED" | sed -n 's/.*Version: \([^,]*\),.*/\1/p')"
 
 if [ -n "$COMMITTED_SEQ" ] && [ "$COMMITTED_VER" = "$CC_VERSION" ]; then
   log "definition ${CC_NAME} ${CC_VERSION} already committed at sequence ${COMMITTED_SEQ}"
+  print_committed
   exit 0
 fi
 SEQUENCE=$(( ${COMMITTED_SEQ:-0} + 1 ))
+if [ -n "$COMMITTED_SEQ" ]; then
+  log "upgrading ${CC_NAME} from ${COMMITTED_VER} (seq ${COMMITTED_SEQ}) to ${CC_VERSION} (seq ${SEQUENCE})"
+fi
 
 for org in nla dla; do
   use_org "$org"
+  # Idempotent approve: a re-run after a partial deploy (approved, not yet
+  # committed) must not re-approve the same definition.
+  APPROVED="$(peer lifecycle chaincode queryapproved --channelID "$CHANNEL_NAME" --name "$CC_NAME" \
+    --sequence "$SEQUENCE" 2>/dev/null || true)"
+  if grep -qF "version: ${CC_VERSION}," <<<"$APPROVED" \
+     && grep -qF "package-id: ${PACKAGE_ID}," <<<"$APPROVED"; then
+    log "${CORE_PEER_LOCALMSPID} already approved ${CC_NAME} ${CC_VERSION} seq ${SEQUENCE}"
+    continue
+  fi
   log "approving ${CC_NAME} ${CC_VERSION} seq ${SEQUENCE} for ${CORE_PEER_LOCALMSPID}"
   peer lifecycle chaincode approveformyorg -o "$ORDERER_ADDRESS" \
     --ordererTLSHostnameOverride "$ORDERER_HOST" --tls --cafile "$ORDERER_CA" \
@@ -64,5 +100,5 @@ peer lifecycle chaincode commit -o "$ORDERER_ADDRESS" --ordererTLSHostnameOverri
   --peerAddresses peer0.nla.sl-dlrbvp.local:7051 --tlsRootCertFiles "$(peer_tls_ca nla)" \
   --peerAddresses peer0.dla.sl-dlrbvp.local:7051 --tlsRootCertFiles "$(peer_tls_ca dla)"
 
-peer lifecycle chaincode querycommitted --channelID "$CHANNEL_NAME" --name "$CC_NAME"
 log "chaincode definition committed"
+print_committed

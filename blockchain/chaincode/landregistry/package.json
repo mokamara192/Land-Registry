@@ -1,8 +1,8 @@
 {
   "name": "landregistry-chaincode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "SL-DLRBVP PR1 landregistry chaincode: hash-only registration anchors. PROTOTYPE ONLY; synthetic data; no legal effect.",
+  "description": "SL-DLRBVP PR1 landregistry chaincode: hash-only registration and prototype certificate anchors. PROTOTYPE ONLY; synthetic data; no legal effect.",
   "license": "UNLICENSED",
   "main": "dist/src/index.js",
   "engines": {

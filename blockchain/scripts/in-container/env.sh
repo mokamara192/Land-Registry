@@ -11,7 +11,7 @@ export CONFIG_DIR=/config
 
 export CHANNEL_NAME="${FABRIC_CHANNEL:-landchannel}"
 export CC_NAME="${FABRIC_CHAINCODE:-landregistry}"
-export CC_VERSION="${FABRIC_CHAINCODE_VERSION:-1.0.0}"
+export CC_VERSION="${FABRIC_CHAINCODE_VERSION:-1.1.0}"
 export CC_LABEL="${CC_NAME}_${CC_VERSION}"
 # Both organisations must endorse every chaincode transaction (ADR-0003).
 export CC_POLICY="AND('NLAMSP.peer','DLAMSP.peer')"

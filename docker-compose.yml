@@ -288,6 +288,9 @@ services:
       APPLICATION_REQUIRED_DOCUMENT_TYPES: ${APPLICATION_REQUIRED_DOCUMENT_TYPES:-PROOF_OF_CLAIM}
 
       PUBLIC_OWNER_NAME_DISCLOSURE: ${PUBLIC_OWNER_NAME_DISCLOSURE:-MASKED}
+      # --- PR1-M8 prototype certificates (ADR-0016) ---
+      # The QR code on a certificate encodes <this>/verify/<opaque id> only.
+      PUBLIC_VERIFICATION_BASE_URL: ${PUBLIC_VERIFICATION_BASE_URL:-http://localhost:3000}
 
       # --- Hyperledger Fabric anchoring (PR1-M7, ADR-0015) ---
       # The API never holds a Fabric identity. It talks to the internal
@@ -431,6 +434,7 @@ services:
     environment: &fabric-tools-env
       FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
       FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
+      FABRIC_CHAINCODE_VERSION: ${FABRIC_CHAINCODE_VERSION:-1.1.0}
       FABRIC_LOGGING_SPEC: WARNING
     volumes: &fabric-tools-volumes
       - fabric-crypto:/fabric
@@ -608,7 +612,7 @@ services:
     build:
       context: ./blockchain/chaincode/landregistry
       dockerfile: Dockerfile
-    image: sl-dlrbvp/landregistry-chaincode:1.0.0
+    image: sl-dlrbvp/landregistry-chaincode:1.1.0
     container_name: sl-dlrbvp-fabric-chaincode
     profiles: ['fabric']
     <<: [*restart-policy, *default-logging]
@@ -627,7 +631,7 @@ services:
     build:
       context: ./blockchain/gateway
       dockerfile: Dockerfile
-    image: sl-dlrbvp/fabric-gateway-adapter:0.1.0
+    image: sl-dlrbvp/fabric-gateway-adapter:0.2.0
     container_name: sl-dlrbvp-fabric-gateway
     profiles: ['fabric']
     <<: [*restart-policy, *default-logging]

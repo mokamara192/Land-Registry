@@ -4,6 +4,7 @@
     python blockchain/scripts/fabric_scenarios.py outage
     python blockchain/scripts/fabric_scenarios.py restart
     python blockchain/scripts/fabric_scenarios.py all
+    python blockchain/scripts/fabric_scenarios.py m8      # PR1-M8 certificate outage + restart
 
 Requires the core and fabric profiles to be running (`fabric_network.py
 bootstrap`, then `docker compose --profile core up -d`). Each phase runs
@@ -39,12 +40,13 @@ def sh(*cmd: str, check: bool = True) -> int:
     return code
 
 
-def phase(name: str, results: pathlib.Path) -> int:
+def phase(name: str, results: pathlib.Path, milestone: str = "m7") -> int:
     results.mkdir(parents=True, exist_ok=True)
+    var = milestone.upper()
     inner = (
-        f"M7_PHASE={name} M7_STATE_FILE=/test-results/m7-scenario-state.json "
-        f"python -m pytest tests/integration/test_m7_fabric_scenarios.py -q -rfEs -s "
-        f"-p no:cacheprovider --color=no --junitxml=/test-results/m7-scenario-{name}.xml"
+        f"{var}_PHASE={name} {var}_STATE_FILE=/test-results/{milestone}-scenario-state.json "
+        f"python -m pytest tests/integration/test_{milestone}_fabric_scenarios.py -q -rfEs -s "
+        f"-p no:cacheprovider --color=no --junitxml=/test-results/{milestone}-scenario-{name}.xml"
     )
     return sh(
         "docker", "compose", "--profile", "core", "run", "--rm", "--no-deps", "-T",
@@ -75,9 +77,33 @@ def restart(results: pathlib.Path) -> bool:
     return phase("crash-after", results) == 0
 
 
+def certificate_outage(results: pathlib.Path) -> bool:
+    """PR1-M8: a prepared certificate survives a ledger outage and becomes VALID after it."""
+    if phase("cert-outage-prep", results, "m8") != 0:
+        print("cert-outage-prep failed; the ledger is NOT stopped", flush=True)
+        return False
+    sh("docker", "compose", "--profile", "fabric", "stop", *LEDGER)
+    try:
+        ok = phase("cert-outage-before", results, "m8") == 0
+    finally:
+        sh("docker", "compose", "--profile", "fabric", "start", *LEDGER)
+    time.sleep(10)
+    return phase("cert-outage-after", results, "m8") == 0 and ok
+
+
+def certificate_restart(results: pathlib.Path) -> bool:
+    """PR1-M8: a worker crash after a real IssueCertificate commit is reconciled."""
+    if phase("cert-crash-before", results, "m8") != 0:
+        return False
+    return phase("cert-crash-after", results, "m8") == 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("scenario", choices=["outage", "restart", "all"])
+    parser.add_argument(
+        "scenario",
+        choices=["outage", "restart", "all", "certificate-outage", "certificate-restart", "m8"],
+    )
     parser.add_argument("--results", default=str(ROOT / ".m7-results"))
     args = parser.parse_args()
     results = pathlib.Path(args.results)
@@ -86,6 +112,10 @@ def main() -> None:
         outcomes["outage"] = outage(results)
     if args.scenario in ("restart", "all"):
         outcomes["restart"] = restart(results)
+    if args.scenario in ("certificate-outage", "m8"):
+        outcomes["certificate-outage"] = certificate_outage(results)
+    if args.scenario in ("certificate-restart", "m8"):
+        outcomes["certificate-restart"] = certificate_restart(results)
     for name, ok in outcomes.items():
         print(f"SCENARIO {name}: {'PASSED' if ok else 'FAILED'}", flush=True)
     sys.exit(0 if all(outcomes.values()) else 1)

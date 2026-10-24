@@ -1,3 +1,5 @@
+import { CERTIFICATE_OUTCOME_TEXT } from '@/lib/certificates/outcomes';
+
 /**
  * Fixed wording for officer action outcome codes (PR1-M6).
  *
@@ -55,6 +57,9 @@ const OUTCOME_TEXT: Record<string, string> = {
   dependency_unavailable: 'A required service is unavailable.',
   not_signed_in: 'Your session has ended. Sign in again.',
   api_unreachable: 'The API could not be reached.',
+  // PR1-M8 certificate codes. Spread last but with no overlapping keys, so the
+  // existing M6/M7 wording above is unchanged.
+  ...CERTIFICATE_OUTCOME_TEXT,
 };
 
 export function outcomeText(code: string): string {

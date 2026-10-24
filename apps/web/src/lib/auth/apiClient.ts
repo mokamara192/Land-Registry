@@ -70,11 +70,44 @@ function errorCode(payload: unknown): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+function apiBaseUrl(): string {
+  return process.env.API_INTERNAL_URL ?? 'http://localhost:8000';
+}
+
+/**
+ * Authenticated request returning the raw upstream `Response` (PR1-M8), for
+ * binary payloads such as the certificate PDF that `authenticatedFetch` cannot
+ * carry. Uses the same token and single-flight refresh. Does NOT force an
+ * Accept header; the caller decides what to accept and must inspect status and
+ * content type itself. Returns null when not signed in or the API is unreachable.
+ */
+export async function authenticatedRawFetch(
+  path: string,
+  init?: RequestInit,
+): Promise<Response | null> {
+  const token = await currentAccessToken();
+  if (token === null) {
+    return null;
+  }
+  try {
+    return await fetch(`${apiBaseUrl()}${path}`, {
+      ...init,
+      cache: 'no-store',
+      headers: {
+        ...(init?.headers ?? {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function authenticatedFetch<T>(
   path: string,
   init?: RequestInit,
 ): Promise<AuthenticatedResult<T>> {
-  const base = process.env.API_INTERNAL_URL ?? 'http://localhost:8000';
+  const base = apiBaseUrl();
   const token = await currentAccessToken();
 
   if (token === null) {

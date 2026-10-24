@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted). Certificates and transfers remain deferred.
+**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted), and PR1-M8 prototype certificates, QR, public verification and revocation (PR1-M8 — COMPLETE; ADR-0016, Accepted; see §8). Transfers remain deferred (M9).
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -37,7 +37,7 @@ Full diagrams: `PR1-M0-PLANNING.md` §10.
 | Object storage (S3 API) | Documents, photos, certificate PDFs | Serve objects publicly; be accessed by anything other than the S3 API |
 | Keycloak | Identity, credentials, roles, tokens | Hold business data |
 | Fabric gateway adapter (Node, internal) | The Fabric client identity; translating allow-listed calls to the official Fabric Gateway client; error classification | Make business decisions, be reachable from the host, hold admin identities |
-| Anchor worker | Discovering registrations, claiming due anchors, reconcile-then-submit, retries | Run inside the API process; hold a DB transaction across a ledger call |
+| Anchor worker | Discovering registrations, claiming due anchors and (M8) due certificate ISSUE / REVOKE commitments, reconcile-then-submit, retries | Run inside the API process; hold a DB transaction across a ledger call; prepare certificates or touch object storage |
 | Fabric | Integrity anchors and event history | Hold personal data or be treated as the legal authority |
 
 ---
@@ -51,7 +51,9 @@ repositories/       Data access and bound SQL / query construction. No authorisa
 gis/                Single CRS boundary and PostGIS-orchestrated validation pipeline.
 schemas/            Pydantic request/response contracts.
 core/               Config, security, logging, errors, DI providers.
-workers/            Async jobs: ledger anchoring, PDF rendering, post-sync processing.
+workers/            Async jobs: ledger anchoring and (M8) certificate commitment delivery,
+                    post-sync processing. M8 PDF rendering runs in the API request
+                    (worker thread), not in the worker.
 ```
 
 Rules: routers parse, delegate and serialise; services own transactions and workflow rules;
@@ -86,6 +88,10 @@ client, router or service calculates authoritative spatial values itself.
    never supplied by a client.
 8. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
 9. No milestone ships a simulated blockchain transaction.
+10. (M8) A certificate is publicly `VALID` only after the SHA-256 of its exact PDF bytes is
+    confirmed on the ledger. The snapshot and the stored PDF are immutable; a certificate is
+    never re-rendered. No raw object-storage URL reaches a browser, the mobile app or the
+    public.
 
 ---
 
@@ -94,7 +100,7 @@ client, router or service calculates authoritative spatial values itself.
 | Concern | Approach |
 |---|---|
 | Correlation | A correlation ID is generated per request, propagated to services, logs, audit records and ledger submissions |
-| Idempotency | `Idempotency-Key` honoured on sync, submission and M6 officer decisions; M6 stores the key and a request SHA-256 on the decision row. M7 anchoring is idempotent on the business key `reg:v1:<decision>` in both PostgreSQL (unique) and the chaincode (`ALREADY_ANCHORED`) |
+| Idempotency | `Idempotency-Key` honoured on sync, submission and M6 officer decisions; M6 stores the key and a request SHA-256 on the decision row. M7 anchoring is idempotent on the business key `reg:v1:<decision>` in both PostgreSQL (unique) and the chaincode (`ALREADY_ANCHORED`). M8 certificate issue and revoke require `Idempotency-Key` (unique per parcel with a request SHA-256); ledger commitments are idempotent on `cert:v1:<certificate>` (`ALREADY_ISSUED` / `ALREADY_REVOKED`) |
 | Transactions | M3 parcel/survey/ownership changes run in database transactions. M6 registration approval is one transaction (decision, `REGISTERED` parcel, initial ownership, history, audit), serialised against other parcel writers by a PostgreSQL advisory lock. Transfer completion (M9) follows the same rule. Ledger anchoring (M7) is a durable, retried post-commit job: the worker discovers registrations, claims due anchors with `FOR UPDATE SKIP LOCKED` + lease, reconciles against the ledger before every submit, and never holds a database transaction across a ledger call (`docs/blockchain/RETRY-RECONCILIATION.md`) |
 | Workflow history and audit | Every post-submission application status change writes a transition row to `application_events`, enforced by a deferred constraint trigger; officer requests (including refusals) write `audit_events` (ADR-0014) |
 | Officer web mutations | Same-origin HTML form POSTs to Next.js route handlers (Origin / `Sec-Fetch-Site` check), forwarded server-side with the session's bearer token. The portal shows only actions the API lists in `allowedActions` |
@@ -120,3 +126,65 @@ Docker Compose. See `PR1-M0-PLANNING.md` §8 for supporting library choices and
 Technology stack, mobile architecture, API conventions, database naming, blockchain model,
 repository layout and the authentication model must not change silently. Any change
 requires a new ADR plus approval.
+
+---
+
+## 8. PR1-M8 certificates and public verification
+
+**PR1-M8 — COMPLETE** (ADR-0016, Accepted).
+Detail: `docs/prototype/PR1-M8-WORKFLOW.md`, `CERTIFICATE-SPECIFICATION.md`,
+`PUBLIC-VERIFICATION.md`, `QR-DESIGN.md`,
+`docs/blockchain/CERTIFICATE-REVOCATION-RECONCILIATION.md`.
+
+### 8.1 Issuance flow
+
+```
+web /officer/parcels/<id> ─POST (Idempotency-Key)─► API POST /api/v1/parcels/{id}/certificates
+  1. eligibility: REGISTERED, APPROVED decision, current ownership, M7 anchor ANCHORED,
+     live registration verification = MATCH
+  2. parcel row lock → immutable snapshot (sl-dlrbvp/certificate-snapshot/v1) → PREPARING
+  3. WeasyPrint PDF from the snapshot (pr1-certificate-v1) → SHA-256 of the exact bytes
+  4. private S3 bucket, HEAD size + sha256 metadata verified
+  5. PENDING_ANCHOR + ISSUE commitment (sl-dlrbvp/certificate-anchor/v1, PENDING)
+  6. reconcile-first delivery: inline (processNow) or anchor-worker
+       BlockchainGateway ─► adapter 0.2.0 ─► IssueCertificate (landregistry 1.1.0)
+  7. commit confirmed → commitment ANCHORED → certificate ISSUED (DB trigger enforces)
+```
+
+Steps 3–4 run outside any database transaction; no transaction is held across a ledger
+call. A ledger outage leaves the certificate `PENDING_ANCHOR` (not valid) until the worker
+confirms it.
+
+### 8.2 Public verification path
+
+```
+QR → web /verify/<32-char id>  (no login, no session)   ─► API GET  /api/v1/public/certificates/{id}
+     web /verify/number?number= ─────────────────────────► API GET  /api/v1/public/certificate-numbers/{n}
+     web POST /verify/<id>/check (multipart, in memory) ─► API POST /api/v1/public/certificates/{id}/pdf-check
+```
+
+The API compares snapshot hash, stored PDF bytes, the ledger ISSUE record and the live
+registration anchor, then returns only the minimised public schema (masked owner name,
+ADR-0010). Public and authenticated responses use separate Pydantic schemas.
+
+### 8.3 Other surfaces
+
+- Officer/administrator: `/officer/certificates/<id>` (detail, QR, commitments, history,
+  verify, PDF download, revoke, retry). PDF bytes are relayed by the portal from
+  `GET /api/v1/certificates/{id}/pdf`, which re-checks the SHA-256 before serving.
+- Citizen mobile: certificate section on the citizen home screen; the PDF opens through a
+  2-minute HMAC-signed API link (`/api/v1/certificate-downloads/<token>`) handed to the OS.
+  Shared code only. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`.
+
+### 8.4 Boundaries kept
+
+- ADR-0015 holds: the adapter stays thin. It gains allow-listed functions and argument
+  counts (`IssueCertificate`, `RevokeCertificate`, `GetCertificate`, `VerifyCertificate`,
+  `GetCertificateHistory`, `ListCertificates`) and error-code classification only; every
+  certificate decision is made in the API or the chaincode.
+- One worker process drains both registration anchors and certificate commitments with the
+  same lease and reconcile-first model and the shared `blockchain_transactions` log.
+- Revocation is off-chain first (public verification fails closed to `REVOKED`) and then
+  appended to the ledger; issuance records are never modified.
+- The Fabric topology remains development-only: no production HA orderer, no production CA
+  or HSM.

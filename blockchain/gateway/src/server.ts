@@ -14,14 +14,38 @@ import { IncomingMessage, ServerResponse, createServer } from 'node:http';
 import { classify } from './classify';
 import { ClassifiedFailure, FabricClient } from './fabric';
 
-export const SUBMIT_FUNCTIONS = new Set(['AnchorRegistration']);
+export const SUBMIT_FUNCTIONS = new Set(['AnchorRegistration', 'IssueCertificate', 'RevokeCertificate']);
 export const EVALUATE_FUNCTIONS = new Set([
   'GetContractInfo',
   'GetRegistrationAnchor',
   'VerifyRegistration',
   'GetParcelHistory',
   'ListAnchors',
+  'GetCertificate',
+  'VerifyCertificate',
+  'GetCertificateHistory',
+  'ListCertificates',
 ]);
+
+/**
+ * Exact argument count of every allow-listed function (landregistry 1.1.0).
+ * Arguments stay opaque strings; only their number is checked here, so a
+ * malformed call is refused before it costs an endorsement round trip.
+ */
+export const FUNCTION_ARG_COUNTS: Readonly<Record<string, number>> = {
+  AnchorRegistration: 1,
+  IssueCertificate: 1,
+  RevokeCertificate: 1,
+  GetContractInfo: 0,
+  GetRegistrationAnchor: 1,
+  VerifyRegistration: 2,
+  GetParcelHistory: 1,
+  ListAnchors: 2,
+  GetCertificate: 1,
+  VerifyCertificate: 2,
+  GetCertificateHistory: 1,
+  ListCertificates: 2,
+};
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ARGS = 8;
@@ -61,6 +85,10 @@ export function validateCall(
   }
   if (!args.every((a) => typeof a === 'string' && a.length <= MAX_ARG_LENGTH)) {
     return `args must be strings of at most ${MAX_ARG_LENGTH} characters`;
+  }
+  const expected = FUNCTION_ARG_COUNTS[fn];
+  if (expected === undefined || args.length !== expected) {
+    return `${fn} takes exactly ${expected ?? 0} argument(s)`;
   }
   return { fn, args: args as string[] };
 }

@@ -46,17 +46,25 @@ export interface AnchorRecord extends AnchorInput {
 
 export const MAX_ANCHOR_JSON_LENGTH = 4096;
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** Lowercase canonical UUID (regex source, unanchored). Shared with certificate.ts. */
+export const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** 64 lowercase hex characters (SHA-256). */
+export const SHA256_HEX = /^[0-9a-f]{64}$/;
+/** Public parcel reference, e.g. SL-WAU-996005. */
+export const PARCEL_REF = /^SL-[A-Z]{2,6}-[0-9]{6}$/;
+/** UTC instant with exactly six fractional digits, as produced by the backend. */
+export const UTC_MICROS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+
 const PATTERNS: Record<Exclude<AnchorInputField, 'anchorSchema' | 'eventType'>, RegExp> = {
   anchorId: new RegExp(`^reg:v1:${UUID}$`),
   parcelId: new RegExp(`^${UUID}$`),
-  parcelRef: /^SL-[A-Z]{2,6}-[0-9]{6}$/,
+  parcelRef: PARCEL_REF,
   registrationRef: new RegExp(`^${UUID}$`),
   ownershipStateRef: new RegExp(`^osr:v1:${UUID}$`),
-  payloadHash: /^[0-9a-f]{64}$/,
-  geometryHash: /^[0-9a-f]{64}$/,
-  ownershipStateHash: /^[0-9a-f]{64}$/,
-  registeredAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/,
+  payloadHash: SHA256_HEX,
+  geometryHash: SHA256_HEX,
+  ownershipStateHash: SHA256_HEX,
+  registeredAt: UTC_MICROS_TIMESTAMP,
 };
 
 /** Error codes are stable prefixes; the backend classifies on them. */
@@ -65,7 +73,13 @@ export type ChaincodeErrorCode =
   | 'SL_SCHEMA_UNSUPPORTED'
   | 'SL_ANCHOR_CONFLICT'
   | 'SL_PARCEL_ALREADY_ANCHORED'
-  | 'SL_ACCESS_DENIED';
+  | 'SL_ACCESS_DENIED'
+  // PR1-M8 certificate anchoring (certificate.ts).
+  | 'SL_CERTIFICATE_CONFLICT'
+  | 'SL_CERTIFICATE_NOT_FOUND'
+  | 'SL_PARCEL_CERTIFICATE_ACTIVE'
+  | 'SL_REGISTRATION_ANCHOR_MISSING'
+  | 'SL_REGISTRATION_ANCHOR_MISMATCH';
 
 export class ChaincodeError extends Error {
   constructor(

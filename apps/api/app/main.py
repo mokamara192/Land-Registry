@@ -4,11 +4,12 @@ PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
 legally register land and does not issue legally binding Sierra Leone land
 titles.
 
-Scope to PR1-M7: configuration, logging, error handling, bearer authentication,
+Scope to PR1-M8: configuration, logging, error handling, bearer authentication,
 M3 GIS foundations, M4 citizen applications, the M5 surveyor capture workflow,
-M6 officer review and prototype registration, and M7 hash-only Hyperledger
-Fabric anchoring of registrations (through the internal gateway adapter). No
-certificate or QR (M8), or ownership transfer (M9).
+M6 officer review and prototype registration, M7 hash-only Hyperledger Fabric
+anchoring of registrations (through the internal gateway adapter), and M8
+prototype certificates (PDF, QR, ledger commitment, public verification,
+revocation). No ownership transfer (M9).
 """
 
 from __future__ import annotations
@@ -23,9 +24,11 @@ from app import __version__
 from app.api.v1.routers import applications as applications_router
 from app.api.v1.routers import auth as auth_router
 from app.api.v1.routers import blockchain as blockchain_router
+from app.api.v1.routers import certificates as certificates_router
 from app.api.v1.routers import gis as gis_router
 from app.api.v1.routers import health as health_router
 from app.api.v1.routers import officer as officer_router
+from app.api.v1.routers import public as public_router
 from app.api.v1.routers import surveys as surveys_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -44,11 +47,12 @@ DESCRIPTION = """
 > synthetic demonstration data.
 
 Milestone **PR1-M7 (Hyperledger Fabric anchoring)** anchors each prototype
-registration on a development Fabric network as hash-only integrity evidence:
-an immutable canonical snapshot is hashed, submitted through the internal
-gateway adapter and confirmed from the peer's commit status. PostgreSQL remains
-the system of record; a parcel is REGISTERED whether or not anchoring has
-succeeded. No certificate, QR code or transfer is created.
+registration on a development Fabric network as hash-only integrity evidence.
+Milestone **PR1-M8 (prototype certificates)** issues an immutable prototype
+certificate PDF for an anchored registration, anchors the SHA-256 of the exact
+PDF bytes on the ledger, embeds a QR code to a public verification page, and
+supports revocation. PostgreSQL remains the system of record. Ownership
+transfer is not implemented (M9).
 """
 
 
@@ -144,6 +148,10 @@ def create_app() -> FastAPI:
     app.include_router(officer_router.router)
     # M7 ledger routes: /parcels/{id}/ledger*, /blockchain/*.
     app.include_router(blockchain_router.router)
+    # M8 certificates: /parcels/{id}/certificates, /certificates/*, /me/certificates*,
+    # and the public, unauthenticated /public/* verification routes.
+    app.include_router(certificates_router.router)
+    app.include_router(public_router.router)
     app.include_router(gis_router.router)
 
     return app

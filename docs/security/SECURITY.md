@@ -1,6 +1,6 @@
 # SECURITY — SL-DLRBVP PR1
 
-**Status:** Baseline set at PR1-M0. Updated at every milestone.
+**Status:** Baseline set at PR1-M0. Updated at every milestone (latest: PR1-M8 — COMPLETE).
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md` §17 · **Decisions:** ADR-0005, ADR-0004
 
 > PROTOTYPE. Synthetic data only. This baseline is prototype-grade. A formal threat model,
@@ -147,7 +147,11 @@
 - SQLCipher AES-256 encryption for the local survey database.
 - Database key generated on device, stored in Keystore/Keychain with device-only,
   unlocked-access protection; never in JS storage, bundles or logs.
-- Screenshot suppression on certificate and document screens.
+- Screenshot suppression on certificate and document screens: **NOT IMPLEMENTED.** Listed
+  here since PR1-M0, but no screen sets `FLAG_SECURE` (Android) or an iOS capture guard.
+  Corrected at PR1-M8, which adds the citizen certificate section; the certificate is a
+  public-verifiable prototype document, so this is recorded as a gap rather than added
+  silently (`IOS DEVICE VALIDATION PENDING` would apply to any fix).
 - No sensitive values in device logs.
 
 ### Ledger privacy and access (PR1-M7)
@@ -174,6 +178,38 @@
   plain-language label; diagnostics (`blockchain:tx_view`) are national-admin only.
 - **LEGAL VALIDATION REQUIRED:** whether hash commitments of personal data are personal
   data under applicable law, and the evidentiary weight of a ledger anchor.
+
+- **Carried forward from M7 (open):** the CouchDB password was visible in local Docker
+  logs of the development peers before the logging fix. **Rotate
+  `FABRIC_COUCHDB_PASSWORD`** before this environment is shared or promoted
+  (`PR1-M7-COMPLETION.md` §6–7). Rotation changes `.env` only.
+
+### Prototype certificates and public verification (PR1-M8)
+
+**PR1-M8 — COMPLETE** (ADR-0016, Accepted). No
+security control below is claimed as verified beyond the evidence recorded in
+`PR1-M8-COMPLETION.md`.
+
+| Threat | Control |
+|---|---|
+| Altered PDF presented as genuine | The SHA-256 of the exact stored PDF bytes is committed on the ledger before the certificate is `ISSUED`. The public PDF check compares an uploaded file's SHA-256 with both the database and the ledger. Changing one byte gives `MISMATCH` |
+| Altered PDF carrying a genuine QR | The QR proves only which reference to look up. The public page tells the reader to compare the displayed (masked) details with the document and to use the file check (`PUBLIC-VERIFICATION.md`) |
+| Personal data or status in the QR | The QR encodes only `<PUBLIC_VERIFICATION_BASE_URL>/verify/<opaque id>`; no status, name, storage location or credential (`QR-DESIGN.md`) |
+| Enumeration | Certificate numbers carry 40 random bits (not sequential); public ids 192 random bits. No public lookup by parcel reference (sequential) |
+| Existence oracle | Unknown, malformed, pending and failed references return the identical generic `INVALID` body, with no certificate fields |
+| Disclosure | Separate public schema; owner name masked server-side (`PUBLIC_OWNER_NAME_DISCLOSURE`, `FULL` refused at startup in PR1); no database id, tx ID, storage key or ledger diagnostic in public responses |
+| Flooding / brute force | In-process sliding-window limits per minute: 120 per client and 30 per lookup value for lookups, 20 per client for PDF checks; 429 `rate_limited`. **PR1 limitation:** per-process (single API instance), and behind the web BFF all public traffic shares one client bucket (the API sees the portal's address) |
+| Verification log as a tracking record | `certificate_verifications` stores keyed HMAC-SHA-256 of the client address and of the lookup value only. The key is random per API process and never stored, so hashes cannot be linked across restarts or reversed offline |
+| Storage exposure | No raw or presigned S3 URL reaches a browser, the mobile app or the public. Officers and owners download through the API, which re-checks SHA-256 and size before serving (`certificate_artefact_mismatch` otherwise) |
+| Mobile PDF hand-off | `POST /me/certificates/{id}/download-link` returns a 2-minute HMAC-signed, single-certificate path with a hashed subject; the key is per process (restart revokes every link). The app accepts only the exact download path prefix and opens it via the OS (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`) |
+| Unauthorised revocation | `certificate:revoke` is held by `national_admin` only, separate from `certificate:issue` (land officer). Revocation needs a reason code, a reason text and an `Idempotency-Key`; denials are audited. The issuing officer cannot revoke |
+| Revocation hidden by a ledger outage | Revocation is effective off-chain at once; public verification fails closed to `REVOKED` before the REVOKE record reaches the ledger |
+| Public PDF upload as an attack vector | Read bounded to `PUBLIC_PDF_CHECK_MAX_BYTES` (2 MiB) + 1, `%PDF-` magic bytes required, hashed in memory and discarded: never stored, parsed, rendered or executed. The portal relays it in memory; same-origin POST only |
+| Officer/citizen access | Every certificate route has a capability guard; citizen access is an object-level ownership check, another owner's id gives 404 (audited). Citizens never see ledger diagnostics |
+| Ledger privacy | Chaincode 1.1.0 accepts exactly the listed fields; the reason text stays off-chain (SHA-256 only) |
+
+LEGAL VALIDATION REQUIRED: the public disclosure level, the evidential meaning of a public
+verification result, and certificate format, authority, signature and stamp requirements.
 
 ### Session handling in the web portal (PR1-M2)
 - The browser holds **only** a signed session identifier in an httpOnly cookie. Access and
@@ -294,6 +330,8 @@ boundaries, which are not authoritative administrative geometry.
 | No MFA for officer and admin accounts | Prototype scope | Yes |
 | Local secrets in developer `.env` files | Developer convenience, nothing real | Yes — managed secret store |
 | Hashed-IP-only attribution in audit records | Privacy-preserving default | Revisit with legal guidance |
+| M8 public rate limits, verification-log hash key and download-link key are per API process; behind the web BFF all public traffic shares one rate-limit bucket | Single API instance in PR1 | Yes — shared limiter keyed on the real client address, managed keys |
+| `FABRIC_COUCHDB_PASSWORD` was exposed in local development peer logs (M7, fixed in logging) | Local, internal network, synthetic data | Yes — rotate before sharing or promoting the environment |
 | `sl-dlrbvp-test-harness` Keycloak client with Direct Access Grants | The authentication tests need real tokens without driving a browser. It is deliberately separate from every application client, so the deprecated password grant is never enabled on a client a user-facing app can use | **Yes — delete this client.** It must not exist in any non-prototype deployment |
 | **PR1 LIMITATION: the web session store is process-local memory and is valid only for the single-process prototype deployment.** Pinned to `globalThis` so the separate Next.js server bundles share one store per process; it does nothing across processes. See [`SESSION-STORE.md`](SESSION-STORE.md) | One `web` container, one Node.js process; sessions are lost on restart | **Yes — not production-ready.** Multi-instance deployment must use a shared server-side session store (Redis or the database). The browser must still never receive an access or refresh token |
 | Private M4 document storage uses bounded whole-file buffering (max configured 10 MiB), not arbitrary-size streaming | Existing provider-neutral abstraction accepts bytes; cap is enforced before buffering beyond it | Yes — streaming multipart/scan pipeline before larger production uploads |

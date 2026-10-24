@@ -612,11 +612,15 @@ async def verify_parcel(
     gateway: BlockchainGateway,
     principal: Principal,
     parcel_id: UUID,
+    *,
+    record_audit: bool = True,
 ) -> VerificationReport:
     """Recompute the commitment from live PostgreSQL state and compare with the ledger.
 
     Read-only towards both stores: a MISMATCH is reported and audited, never
-    "repaired" in either direction.
+    "repaired" in either direction. ``record_audit=False`` is used when the
+    check is one step of a larger audited operation (M8 certificate issuance
+    and certificate verification), so it is not recorded twice.
     """
     async with session.begin():
         parcel = await repo.registered_parcel(session, parcel_id)
@@ -692,6 +696,10 @@ async def verify_parcel(
         detail=detail,
         verified_at=_now(),
     )
+    if not record_audit:
+        if result == "MISMATCH":
+            logger.warning("ledger_verification_mismatch", parcel_id=str(parcel_id))
+        return report
     async with session.begin():
         await audit.record(
             session,

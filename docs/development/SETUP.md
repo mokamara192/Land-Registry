@@ -11,7 +11,8 @@ atomic prototype registration (`NOT_ANCHORED`); see `docs/prototype/PR1-M6-WORKF
 M1 health, M2 identity, M3 Alembic/PostGIS foundations and M4 citizen-owned
 draft/private-document/submission tracking are complete. M5 adds surveyor assignment download,
 encrypted local field capture, durable point/photo/submit sync and server-side validation through
-`SUBMITTED_FOR_REVIEW`. Blockchain anchoring remains PR1-M7.
+`SUBMITTED_FOR_REVIEW`. PR1-M7 hash-only Fabric anchoring is complete (§5a). PR1-M8
+prototype certificates, QR and public verification: **PR1-M8 — COMPLETE** (§5b).
 
 ---
 
@@ -394,7 +395,83 @@ docker compose --profile core exec api python -m pytest tests/integration/test_m
 python blockchain/scripts/fabric_scenarios.py all
 ```
 
-The chaincode (29) and adapter (8) unit tests run inside their `docker build`.
+The chaincode (29) and adapter (8) unit tests run inside their `docker build` (M7 counts;
+M8 counts will be recorded in `PR1-M8-COMPLETION.md`).
+
+---
+
+## 5b. PR1-M8 prototype certificates and public verification
+
+Status: **PR1-M8 — COMPLETE**. Workflow:
+`docs/prototype/PR1-M8-WORKFLOW.md`.
+
+### New environment variables
+
+| Variable | Default | Note |
+|---|---|---|
+| `PUBLIC_VERIFICATION_BASE_URL` | `http://localhost:3000` | Base of the public web verification page. The QR on each certificate encodes `<this>/verify/<id>` and is frozen into the PDF at issuance. Use an address a phone can reach (LAN IP or host name) before issuing certificates you intend to scan; `localhost` on a phone is the phone itself. http(s) only, no credentials, query or fragment |
+| `FABRIC_CHAINCODE_VERSION` | `1.1.0` | Chaincode definition version committed by `fabric_network.py deploy` / `upgrade` |
+
+Optional API settings (defaults in `app/core/config.py`): `PUBLIC_VERIFY_RATE_PER_MINUTE`
+(120), `PUBLIC_VERIFY_LOOKUP_RATE_PER_MINUTE` (30), `PUBLIC_PDF_CHECK_RATE_PER_MINUTE`
+(20), `PUBLIC_PDF_CHECK_MAX_BYTES` (2 097 152). `PUBLIC_OWNER_NAME_DISCLOSURE=FULL` is
+refused at startup.
+
+The API image now installs WeasyPrint 70.0, Pillow 13.0.0 and qrcode 8.2, with
+Pango/HarfBuzz and DejaVu fonts from apt; the dev extra adds pypdf 6.21.2 and zxing-cpp
+3.1.1 for the M8 tests. A rebuild is required.
+
+### Upgrading an existing M7 environment
+
+Migration `0011_m8_certificates` is forward-only (downgrade refuses). Fabric is upgraded in
+place; the ledger is kept.
+
+```powershell
+# 1. Back up the database (write the dump OUTSIDE the repository)
+docker compose --profile core exec postgis pg_dump -U sl_dlrbvp_app -d sl_dlrbvp -Fc -f /tmp/pre-m8.dump
+docker compose --profile core cp postgis:/tmp/pre-m8.dump <path-outside-repo>\pre-m8.dump
+
+# 2. Add PUBLIC_VERIFICATION_BASE_URL and FABRIC_CHAINCODE_VERSION=1.1.0 to .env
+
+# 3. Build the API and web images from the current tree
+docker compose --profile core build api web
+
+# 4. Migrate 0010 -> 0011 (the old worker idles: it waits for its own expected revision)
+docker compose --profile core run --rm db-migrate
+
+# 5. Chaincode 1.0.0/seq 1 -> 1.1.0/seq 2 and adapter 0.2.0, ledger volumes kept
+python blockchain/scripts/fabric_network.py upgrade
+
+# 6. Recreate the API, web portal and anchor worker on the new images
+docker compose --profile core --profile fabric up -d --force-recreate api web anchor-worker
+```
+
+`upgrade` ends with `status`, which prints the committed definition (expect
+`landregistry` version 1.1.0, sequence 2). A fresh environment needs none of this:
+`bootstrap` commits 1.1.0 at sequence 1.
+
+### M8 tests
+
+```powershell
+# unit (no database, no ledger; QR decoded independently with zxing-cpp)
+docker compose --profile core exec api python -m pytest tests/test_m8_certificate_unit.py -q
+# real PostGIS with a test-only ledger double and in-memory storage
+docker compose --profile core exec api python -m pytest tests/db/test_m8_certificates.py -q
+# real Fabric 1.1.0: vertical slice to public VALID, unknown outcome, concurrency,
+# revocation, ledger privacy scan, M7 anchors still verify after the upgrade
+docker compose --profile core exec api python -m pytest tests/integration/test_m8_fabric_certificates.py -q
+# role x endpoint matrix incl. M8 boundaries (pass the test-harness credentials as in §4a)
+docker compose --profile core exec api python -m pytest tests/integration/test_authorization_matrix.py -q
+# real outage + worker-crash scenarios for certificates (stops/starts Fabric from the host)
+python blockchain/scripts/fabric_scenarios.py m8
+# portal end to end, section 2b: issue, QR page, public VALID, PDF check, citizen, revoke
+powershell -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
+```
+
+`fabric_scenarios.py` also accepts `certificate-outage` and `certificate-restart`
+separately; results go to `./.m7-results` (git-ignored). Mobile:
+`pnpm --filter @sl-dlrbvp/mobile test` runs the `certificateApi` suite; native runs remain
+`ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`.
 
 ---
 

@@ -23,7 +23,7 @@ PR1 delivers one complete vertical slice of the land registration lifecycle.
 | S-07 | Ownership registration | Parcel registration, ownership interest, ownership history, audit |
 | S-08 | Blockchain anchoring | Fabric dev network, chaincode, hash-only anchors, persisted tx references |
 | S-09 | Certificates | Watermarked PDF with QR and mandatory disclaimer |
-| S-10 | Public verification | QR / certificate number / parcel ID lookup returning VALID, INVALID, REVOKED, SUPERSEDED, SUSPENDED, with a minimised projection and the owner's name masked by default |
+| S-10 | Public verification | QR (opaque reference) / certificate number lookup returning VALID, INVALID, REVOKED, SUPERSEDED or UNAVAILABLE, with a minimised projection and the owner's name masked by default. **Amended at PR1-M8 (approved 2026-10-24, §3b, §4):** public parcel-reference lookup removed; `SUSPENDED` deferred; `UNAVAILABLE` added |
 | S-11 | Ownership transfer | Request, checks, officer approval, close-and-open ownership, ledger event, new certificate, supersession |
 | S-12 | Administration | User/role/district management, system records, ledger browser |
 | S-13 | Audit trail | Append-only log of all required events |
@@ -69,6 +69,47 @@ clean environment.
 | PR1-M5 Surveyor offline field workflow | **COMPLETE** — verified assigned-survey download, encrypted SQLCipher store, explicit GNSS capture, local boundary sketch, durable point/photo/submit outbox, server-side PostGIS submission and idempotent private evidence replay; stops at `SUBMITTED_FOR_REVIEW`. Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`; live camera capture deferred. See `PR1-M5-COMPLETION.md` |
 | PR1-M6 Officer review & registration | **COMPLETE.** Covers S-03 (review queue, server-side assignment guard), S-06 (map review, overlap report, accept / request correction / reject) and the registration part of S-07 (atomic decision, `REGISTERED` parcel, initial ownership, history, audit for the officer surface). Prototype records only, `NOT_ANCHORED`; no Fabric, certificate, QR or transfer. See `PR1-M6-WORKFLOW.md` and `PR1-M6-COMPLETION.md` |
 | PR1-M7 Blockchain anchoring | **COMPLETE.** Covers S-08 for registrations: real **development** Fabric network (two synthetic orgs, single Raft orderer, `landchannel`; no production HA/CA/HSM), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), immutable canonical snapshot, hash-only anchors, durable worker with reconciliation, verification (`MATCH` / `MISMATCH` / `NOT_ANCHORED` / `LEDGER_UNAVAILABLE` / `ANCHOR_NOT_FOUND`). Certificate (M8) and transfer (M9) anchoring not started. See `docs/blockchain/M7-WORKFLOW.md` and `PR1-M7-COMPLETION.md` |
+| PR1-M8 Certificates & public verification | **COMPLETE.** Covers S-09 and S-10 as amended in §3b (approved; ADR-0016, Accepted). See `PR1-M8-WORKFLOW.md` and `PR1-M8-COMPLETION.md` |
+
+## 3b. PR1-M8 scope
+
+| In scope (implemented) | Out of scope / not exercised |
+|---|---|
+| Prototype certificate for an `INITIAL_REGISTRATION` whose M7 anchor is `ANCHORED` and verifies `MATCH` at issuance | Ownership transfer, TRANSFER issuance context, new certificate after transfer (M9) |
+| Immutable snapshot, WeasyPrint PDF (`pr1-certificate-v1`) with watermark, "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE" and "SL-DLRBVP Prototype Registry Authority" | Re-rendering an existing certificate; any real-authority name, crest, seal or signature |
+| SHA-256 of the exact PDF bytes committed to Fabric (`landregistry` 1.1.0); `ISSUED` only after ledger confirmation | Personal data, PDF, storage key or reason text on the ledger |
+| QR with the opaque verification URL only; public verification by QR reference or certificate number; PDF file check | Public lookup by parcel reference (sequential references; not approved by ADR-0010) |
+| Public statuses `VALID` / `INVALID` / `REVOKED` / `SUPERSEDED` / `UNAVAILABLE`, owner name masked | `SUSPENDED` (no suspension state exists in the M8 lifecycle) |
+| Administrator-only revocation with a ledger revocation record | `SUPERSEDED`: modelled in the schema, lifecycle triggers and public mapping, not a chaincode state; no M8 path sets it |
+| Officer/administrator web view, citizen mobile view (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`) | Certificate list/search page for officers; distributed rate limiting |
+
+**Approved S-10 amendment (PR1-M8 closure, 2026-10-24).**
+
+- **Public parcel-reference search is intentionally excluded from PR1.** Parcel references
+  are sequential and enumerable, and ADR-0010 does not approve a parcel-indexed public
+  lookup.
+- Public verification remains available through the certificate number and the opaque QR
+  reference.
+- **`SUSPENDED` is deferred.** PR1 has no suspension lifecycle, so the status cannot arise.
+- **`UNAVAILABLE`** means verification could not be completed right now, because the ledger
+  or the stored certificate file could not be read.
+  - It is a temporary inability to verify, **never** a finding that the certificate is
+    invalid or fraudulent.
+  - It must never be treated as, mapped to or displayed as `INVALID`.
+
+Requirements traceability (PR1-M0-PLANNING §19):
+
+| Criterion | Status after the amendment |
+|---|---|
+| AC-19 (QR → `VALID`, owner masked) | Met |
+| AC-20 (tampered → `INVALID`) | Met: an altered file gives `MISMATCH` in the file check; a tampered record gives `INVALID` |
+| AC-21 (revoked → `REVOKED`) | Met |
+| AC-21 (suspended → `SUSPENDED`) | **Deferred by the approved amendment**: no suspension lifecycle in PR1 |
+| S-10 parcel-ID lookup | **Excluded by the approved amendment** |
+
+LEGAL VALIDATION REQUIRED: certificate format, issuing authority, signature and stamp
+requirements, the public disclosure level and the evidential effect of a registry or
+ledger record.
 
 ### PR1-M1 corrective note
 
@@ -106,3 +147,4 @@ Corrected in PR1-M2 by initialising the repository and adding
 | 2026-10-21 | M3 schema is Alembic-only; Compose runs `db-migrate` and synthetic `db-seed` one-shots before API startup; readiness verifies the expected revision | approver (M3 directive) | Prevents schema/image drift and manual database mutation |
 | 2026-10-23 | Commit `42355c7` (external `ours` merge of an unrelated history) kept as a history-reconciliation marker only; no history rewrite; foreign code not adopted | project owner | See `docs/development/REPOSITORY-HISTORY.md` |
 | 2026-10-24 | M6: "approved for registration" is not a resting state (approval and registration are one transaction); initial ownership is single-applicant only; `district_admin` views but does not decide; district scoping not enforced in PR1 | approver (PR1-M6 closure, ADR-0014) | Keeps the register consistent; M4 records one applicant; no officer–district assignment exists in PR1 |
+| 2026-10-24 | M8 narrows S-10: no public lookup by parcel reference, no `SUSPENDED` status; adds `UNAVAILABLE` (temporary inability to verify: ledger or file unreadable; never treated as `INVALID`). **Approved** at M8 closure | approver (PR1-M8 closure, ADR-0016 Accepted) | Parcel references are sequential and enumerable; ADR-0010 does not approve a parcel-indexed lookup; M8 has no suspension state |

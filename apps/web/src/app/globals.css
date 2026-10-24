@@ -118,6 +118,23 @@ button:focus-visible {
   opacity: 0.85;
 }
 
+.site-header__nav {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.site-header__nav a {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.site-header__nav a:focus-visible {
+  outline-color: #ffffff;
+}
+
 /* ---------------------------------- main --------------------------------- */
 
 .site-main {
@@ -422,4 +439,61 @@ textarea:focus-visible {
   gap: 1rem;
   align-items: center;
   margin-top: 1rem;
+}
+
+/* ------------------------- public verification (M8) ------------------------- */
+
+/* The result is always written out in words; colour and border are secondary cues. */
+.verify-banner {
+  border: 3px solid var(--colour-skipped);
+  border-left-width: 10px;
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1rem;
+  background: #f4f6f9;
+  color: var(--colour-ink);
+}
+
+.verify-banner__label {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.verify-banner__status {
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-right: 0.35rem;
+}
+
+.verify-banner__message {
+  margin: 0.4rem 0 0;
+}
+
+.verify-banner--valid {
+  border-color: var(--colour-up);
+  background: #eaf6ee;
+  color: #0c3b1f;
+}
+
+.verify-banner--revoked {
+  border-color: var(--colour-down);
+  background: #fbe4e5;
+  color: #5c0d12;
+}
+
+.verify-banner--invalid {
+  border-color: var(--colour-down);
+  border-style: dashed;
+  border-left-style: solid;
+  background: #fdf3f3;
+  color: #5c0d12;
+}
+
+.verify-banner--unavailable {
+  border-color: var(--colour-warning-border);
+  background: var(--colour-warning-bg);
+  color: #3d2c00;
 }

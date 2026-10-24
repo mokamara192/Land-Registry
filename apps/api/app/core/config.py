@@ -146,6 +146,19 @@ class Settings(BaseSettings):
     anchor_lease_seconds: float = Field(default=180.0, ge=10, le=3600)
 
     # ------------------------------------------------------------------
+    # Prototype certificates and public verification (PR1-M8, ADR-0016)
+    # ------------------------------------------------------------------
+    # Base URL of the PUBLIC verification page (the web portal). The QR code on
+    # a certificate encodes `<base>/verify/<opaque id>` and nothing else.
+    public_verification_base_url: str = Field(default="http://localhost:3000")
+    # In-process sliding-window limits (per minute). Single-instance PR1 limitation.
+    public_verify_rate_per_minute: int = Field(default=120, ge=1, le=10_000)
+    public_verify_lookup_rate_per_minute: int = Field(default=30, ge=1, le=10_000)
+    public_pdf_check_rate_per_minute: int = Field(default=20, ge=1, le=10_000)
+    # Upper bound for a PDF uploaded to the public integrity check.
+    public_pdf_check_max_bytes: int = Field(default=2_097_152, ge=1024, le=10_485_760)
+
+    # ------------------------------------------------------------------
     # Validators
     # ------------------------------------------------------------------
     @field_validator("gis_storage_srid")
@@ -188,6 +201,26 @@ class Settings(BaseSettings):
         if self.anchor_retry_cap_seconds < self.anchor_retry_base_seconds:
             raise ValueError("anchor_retry_cap_seconds must be >= anchor_retry_base_seconds.")
         return self
+
+    @field_validator("public_verification_base_url")
+    @classmethod
+    def _verification_url_shape(cls, value: str) -> str:
+        """The QR target must be a plain http(s) origin (+ optional path), nothing else."""
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.netloc
+            or parts.query
+            or parts.fragment
+            or "@" in parts.netloc
+        ):
+            raise ValueError(
+                "PUBLIC_VERIFICATION_BASE_URL must be an http(s) URL without credentials, "
+                "query or fragment."
+            )
+        return value.rstrip("/")
 
     @field_validator("public_owner_name_disclosure")
     @classmethod
