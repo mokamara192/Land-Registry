@@ -17,9 +17,11 @@
 
 ## Baseline commit
 
-The verified M6 baseline commit is `feat: complete PR1 M6 officer review and registration
-workflow`. Its SHA is recorded in a follow-up documentation commit, because a Git commit
-cannot contain its own SHA. PR1-M7 has not been started.
+The verified M6 baseline commit SHA is **`d685531f5515bac4a32fb959ccb33fa65bfc833d`**
+(`feat: complete PR1 M6 officer review and registration workflow`, on `main`, parent
+`42355c7fc701f81f7e13b09f67868755747f80d1`). This completion record is committed
+immediately after the baseline because a Git commit cannot contain its own SHA. It does
+not begin PR1-M7.
 
 ## Delivered
 
