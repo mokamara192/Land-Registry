@@ -20,7 +20,7 @@
 
 ## Baseline commit
 
-The verified M8 baseline commit SHA is **`⟪M8-BASELINE-SHA⟫`**
+The verified M8 baseline commit SHA is **`955e4c412ca9dd78be37305fd784bd2ce545f3b3`**
 (`feat: complete PR1 M8 certificate and QR verification`, on `main`). This completion
 record is committed immediately after the baseline because a Git commit cannot contain
 its own SHA. It does not begin PR1-M9.
