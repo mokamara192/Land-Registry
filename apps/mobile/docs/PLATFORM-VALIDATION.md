@@ -19,7 +19,7 @@ Last updated: 2026-10-23 (PR1-M5 completion sweep)
 |---|---|
 | **Android physical/native build validation** | **PENDING — `ANDROID NATIVE FIELD VALIDATION PENDING`** — no Gradle build, no device or emulator run. Blocker: no Android SDK in the environment (`ANDROID_HOME`/`ANDROID_SDK_ROOT` unset, no `%LOCALAPPDATA%\Android\Sdk`, `adb`/`sdkmanager`/`emulator` not found, `JAVA_HOME` unset) |
 | **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run (no macOS host) |
-| **Shared React Native TypeScript tests** | **PASSING** — 74 tests in 9 suites |
+| **Shared React Native TypeScript tests** | **PASSING** — 75 tests in 9 suites (PR1-M6 sweep) |
 | **Android Metro bundle** | **PASSING** (release, `--reset-cache`) |
 | **iOS Metro bundle** | **PASSING** (release, `--reset-cache`) |
 
@@ -35,6 +35,18 @@ Last updated: 2026-10-23 (PR1-M5 completion sweep)
 | SQLCipher at rest (OP-SQLite 18.2.5, `sqlcipher: true`) | ⚠️ **Not run** | ⚠️ **Not run** | Native library never compiled or opened |
 | Live camera capture | ⛔ **Deferred** | ⛔ **Deferred** | VisionCamera 5 / Nitro stack removed; photo surface takes a durable file URI |
 | Location permission prompt | ⚠️ **Not run** | ⚠️ **Not run** | `ACCESS_FINE_LOCATION` declared; iOS usage strings present |
+
+### PR1-M6 citizen status changes
+
+M6 adds no officer workflow to mobile (officer review is web-only). The shared citizen
+code gains the review-state union, simple status labels, the registered parcel reference
+and the rejection reason, and an explicit `isCitizenEditable` allow-list (`DRAFT`,
+`READY_FOR_SUBMISSION` only). No new mobile dependency was added.
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Review-state parsing, labels, edit allow-list | ✅ Unit-tested | ✅ Unit-tested | `applicationApi` Jest suite |
+| Citizen home screen showing review states | ⚠️ **Bundled, not run** | ⚠️ **Bundled, not run** | Resolves in both release bundles; `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
 
 Neither Android Studio/Gradle nor macOS/Xcode was available in the development
 environment, so no native binary has been produced on either platform. The JavaScript
@@ -153,5 +165,6 @@ platform-validation activity, not reopened M5 implementation.
 | 2026-10-21 | Both | Windows, final PR1-M3 verification | Typecheck/lint, Jest 39/39, Metro release bundle Android (1,442,547 B) + iOS (1,436,694 B) rerun after M3 | Pass — no native/device status change |
 | 2026-10-22 | Both | Windows, PR1-M4 completion sweep | Typecheck/lint, Jest 46/46, Metro release bundle Android + iOS; M4 readable-local-URI upload boundary only | Pass — no native/device status change |
 | 2026-10-23 | Both | Windows, PR1-M5 completion sweep | Typecheck/lint, Jest 74/74 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including surveyor screens and GNSS/NetInfo/OP-SQLite adapters | Pass — no native/device status change |
+| 2026-10-24 | Both | Windows, PR1-M6 completion sweep | Typecheck/lint, Jest 75/75 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including the M6 citizen review-state display | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no Android SDK) |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

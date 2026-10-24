@@ -1,8 +1,10 @@
 # DEMO-GUIDE — SL-DLRBVP PR1
 
 **Status:** Outline set at PR1-M0. PR1-M4 adds a verified citizen application/demo
-scenario below; the complete cross-role demonstration remains finalised in PR1-M10 once
-later milestone screens exist.
+scenario, PR1-M5 the surveyor scenario and PR1-M6 the officer review and registration
+scenarios (Demos 0c, 0d) below; the complete cross-role demonstration remains finalised in
+PR1-M10 once later milestone screens exist. Demos 0c/0d consume seeded cases; to repeat
+them, restore the pre-demo database backup (the seed adds its M6 cases only once).
 
 > PROTOTYPE DEMONSTRATION. Every user, parcel, document and certificate is synthetic.
 > Nothing shown registers land or creates a legally binding title.
@@ -88,6 +90,45 @@ limitation. It does not demonstrate later M5–M9 behavior.
 server. Running this on a device is **ANDROID NATIVE FIELD VALIDATION PENDING** and
 **IOS DEVICE VALIDATION PENDING**: no native build has been produced in the prototype
 environment, so this demo cannot yet be performed on hardware.
+
+### Demo 0c — Officer review and prototype registration (PR1-M6)
+Needs a migrated (`0009`) and seeded database and the rebuilt `web` image.
+1. Sign in to http://localhost:3000/officer as `fatmata.officer`. Point out the server
+   authorisation check, then open **Review queue** and filter by reference `APP-2026-9960`.
+   Explain that drafts never appear here.
+2. Open `APP-2026-996001` (`UNDER_REVIEW`) and its survey. Show the PostGIS validation
+   (authoritative), the measurement in EPSG:32628, the boundary map with its text legend
+   (illustrative only) and the captured points. Accept the survey.
+3. Back on the application, show that **Approve and register** is now offered (the
+   server's `allowedActions`). Choose an interest type, noting **LEGAL VALIDATION
+   REQUIRED**, and approve.
+4. Open the registered parcel. Show the **PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE**
+   notice, `NOT_ANCHORED`, the single 1/1 `INITIAL_REGISTRATION` interest and the
+   ownership history. State explicitly: no blockchain transaction, certificate or QR code
+   exists yet (M7/M8).
+5. Show the workflow history and audit trail on the application: every transition with
+   actor and capability.
+
+**Proves:** the M6 decision chain is server-authorised end to end, and registration is
+one atomic record set. It does not prove M7–M9 behaviour.
+
+### Demo 0d — Correction, rejection and the registration-time conflict check (PR1-M6)
+1. Open `APP-2026-996004`: revision 1 is `CORRECTION_REQUESTED` and immutable; revision 2
+   is `ASSIGNED` to the same surveyor with the correction reason as instructions.
+2. Open `APP-2026-996003`: the rejected survey evidence is retained and the case is back
+   `UNDER_REVIEW`.
+3. Open `APP-2026-996006` (`SURVEY_ACCEPTED`) and try to approve it. Its accepted boundary
+   overlaps the registered seed parcel `SL-WAU-996005`, so the registration-time PostGIS
+   check refuses it with `parcel_conflict` and nothing is written.
+4. Reject `APP-2026-996002` with a reason (required). Show that no parcel or ownership was
+   created, and that the citizen sees only the status label and the reason.
+5. Optional: sign in as `saidu.district` (`district_admin`) and show that cases are
+   readable but no decision form is offered.
+
+Seeded documents are metadata only, so downloading one shows "evidence not available".
+Run `infrastructure/scripts/web-officer-e2e.ps1` for the automated equivalent on fresh
+cases (it does not consume the seeded demo cases, except for attempting F, which is
+refused and unchanged).
 
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.

@@ -1,5 +1,6 @@
 import {
   createApplication,
+  isCitizenEditable,
   listApplications,
   readableStatus,
   saveApplication,
@@ -104,6 +105,26 @@ describe('citizen application API client', () => {
     expect(readableStatus('DRAFT')).toBe('Draft');
     expect(readableStatus('READY_FOR_SUBMISSION')).toBe('Ready to submit');
     expect(readableStatus('SUBMITTED')).toBe('Submitted');
+    expect(readableStatus('UNDER_REVIEW')).toBe('Under review');
+    expect(readableStatus('SURVEY_CORRECTION_REQUESTED')).toBe('Survey correction required');
+    expect(readableStatus('SURVEY_ACCEPTED')).toBe('Survey accepted');
+    expect(readableStatus('REGISTERED')).toBe('Registered (prototype record)');
+    expect(readableStatus('REJECTED')).toBe('Rejected');
+  });
+
+  it('allows citizen editing only in the explicit draft states', () => {
+    expect(isCitizenEditable('DRAFT')).toBe(true);
+    expect(isCitizenEditable('READY_FOR_SUBMISSION')).toBe(true);
+    for (const status of [
+      'SUBMITTED',
+      'UNDER_REVIEW',
+      'SURVEY_CORRECTION_REQUESTED',
+      'SURVEY_ACCEPTED',
+      'REGISTERED',
+      'REJECTED',
+    ] as const) {
+      expect(isCitizenEditable(status)).toBe(false);
+    }
   });
 });
 

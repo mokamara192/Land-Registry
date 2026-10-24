@@ -1,6 +1,28 @@
 import { authenticatedFetch, type AuthedResult } from '../../services/apiClient';
 
-export type ApplicationStatus = 'DRAFT' | 'READY_FOR_SUBMISSION' | 'SUBMITTED';
+/**
+ * Server-owned application states. A citizen edits only DRAFT and
+ * READY_FOR_SUBMISSION; every later state is set by an officer (PR1-M6).
+ */
+export type ApplicationStatus =
+  | 'DRAFT'
+  | 'READY_FOR_SUBMISSION'
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'SURVEY_CORRECTION_REQUESTED'
+  | 'SURVEY_ACCEPTED'
+  | 'REGISTERED'
+  | 'REJECTED';
+
+/** Explicit allow-list: anything not listed is read-only to the citizen. */
+export const CITIZEN_EDITABLE_STATUSES: readonly ApplicationStatus[] = [
+  'DRAFT',
+  'READY_FOR_SUBMISSION',
+];
+
+export function isCitizenEditable(status: ApplicationStatus): boolean {
+  return CITIZEN_EDITABLE_STATUSES.includes(status);
+}
 export type DocumentType =
   | 'PROOF_OF_CLAIM'
   | 'DEED_OR_AGREEMENT'
@@ -46,6 +68,12 @@ export interface CitizenApplication {
   readonly neighbourDescriptions: string | null;
   readonly supportingNotes: string | null;
   readonly submittedAt: string | null;
+  /** Simple server wording for the status (PR1-M6). */
+  readonly statusLabel?: string;
+  /** Prototype parcel reference once registered. Not a legal title. */
+  readonly registeredParcelRef?: string | null;
+  /** Citizen-facing rejection reason only; internal officer notes are never sent. */
+  readonly decisionReason?: string | null;
   readonly documents: readonly ApplicationDocument[];
   readonly submissionRequirements: SubmissionRequirements;
 }
@@ -173,5 +201,15 @@ export function readableStatus(status: ApplicationStatus): string {
       return 'Ready to submit';
     case 'SUBMITTED':
       return 'Submitted';
+    case 'UNDER_REVIEW':
+      return 'Under review';
+    case 'SURVEY_CORRECTION_REQUESTED':
+      return 'Survey correction required';
+    case 'SURVEY_ACCEPTED':
+      return 'Survey accepted';
+    case 'REGISTERED':
+      return 'Registered (prototype record)';
+    case 'REJECTED':
+      return 'Rejected';
   }
 }

@@ -327,10 +327,12 @@ class TestM4Schema:
             ).scalar_one() is not None
 
     async def test_m4_head_schema_is_reported_by_alembic(self, conn: AsyncConnection) -> None:
+        from app.db.schema import EXPECTED_SCHEMA_REVISION
+
         revision = (
             await conn.execute(text("SELECT version_num FROM alembic_version"))
         ).scalar_one()
-        assert revision == "0008_m5_photo_idempotency"
+        assert revision == EXPECTED_SCHEMA_REVISION
 
 
 class TestM4UpgradeFromM3:

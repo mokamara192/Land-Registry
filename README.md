@@ -66,7 +66,7 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M3 | Database & GIS | **COMPLETE** — Alembic/PostGIS foundation verified; M3 baseline evidence and commit SHA in [`PR1-M3-COMPLETION.md`](docs/prototype/PR1-M3-COMPLETION.md) |
 | PR1-M4 | Citizen registration | **COMPLETE** — verified citizen-owned draft, private document and idempotent submission workflow; no M5/M6/M7 work |
 | PR1-M5 | Surveyor mobile workflow (offline) | **COMPLETE** — verified assigned-survey download, encrypted offline store, ordered idempotent point/photo/submit outbox and server-side PostGIS submission to `SUBMITTED_FOR_REVIEW`; evidence and baseline SHA in [`PR1-M5-COMPLETION.md`](docs/prototype/PR1-M5-COMPLETION.md). Native device runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING` |
-| PR1-M6 | Officer portal | Not started |
+| PR1-M6 | Officer review, survey acceptance & prototype registration | **COMPLETE** — officer review queue and web portal, survey accept / correct / reject, atomic registration (decision, `REGISTERED` parcel, initial ownership, history) with a registration-time PostGIS conflict check, `NOT_ANCHORED` until M7; workflow in [`PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md), evidence in [`PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md). No Fabric, certificate, QR or transfer |
 | PR1-M7 | Blockchain | Not started |
 | PR1-M8 | Certificates & verification | Not started |
 | PR1-M9 | Ownership transfer | Not started |
@@ -132,6 +132,9 @@ setup guide.
 | [`docs/prototype/PR1-M3-COMPLETION.md`](docs/prototype/PR1-M3-COMPLETION.md) | Verified M3 database/GIS evidence, counts, limitations and baseline commit SHA |
 | [`docs/prototype/PR1-M4-COMPLETION.md`](docs/prototype/PR1-M4-COMPLETION.md) | Verified M4 citizen application/document evidence, controls and remaining limitations |
 | [`docs/prototype/PR1-M4-WORKFLOW.md`](docs/prototype/PR1-M4-WORKFLOW.md) | M4 draft/submission, BOLA, document consistency and provisional-location design |
+| [`docs/prototype/PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md) | M6 review state machine, geometry promotion, registration transaction, idempotency, limitations |
+| [`docs/prototype/PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md) | M6 verification evidence, live migration record and outstanding items |
+| [`docs/development/REPOSITORY-HISTORY.md`](docs/development/REPOSITORY-HISTORY.md) | Note on the `42355c7` history-reconciliation merge |
 | [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) | System architecture, component responsibilities, invariants |
 | [`docs/architecture/adr/`](docs/architecture/adr/README.md) | Architecture Decision Records |
 | [`docs/database/DATABASE.md`](docs/database/DATABASE.md) | M3 schema, Alembic, CRS/measurement semantics, relationships, indexes and live-PostGIS verification |

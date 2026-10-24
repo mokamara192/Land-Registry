@@ -12,9 +12,11 @@ Additive only. Nothing created by M3-M5 is dropped or rewritten:
 * ``surveys`` gains ``CORRECTION_REQUESTED``. A submitted survey may now move to
   exactly one officer decision, only when a matching ``survey_reviews`` row
   exists, and nothing else about it may change. Decided surveys are terminal.
-* Append-only ``survey_reviews``, ``registration_decisions``,
-  ``application_status_history`` and ``audit_events`` record who decided what,
-  when and why.
+* Append-only ``survey_reviews`` and ``registration_decisions`` record each
+  decision. The existing M4 ``application_events`` table is extended with
+  transition columns to serve as the workflow history (no parallel table).
+  ``audit_events`` (ADR-0014) records security-relevant attempts, including
+  denials, that have no application row to hang from.
 * ``parcels`` gains registration provenance and ``ledger_status``, constrained
   to ``NOT_ANCHORED`` until PR1-M7 delivers Fabric anchoring.
 * ``ownership_interests`` gains the registration decision that opened it.
@@ -54,6 +56,26 @@ CREATE UNIQUE INDEX parcels_registration_application_key
     ON parcels (registration_application_id) WHERE registration_application_id IS NOT NULL;
 CREATE UNIQUE INDEX parcels_source_survey_key
     ON parcels (source_survey_id) WHERE source_survey_id IS NOT NULL;
+
+-- Registration provenance is immutable once recorded. A separate trigger, so
+-- the verified M3 parcel guard function is not rewritten.
+CREATE OR REPLACE FUNCTION sl_parcels_registration_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.registered_at IS NOT NULL AND (
+        NEW.registered_at IS DISTINCT FROM OLD.registered_at
+        OR NEW.registered_by_subject IS DISTINCT FROM OLD.registered_by_subject
+        OR NEW.registration_application_id IS DISTINCT FROM OLD.registration_application_id
+        OR NEW.source_survey_id IS DISTINCT FROM OLD.source_survey_id
+    ) THEN
+        RAISE EXCEPTION 'registration provenance of parcel % is immutable', OLD.parcel_ref
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER parcels_06_registration_guard BEFORE UPDATE ON parcels
+    FOR EACH ROW EXECUTE FUNCTION sl_parcels_registration_guard();
 
 -- ---------------------------------------------------------------------------
 -- 2. Surveys: correction state, one accepted survey per application, linear
@@ -441,35 +463,31 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------
--- 8. Workflow history: every post-submission status change, append-only, and
---    required by the database in the same transaction as the change.
+-- 8. Workflow history: the existing append-only M4 `application_events` table
+--    is extended rather than duplicated. A transition event carries from/to
+--    state, the capability exercised and the related survey/parcel. Every
+--    post-submission status change must have one in the same transaction.
+--    Existing M4 rows are untouched (all new columns are NULL for them).
 -- ---------------------------------------------------------------------------
-CREATE TABLE application_status_history (
-    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    application_id      uuid NOT NULL REFERENCES registration_applications (id) ON DELETE RESTRICT,
-    from_status         text NOT NULL,
-    to_status           text NOT NULL,
-    action              text NOT NULL,
-    actor_subject       text NOT NULL,
-    actor_capability    text NOT NULL,
-    reason              text,
-    survey_id           uuid REFERENCES surveys (id) ON DELETE RESTRICT,
-    parcel_id           uuid REFERENCES parcels (id) ON DELETE RESTRICT,
-    txid                bigint NOT NULL DEFAULT txid_current(),
-    occurred_at         timestamptz NOT NULL DEFAULT clock_timestamp(),
-    CONSTRAINT application_status_history_action CHECK (
-        action IN (
-            'APPLICATION_SUBMITTED', 'REVIEW_STARTED', 'SURVEY_CORRECTION_REQUESTED',
-            'SURVEY_ACCEPTED', 'SURVEY_REJECTED', 'REGISTRATION_APPROVED', 'REGISTRATION_REJECTED'
-        )
-    ),
-    CONSTRAINT application_status_history_reason_length CHECK (reason IS NULL OR length(reason) <= 2000),
-    CONSTRAINT application_status_history_actor_not_blank CHECK (length(btrim(actor_subject)) > 0)
+ALTER TABLE application_events
+    ADD COLUMN from_status text,
+    ADD COLUMN to_status text,
+    ADD COLUMN actor_capability text,
+    ADD COLUMN reason text,
+    ADD COLUMN survey_id uuid REFERENCES surveys (id) ON DELETE RESTRICT,
+    ADD COLUMN parcel_id uuid REFERENCES parcels (id) ON DELETE RESTRICT,
+    ADD COLUMN txid bigint;
+-- Default only for new rows; historical rows keep NULL rather than a fake txid.
+ALTER TABLE application_events ALTER COLUMN txid SET DEFAULT txid_current();
+ALTER TABLE application_events ADD CONSTRAINT application_events_transition_shape CHECK (
+    (from_status IS NULL) = (to_status IS NULL)
+    AND (to_status IS NULL OR (actor_capability IS NOT NULL AND txid IS NOT NULL))
 );
-CREATE INDEX application_status_history_application_idx
-    ON application_status_history (application_id, occurred_at);
-CREATE TRIGGER application_status_history_append_only BEFORE UPDATE OR DELETE ON application_status_history
-    FOR EACH ROW EXECUTE FUNCTION sl_forbid_mutation();
+ALTER TABLE application_events ADD CONSTRAINT application_events_reason_length CHECK (
+    reason IS NULL OR length(reason) <= 2000
+);
+CREATE INDEX application_events_transitions_idx
+    ON application_events (application_id, occurred_at) WHERE to_status IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION sl_application_status_history_required() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -477,11 +495,11 @@ BEGIN
     IF NEW.status IS DISTINCT FROM OLD.status
        AND NEW.status NOT IN ('DRAFT', 'READY_FOR_SUBMISSION') THEN
         IF NOT EXISTS (
-            SELECT 1 FROM application_status_history h
-             WHERE h.application_id = NEW.id AND h.from_status = OLD.status
-               AND h.to_status = NEW.status AND h.txid = txid_current()
+            SELECT 1 FROM application_events e
+             WHERE e.application_id = NEW.id AND e.from_status = OLD.status
+               AND e.to_status = NEW.status AND e.txid = txid_current()
         ) THEN
-            RAISE EXCEPTION 'status change % -> % has no workflow history record', OLD.status, NEW.status
+            RAISE EXCEPTION 'status change % -> % has no workflow history event', OLD.status, NEW.status
                 USING ERRCODE = 'check_violation', CONSTRAINT = 'application_status_history_required';
         END IF;
     END IF;

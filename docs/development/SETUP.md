@@ -5,13 +5,13 @@ Gets you from a clean machine to a running SL-DLRBVP development stack.
 > **PROTOTYPE.** Synthetic data only. The stack is not TLS-terminated, not hardened and
 > not suitable for real data.
 
-Current state: **PR1-M5 — Surveyor offline workflow complete** (implementation verified;
-Android native field validation and iOS device validation pending).
+Current state: **PR1-M6 — Officer review and prototype registration complete** (M5 complete; Android native field validation and iOS device validation pending).
+M6 adds the officer review queue and web portal, survey accept / correct / reject and
+atomic prototype registration (`NOT_ANCHORED`); see `docs/prototype/PR1-M6-WORKFLOW.md`.
 M1 health, M2 identity, M3 Alembic/PostGIS foundations and M4 citizen-owned
 draft/private-document/submission tracking are complete. M5 adds surveyor assignment download,
 encrypted local field capture, durable point/photo/submit sync and server-side validation through
-`SUBMITTED_FOR_REVIEW`; it does not register land. Officer approval/registration remains PR1-M6
-and blockchain PR1-M7.
+`SUBMITTED_FOR_REVIEW`. Blockchain anchoring remains PR1-M7.
 
 ---
 
@@ -128,6 +128,10 @@ powershell -NoProfile -File ./infrastructure/scripts/secret-audit.ps1
 
 # Browser OIDC login / role routing / refresh / logout
 powershell -NoProfile -File ./infrastructure/scripts/web-auth-e2e.ps1
+
+# PR1-M6 officer portal: real form POSTs through the portal (adds synthetic cases each run;
+# needs the web image rebuilt from current source and a migrated, seeded database)
+powershell -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
 ```
 
 `pwsh` works in place of `powershell` on Linux and macOS. Write any captured output from
@@ -281,6 +285,27 @@ M4 document uploads are API-mediated private `DOCUMENTS` bucket writes. The conf
 `APPLICATION_REQUIRED_DOCUMENT_TYPES=PROOF_OF_CLAIM` is a prototype completeness rule, not
 a statutory Sierra Leone checklist. Use a comma-separated controlled category list only
 after policy/legal validation.
+
+### PR1-M6 officer review development
+
+Migration `0009_m6_officer_registration` is forward-only. Back up a development database
+you care about before upgrading it (`pg_dump -Fc` inside the `postgis` container), then:
+
+```powershell
+docker compose --profile core up -d --build api
+docker compose --profile core run --rm db-migrate      # 0008 -> 0009
+docker compose --profile core run --rm db-seed         # adds APP-2026-996001..996006 once
+docker compose --profile core up -d --build web        # officer portal pages
+
+# Focused M6 database + real Keycloak/API tests (pass the test-harness credentials as in §4a)
+docker compose --profile core exec api python -m pytest `
+  tests/db/test_m6_review_constraints.py tests/db/test_m6_upgrade.py tests/db/test_m6_seed.py `
+  tests/test_review_rules.py tests/integration/test_m6_officer_workflow.py -q
+```
+
+The officer portal is at http://localhost:3000/officer/queue (sign in as
+`fatmata.officer`). Seeded documents are metadata only, so downloading one returns
+"evidence not available"; documents of API-created cases download normally.
 
 ### 5. Install workspace dependencies
 

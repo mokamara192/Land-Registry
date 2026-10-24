@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`). Officer approval/register, Fabric, certificates and transfers remain deferred.
+**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014). Fabric, certificates and transfers remain deferred.
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -75,6 +75,9 @@ client, router or service calculates authoritative spatial values itself.
    not a legal ownership conclusion. The API pre-check and a database trigger enforce
    this consistently.
 7. Ledger payloads contain hashes and references only, never personal data.
+   Before PR1-M7 a registered parcel is `NOT_ANCHORED`; no ledger state is ever implied.
+   A registered parcel's geometry is copied in SQL from the accepted survey review,
+   never supplied by a client.
 8. Native mobile modules are OS adapters behind TypeScript interfaces with no business logic.
 9. No milestone ships a simulated blockchain transaction.
 
@@ -85,8 +88,10 @@ client, router or service calculates authoritative spatial values itself.
 | Concern | Approach |
 |---|---|
 | Correlation | A correlation ID is generated per request, propagated to services, logs, audit records and ledger submissions |
-| Idempotency | `Idempotency-Key` honoured on sync, submission and anchoring paths |
-| Transactions | M3 parcel/survey/ownership changes run in database transactions. Approval and transfer completion are later single transactions; ledger anchoring is a retried post-commit job |
+| Idempotency | `Idempotency-Key` honoured on sync, submission, M6 officer decisions and (later) anchoring paths. M6 stores the key and a request SHA-256 on the decision row |
+| Transactions | M3 parcel/survey/ownership changes run in database transactions. M6 registration approval is one transaction (decision, `REGISTERED` parcel, initial ownership, history, audit), serialised against other parcel writers by a PostgreSQL advisory lock. Transfer completion (M9) follows the same rule; ledger anchoring (M7) is a retried post-commit job |
+| Workflow history and audit | Every post-submission application status change writes a transition row to `application_events`, enforced by a deferred constraint trigger; officer requests (including refusals) write `audit_events` (ADR-0014) |
+| Officer web mutations | Same-origin HTML form POSTs to Next.js route handlers (Origin / `Sec-Fetch-Site` check), forwarded server-side with the session's bearer token. The portal shows only actions the API lists in `allowedActions` |
 | Database migration | Alembic is the only schema writer. `db-migrate` runs before API startup; readiness checks the Alembic revision expected by the running code |
 | Spatial integrity | PostGIS typed geometries, GiST prefilters, DB constraints/triggers; `GisValidationService` is the sole measurement-CRS boundary |
 | Errors | Typed domain errors mapped to sanitised HTTP responses with stable error codes |

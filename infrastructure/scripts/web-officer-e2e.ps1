@@ -1,0 +1,482 @@
+<#
+.SYNOPSIS
+    End-to-end verification of the PR1-M6 officer review portal.
+
+.DESCRIPTION
+    Drives the running Next.js portal exactly as a browser would (real OIDC
+    login, cookie jar, same-origin HTML form POSTs) against the real API,
+    PostGIS and Keycloak. Nothing is mocked and no backend behaviour is faked.
+
+    Setup steps that are NOT under test here (a citizen submitting, a surveyor
+    capturing) use the API directly with synthetic users through the prototype
+    test-harness client. Every OFFICER decision goes through the portal.
+
+    Verified:
+      - the review queue renders and filters (seeded APP-2026-9960xx cases)
+      - start review, survey assignment, survey acceptance and registration
+        approval through the portal forms, each re-authorised by the API
+      - the approved case shows a PROTOTYPE registered parcel, NOT_ANCHORED,
+        with a single whole-share initial interest
+      - replaying a decision form (same idempotency key) is harmless
+      - a stale form is refused with a version conflict
+      - a cross-site form POST is refused before reaching the API (CSRF)
+      - a registration rejection without a reason is refused; with one it
+        succeeds and creates no parcel
+      - the seeded overlap case F is refused by the registration-time PostGIS
+        check (parcel_conflict) and stays SURVEY_ACCEPTED
+      - district_admin can view but the API refuses its approval attempt
+      - a citizen is refused the officer area
+      - no rendered page carries a JWT
+
+    The script writes new synthetic cases to the development database each run
+    (API test strip, server-confirmed CLEAR locations). It never prints tokens.
+
+    PROTOTYPE: synthetic accounts and data against a prototype realm.
+
+.EXAMPLE
+    powershell.exe -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
+#>
+[CmdletBinding()]
+param(
+    [string] $WebBaseUrl = 'http://localhost:3000',
+    [string] $ApiBaseUrl = 'http://localhost:8000',
+    [string] $KeycloakBaseUrl = 'http://localhost:8080',
+    [string] $Realm = 'sl-dlrbvp',
+    [string] $OfficerUser = 'fatmata.officer',
+    [string] $DistrictUser = 'saidu.district',
+    [string] $CitizenUser = 'aminata.citizen',
+    [string] $SurveyorUser = 'musa.surveyor',
+    # Optional: when a form is not found, save the page HTML here (outside the repo).
+    [string] $DumpDir = ''
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Net.Http
+
+function Read-EnvValue([string] $Name) {
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if ($value) { return $value }
+    $line = Select-String -Path (Join-Path $PSScriptRoot '..\..\.env') -Pattern "^$Name=" -ErrorAction SilentlyContinue
+    if ($line) { return ($line.Line -split '=', 2)[1].Trim() }
+    return $null
+}
+
+$Password = Read-EnvValue 'KEYCLOAK_DEMO_USER_PASSWORD'
+$TestClientId = Read-EnvValue 'KEYCLOAK_TEST_CLIENT_ID'
+if (-not $TestClientId) { $TestClientId = 'sl-dlrbvp-test-harness' }
+$TestClientSecret = Read-EnvValue 'KEYCLOAK_TEST_CLIENT_SECRET'
+if (-not $Password -or -not $TestClientSecret) {
+    Write-Host 'FAIL: synthetic user password or test-harness secret is not configured.' -ForegroundColor Red
+    exit 1
+}
+
+$script:Checks = 0
+$script:Failures = @()
+
+function Assert-Condition {
+    param([string] $Name, [bool] $Condition, [string] $Detail = '')
+    $script:Checks++
+    if ($Condition) {
+        Write-Host ('  PASS  ' + $Name) -ForegroundColor Green
+    }
+    else {
+        Write-Host ('  FAIL  ' + $Name) -ForegroundColor Red
+        $script:Failures += $Name
+    }
+    if ($Detail) { Write-Host ('        ' + $Detail) -ForegroundColor DarkGray }
+}
+
+function Write-Heading([string] $Text) {
+    Write-Host ''
+    Write-Host $Text -ForegroundColor Cyan
+    Write-Host ('-' * $Text.Length) -ForegroundColor DarkGray
+}
+
+# ---------------------------------------------------------------------------
+# Browser-like session with a self-managed cookie jar keyed by origin. Same
+# reasoning as web-auth-e2e.ps1: CookieContainer drops Secure cookies over
+# http://localhost, which browsers accept for a loopback origin.
+# ---------------------------------------------------------------------------
+function New-Session {
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $client = New-Object System.Net.Http.HttpClient($handler)
+    $client.Timeout = [TimeSpan]::FromSeconds(90)
+    return [pscustomobject]@{ Client = $client; Cookies = @{} }
+}
+
+function Get-Origin([string] $Url) { return ([Uri]$Url).GetLeftPart([System.UriPartial]::Authority) }
+
+function Update-Jar($Session, $Response, [string] $Url) {
+    $values = $null
+    if (-not $Response.Headers.TryGetValues('Set-Cookie', [ref]$values)) { return }
+    $origin = Get-Origin $Url
+    foreach ($raw in $values) {
+        $pair = ($raw -split ';')[0]
+        $eq = $pair.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $name = $pair.Substring(0, $eq).Trim()
+        $value = $pair.Substring($eq + 1).Trim()
+        $key = "$origin|$name"
+        if (-not $value -or $raw -match '(?i)max-age=0' -or $raw -match '(?i)expires=Thu, 01 Jan 1970') {
+            $Session.Cookies.Remove($key)
+        }
+        else { $Session.Cookies[$key] = $value }
+    }
+}
+
+function Get-CookieHeader($Session, [string] $Url) {
+    $origin = Get-Origin $Url
+    $parts = @()
+    foreach ($key in $Session.Cookies.Keys) {
+        $split = $key.Split('|', 2)
+        if ($split[0] -eq $origin) { $parts += ($split[1] + '=' + $Session.Cookies[$key]) }
+    }
+    return ($parts -join '; ')
+}
+
+function Send($Session, [string] $Method, [string] $Url, $Content = $null, [hashtable] $Headers = @{}) {
+    $request = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($Method)), $Url)
+    if ($null -ne $Content) { $request.Content = $Content }
+    $cookie = Get-CookieHeader $Session $Url
+    if ($cookie) { $null = $request.Headers.TryAddWithoutValidation('Cookie', $cookie) }
+    foreach ($name in $Headers.Keys) { $null = $request.Headers.TryAddWithoutValidation($name, [string]$Headers[$name]) }
+    $response = $Session.Client.SendAsync($request).GetAwaiter().GetResult()
+    Update-Jar $Session $response $Url
+    $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    $location = $null
+    if ($response.Headers.Location) {
+        $loc = $response.Headers.Location.ToString()
+        if ($loc -match '^https?://') { $location = $loc } else { $location = (New-Object Uri([Uri]$Url, $loc)).ToString() }
+    }
+    return [pscustomobject]@{ Status = [int]$response.StatusCode; Body = $body; Location = $location }
+}
+
+function Form-Content([hashtable] $Fields) {
+    $encoded = @()
+    foreach ($key in $Fields.Keys) {
+        $encoded += ([Uri]::EscapeDataString($key) + '=' + [Uri]::EscapeDataString([string]$Fields[$key]))
+    }
+    $content = New-Object System.Net.Http.StringContent(($encoded -join '&'))
+    $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/x-www-form-urlencoded')
+    return $content
+}
+
+function Login-Portal([string] $Username, [string] $RedirectTo) {
+    $session = New-Session
+    $start = Send $session 'GET' "$WebBaseUrl/api/auth/login?redirectTo=$([uri]::EscapeDataString($RedirectTo))"
+    if ($start.Status -notin 302, 303, 307) { return $null }
+    $page = Send $session 'GET' $start.Location
+    $match = [regex]::Match($page.Body, 'action="(?<a>[^"]+)"')
+    if (-not $match.Success) { return $null }
+    $action = [System.Net.WebUtility]::HtmlDecode($match.Groups['a'].Value)
+    $submit = Send $session 'POST' $action (Form-Content @{ username = $Username; password = $Password; credentialId = '' })
+    if ($submit.Status -notin 302, 303) { return $null }
+    $callback = Send $session 'GET' $submit.Location
+    if ($callback.Status -notin 302, 303, 307) { return $null }
+    return $session
+}
+
+# Officer form POST, as the browser would send it (same-origin).
+function Post-Form($Session, [string] $Path, [hashtable] $Fields, [string] $Origin = $WebBaseUrl) {
+    return Send $Session 'POST' "$WebBaseUrl$Path" (Form-Content $Fields) @{ Origin = $Origin }
+}
+
+function Get-Outcome($Response) {
+    if (-not $Response.Location) { return "status=$($Response.Status)" }
+    $query = ([Uri]$Response.Location).Query
+    if ($query -match '[?&]result=([a-z_]+)') { return "result=$($matches[1])" }
+    if ($query -match '[?&]error=([a-z_0-9]+)') { return "error=$($matches[1])" }
+    return "location=$($Response.Location)"
+}
+
+# Hidden inputs of the form whose `action` hidden field equals $Action.
+function Get-FormFields([string] $Html, [string] $Action) {
+    # Attribute order is React's choice (it renders action before method), so match either.
+    foreach ($form in [regex]::Matches($Html, '(?s)<form\b[^>]*\bmethod="post"[^>]*>.*?</form>')) {
+        if ($form.Value -notmatch ('name="action" value="' + $Action + '"')) { continue }
+        $fields = @{}
+        # Not `$input`: that is a PowerShell automatic variable.
+        foreach ($hidden in [regex]::Matches($form.Value, '<input type="hidden" name="(?<n>[^"]+)" value="(?<v>[^"]*)"')) {
+            $fields[$hidden.Groups['n'].Value] = [System.Net.WebUtility]::HtmlDecode($hidden.Groups['v'].Value)
+        }
+        return $fields
+    }
+    if ($DumpDir) {
+        $file = Join-Path $DumpDir ("missing-form-$Action-" + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.html')
+        Set-Content -Path $file -Value $Html -Encoding UTF8
+        Write-Host "        page saved to $file" -ForegroundColor DarkGray
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------------
+# API setup helpers (synthetic users via the prototype test-harness client).
+# Tokens are held in memory only and never written to output.
+# ---------------------------------------------------------------------------
+$api = New-Object System.Net.Http.HttpClient
+$api.Timeout = [TimeSpan]::FromSeconds(60)
+
+function Get-Token([string] $Username) {
+    $body = Form-Content @{
+        grant_type = 'password'; client_id = $TestClientId; client_secret = $TestClientSecret
+        username = $Username; password = $Password; scope = 'openid'
+    }
+    $response = $api.PostAsync("$KeycloakBaseUrl/realms/$Realm/protocol/openid-connect/token", $body).GetAwaiter().GetResult()
+    if (-not $response.IsSuccessStatusCode) { throw "token request failed for $Username ($([int]$response.StatusCode))" }
+    return ($response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json).access_token
+}
+
+function Api([string] $Token, [string] $Method, [string] $Path, $Json = $null, [hashtable] $Headers = @{}, $Content = $null) {
+    $request = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($Method)), "$ApiBaseUrl$Path")
+    $null = $request.Headers.TryAddWithoutValidation('Authorization', "Bearer $Token")
+    foreach ($name in $Headers.Keys) { $null = $request.Headers.TryAddWithoutValidation($name, [string]$Headers[$name]) }
+    if ($null -ne $Json) {
+        $request.Content = New-Object System.Net.Http.StringContent(($Json | ConvertTo-Json -Depth 10 -Compress), [Text.Encoding]::UTF8, 'application/json')
+    }
+    elseif ($null -ne $Content) { $request.Content = $Content }
+    $response = $api.SendAsync($request).GetAwaiter().GetResult()
+    $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    $parsed = $null
+    if ($text) { try { $parsed = $text | ConvertFrom-Json } catch { $parsed = $null } }
+    return [pscustomobject]@{ Status = [int]$response.StatusCode; Data = $parsed }
+}
+
+function New-SubmittedApplication([string] $CitizenToken) {
+    $created = Api $CitizenToken 'POST' '/api/v1/applications'
+    if ($created.Status -ne 201) { throw "create draft failed ($($created.Status))" }
+    $id = $created.Data.id
+    $saved = Api $CitizenToken 'PATCH' "/api/v1/applications/$id" @{
+        expectedVersion = $created.Data.version; applicantName = 'Synthetic Web E2E Applicant'
+        contactEmail = 'web-e2e@example.invalid'; contactPhone = '+232 77 000 333'
+        districtCode = 'WAU'; communityCode = 'SYN-WAU-01'
+        propertyDescription = 'Synthetic land for the M6 web officer end-to-end check.'
+        approximateLocation = 'Synthetic location; not a cadastral survey.'
+        proposedLandUse = 'RESIDENTIAL'; proposedTenureType = 'FREEHOLD'
+        acquisitionBasis = 'Synthetic prototype claim. LEGAL VALIDATION REQUIRED.'
+    }
+    if ($saved.Status -ne 200) { throw "save draft failed ($($saved.Status))" }
+    $multipart = New-Object System.Net.Http.MultipartFormDataContent
+    $multipart.Add((New-Object System.Net.Http.StringContent('PROOF_OF_CLAIM')), 'documentType')
+    $multipart.Add((New-Object System.Net.Http.StringContent([string]$saved.Data.version)), 'expectedVersion')
+    $pdf = New-Object System.Net.Http.ByteArrayContent(, [Text.Encoding]::ASCII.GetBytes("%PDF-1.7`n1 0 obj<<>>endobj`ntrailer<<>>`n%%EOF`n"))
+    $pdf.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/pdf')
+    $multipart.Add($pdf, 'file', 'synthetic-claim.pdf')
+    $uploaded = Api $CitizenToken 'POST' "/api/v1/applications/$id/documents" -Content $multipart
+    if ($uploaded.Status -ne 201) { throw "document upload failed ($($uploaded.Status))" }
+    $submitted = Api $CitizenToken 'POST' "/api/v1/applications/$id/submit" @{ expectedVersion = $uploaded.Data.applicationVersion } @{ 'Idempotency-Key' = "web-e2e-submit-$([guid]::NewGuid())" }
+    if ($submitted.Status -ne 200) { throw "submit failed ($($submitted.Status))" }
+    return $submitted.Data
+}
+
+function Get-ClearSquare([string] $Token) {
+    $rng = New-Object System.Random
+    for ($i = 0; $i -lt 20; $i++) {
+        $lon = [math]::Round(-13.290 + $rng.NextDouble() * 0.04, 7)
+        $lat = [math]::Round(8.390 + $rng.NextDouble() * 0.05, 7)
+        $s = 0.0002
+        $ring = @(@($lon, $lat), @([math]::Round($lon + $s, 7), $lat), @([math]::Round($lon + $s, 7), [math]::Round($lat + $s, 7)), @($lon, [math]::Round($lat + $s, 7)), @($lon, $lat))
+        $geometry = @{ type = 'Polygon'; coordinates = @(, $ring) }
+        $check = Api $Token 'POST' '/api/v1/gis/validate' @{ geometry = $geometry }
+        if ($check.Status -eq 200 -and $check.Data.geometryValid -and $check.Data.spatialStatus -eq 'CLEAR') { return $ring }
+    }
+    throw 'no CLEAR test square found'
+}
+
+function Submit-Survey([string] $SurveyorToken, [string] $SurveyId, $Ring) {
+    $now = (Get-Date).ToUniversalTime().ToString('o')
+    $points = @()
+    for ($i = 0; $i -lt 4; $i++) {
+        $points += @{ clientPointUuid = [string][guid]::NewGuid(); sequence = $i + 1; latitude = $Ring[$i][1]; longitude = $Ring[$i][0]; horizontalAccuracyM = 3.0; capturedAt = $now; source = 'DEVICE_GNSS' }
+    }
+    $synced = Api $SurveyorToken 'POST' "/api/v1/surveys/$SurveyId/sync" @{ expectedVersion = 1; points = $points } @{ 'Idempotency-Key' = "web-e2e-sync-$([guid]::NewGuid())" }
+    if ($synced.Status -ne 200) { throw "survey sync failed ($($synced.Status))" }
+    $submitted = Api $SurveyorToken 'POST' "/api/v1/surveys/$SurveyId/submit" @{ expectedVersion = $synced.Data.version } @{ 'Idempotency-Key' = "web-e2e-ssub-$([guid]::NewGuid())" }
+    if ($submitted.Status -ne 200) { throw "survey submit failed ($($submitted.Status))" }
+}
+
+function Has-Jwt([string] $Html) { return ($Html -match 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}') }
+
+Write-Host ''
+Write-Host 'SL-DLRBVP - PR1-M6 officer portal end-to-end' -ForegroundColor White
+Write-Host 'PROTOTYPE: synthetic accounts and data. Registered parcels are not legal titles.' -ForegroundColor DarkYellow
+
+$citizenToken = Get-Token $CitizenUser
+$surveyorToken = Get-Token $SurveyorUser
+$officerToken = Get-Token $OfficerUser
+$surveyorSubject = (Api $surveyorToken 'GET' '/api/v1/me').Data.subject
+
+# -----------------------------------------------------------------------------
+Write-Heading '1. Officer signs in and opens the review queue'
+$officer = Login-Portal $OfficerUser '/officer/queue'
+Assert-Condition 'officer portal login completes' ($null -ne $officer)
+if ($null -eq $officer) { Write-Host 'Cannot continue without a session.' -ForegroundColor Red; exit 1 }
+
+$landing = Send $officer 'GET' "$WebBaseUrl/officer"
+Assert-Condition 'officer landing keeps the server authorisation check' `
+($landing.Status -eq 200 -and $landing.Body -like '*Server authorisation check*' -and $landing.Body -notlike '*The API refused*')
+Assert-Condition 'officer landing links to the review queue' ($landing.Body -like '*/officer/queue*')
+
+$queue = Send $officer 'GET' "$WebBaseUrl/officer/queue?reference=APP-2026-9960"
+Assert-Condition 'review queue renders' ($queue.Status -eq 200 -and $queue.Body -like '*Review queue*') "status=$($queue.Status)"
+$seeded = [regex]::Matches($queue.Body, 'APP-2026-9960\d\d').Count
+Assert-Condition 'reference filter shows the seeded M6 cases' ($seeded -ge 6) "seeded references rendered: $seeded"
+Assert-Condition 'queue HTML carries no JWT' (-not (Has-Jwt $queue.Body))
+
+try {
+# -----------------------------------------------------------------------------
+Write-Heading '2. Full officer workflow through the portal forms'
+$app = New-SubmittedApplication $citizenToken
+$appPath = "/officer/applications/$($app.id)"
+$page = Send $officer 'GET' "$WebBaseUrl$appPath"
+Assert-Condition 'application review page renders' ($page.Status -eq 200 -and $page.Body -like "*$($app.referenceNo)*")
+$start = Get-FormFields $page.Body 'START_REVIEW'
+Assert-Condition 'start-review form is offered for a SUBMITTED case' ($null -ne $start)
+
+$crossSite = Post-Form $officer "$appPath/actions" $start 'https://attacker.example'
+Assert-Condition 'cross-site form POST is refused (CSRF)' ($crossSite.Status -eq 403) "status=$($crossSite.Status)"
+
+$started = Post-Form $officer "$appPath/actions" $start
+Assert-Condition 'start review succeeds through the portal' ((Get-Outcome $started) -eq 'result=review_started') (Get-Outcome $started)
+$staleStart = Post-Form $officer "$appPath/actions" $start
+Assert-Condition 'replaying the old start-review form is refused by state/version' ((Get-Outcome $staleStart) -like 'error=*') (Get-Outcome $staleStart)
+
+$page = Send $officer 'GET' "$WebBaseUrl$appPath"
+$assign = Get-FormFields $page.Body 'ASSIGN_SURVEY'
+Assert-Condition 'survey assignment form is offered under review' ($null -ne $assign)
+$assign['assignedSurveyorSubject'] = $surveyorSubject
+$assign['captureMethod'] = 'GNSS_HANDHELD'
+$assigned = Post-Form $officer "$appPath/actions" $assign
+Assert-Condition 'survey assignment succeeds through the portal' ((Get-Outcome $assigned) -eq 'result=survey_assigned') (Get-Outcome $assigned)
+
+$detail = Api $officerToken 'GET' "/api/v1/officer/applications/$($app.id)"
+$surveyId = @($detail.Data.surveys)[0].id
+$again = Get-FormFields (Send $officer 'GET' "$WebBaseUrl$appPath").Body 'ASSIGN_SURVEY'
+if ($null -ne $again) {
+    $again['assignedSurveyorSubject'] = $surveyorSubject
+    $again['captureMethod'] = 'GNSS_HANDHELD'
+    $second = Post-Form $officer "$appPath/actions" $again
+    Assert-Condition 'a second open survey is refused (assignment guard)' ((Get-Outcome $second) -eq 'error=survey_already_assigned') (Get-Outcome $second)
+}
+
+Submit-Survey $surveyorToken $surveyId (Get-ClearSquare $officerToken)
+
+$surveyPath = "/officer/surveys/$surveyId"
+$surveyPage = Send $officer 'GET' "$WebBaseUrl$surveyPath"
+Assert-Condition 'survey review page renders with the server validation' `
+($surveyPage.Status -eq 200 -and $surveyPage.Body -like '*Server validation (PostGIS, authoritative)*')
+Assert-Condition 'survey page draws the boundary map' ($surveyPage.Body -like '*<svg*role="img"*')
+$acceptForm = Get-FormFields $surveyPage.Body 'ACCEPT_SURVEY'
+Assert-Condition 'accept form is offered for a submitted survey' ($null -ne $acceptForm)
+
+$noKey = $acceptForm.Clone(); $noKey.Remove('idempotencyKey')
+$missingKey = Post-Form $officer "$surveyPath/actions" $noKey
+Assert-Condition 'a decision without an idempotency key is refused' ((Get-Outcome $missingKey) -eq 'error=idempotency_key_required') (Get-Outcome $missingKey)
+
+$accepted = Post-Form $officer "$surveyPath/actions" $acceptForm
+Assert-Condition 'survey acceptance succeeds through the portal' ((Get-Outcome $accepted) -eq 'result=survey_accepted') (Get-Outcome $accepted)
+$replayed = Post-Form $officer "$surveyPath/actions" $acceptForm
+Assert-Condition 'replaying the same accept form is an idempotent replay' ((Get-Outcome $replayed) -eq 'result=survey_accepted') (Get-Outcome $replayed)
+$otherKey = $acceptForm.Clone(); $otherKey['idempotencyKey'] = "web-$([guid]::NewGuid())"
+$decidedAgain = Post-Form $officer "$surveyPath/actions" $otherKey
+Assert-Condition 'a second decision with a new key is refused' ((Get-Outcome $decidedAgain) -like 'error=*') (Get-Outcome $decidedAgain)
+
+$page = Send $officer 'GET' "$WebBaseUrl$appPath"
+$approve = Get-FormFields $page.Body 'APPROVE_REGISTRATION'
+Assert-Condition 'approve form is offered once the survey is accepted' ($null -ne $approve)
+$stale = $approve.Clone(); $stale['expectedVersion'] = '1'; $stale['idempotencyKey'] = "web-$([guid]::NewGuid())"; $stale['interestType'] = 'FREEHOLD_SOLE'
+$staleOutcome = Post-Form $officer "$appPath/actions" $stale
+Assert-Condition 'a stale approval form is refused (version conflict)' ((Get-Outcome $staleOutcome) -eq 'error=review_version_conflict') (Get-Outcome $staleOutcome)
+
+$approve['interestType'] = 'FREEHOLD_SOLE'
+$approved = Post-Form $officer "$appPath/actions" $approve
+Assert-Condition 'registration approval succeeds through the portal' ((Get-Outcome $approved) -eq 'result=registration_approved') (Get-Outcome $approved)
+
+$final = Api $officerToken 'GET' "/api/v1/officer/applications/$($app.id)"
+Assert-Condition 'the case is REGISTERED with a linked parcel' ($final.Data.status -eq 'REGISTERED' -and $final.Data.registeredParcelId) "status=$($final.Data.status)"
+if ($final.Data.registeredParcelId) {
+    $parcelPage = Send $officer 'GET' "$WebBaseUrl/officer/parcels/$($final.Data.registeredParcelId)"
+    Assert-Condition 'parcel page states PROTOTYPE and NOT_ANCHORED' `
+    ($parcelPage.Status -eq 200 -and $parcelPage.Body -like '*PROTOTYPE*NOT A LEGALLY BINDING LAND TITLE*' -and $parcelPage.Body -like '*NOT_ANCHORED*')
+    Assert-Condition 'parcel page shows one whole-share initial interest' ($parcelPage.Body -like '*1/1*' -and $parcelPage.Body -like '*INITIAL_REGISTRATION*')
+    Assert-Condition 'parcel HTML carries no JWT' (-not (Has-Jwt $parcelPage.Body))
+}
+
+# -----------------------------------------------------------------------------
+Write-Heading '3. Registration rejection'
+$app2 = New-SubmittedApplication $citizenToken
+$app2Path = "/officer/applications/$($app2.id)"
+$reject = Get-FormFields (Send $officer 'GET' "$WebBaseUrl$app2Path").Body 'REJECT_REGISTRATION'
+Assert-Condition 'reject form is offered for a SUBMITTED case' ($null -ne $reject)
+$noReason = Post-Form $officer "$app2Path/actions" $reject
+Assert-Condition 'rejection without a reason is refused' ((Get-Outcome $noReason) -eq 'error=reason_required') (Get-Outcome $noReason)
+$withReason = $reject.Clone(); $withReason['reason'] = 'Synthetic e2e: the claim evidence is insufficient.'; $withReason['idempotencyKey'] = "web-$([guid]::NewGuid())"
+$rejected = Post-Form $officer "$app2Path/actions" $withReason
+Assert-Condition 'rejection with a reason succeeds' ((Get-Outcome $rejected) -eq 'result=registration_rejected') (Get-Outcome $rejected)
+$after = Api $officerToken 'GET' "/api/v1/officer/applications/$($app2.id)"
+Assert-Condition 'rejected case is REJECTED with no parcel' ($after.Data.status -eq 'REJECTED' -and -not $after.Data.registeredParcelId)
+
+# -----------------------------------------------------------------------------
+Write-Heading '4. Registration-time PostGIS conflict (seeded case F)'
+$fQueue = Api $officerToken 'GET' '/api/v1/officer/review-queue?reference=APP-2026-996006'
+$caseF = @($fQueue.Data.items) | Where-Object { $_.referenceNo -eq 'APP-2026-996006' } | Select-Object -First 1
+if ($null -eq $caseF -or $caseF.status -ne 'SURVEY_ACCEPTED') {
+    Assert-Condition 'seeded case F is available (SURVEY_ACCEPTED)' $false 'Run db-seed on a migrated database first.'
+}
+else {
+    $fPath = "/officer/applications/$($caseF.id)"
+    $fApprove = Get-FormFields (Send $officer 'GET' "$WebBaseUrl$fPath").Body 'APPROVE_REGISTRATION'
+    $fApprove['interestType'] = 'FREEHOLD_SOLE'
+    $conflict = Post-Form $officer "$fPath/actions" $fApprove
+    Assert-Condition 'approval of an overlapping boundary is refused (parcel_conflict)' ((Get-Outcome $conflict) -eq 'error=parcel_conflict') (Get-Outcome $conflict)
+    $fAfter = Api $officerToken 'GET' "/api/v1/officer/applications/$($caseF.id)"
+    Assert-Condition 'case F is unchanged and unregistered' ($fAfter.Data.status -eq 'SURVEY_ACCEPTED' -and -not $fAfter.Data.registeredParcelId)
+}
+
+# -----------------------------------------------------------------------------
+Write-Heading '5. Role boundaries'
+$district = Login-Portal $DistrictUser '/officer/queue'
+Assert-Condition 'district_admin portal login completes' ($null -ne $district)
+if ($null -ne $district) {
+    $bQueue = Api $officerToken 'GET' '/api/v1/officer/review-queue?reference=APP-2026-996002'
+    $caseB = @($bQueue.Data.items) | Where-Object { $_.referenceNo -eq 'APP-2026-996002' } | Select-Object -First 1
+    if ($null -ne $caseB) {
+        $bPage = Send $district 'GET' "$WebBaseUrl/officer/applications/$($caseB.id)"
+        Assert-Condition 'district_admin can view a case' ($bPage.Status -eq 200)
+        Assert-Condition 'district_admin is not offered the approval form' ($bPage.Body -notlike '*name="action" value="APPROVE_REGISTRATION"*')
+        $forged = Post-Form $district "/officer/applications/$($caseB.id)/actions" @{
+            action = 'APPROVE_REGISTRATION'; expectedVersion = [string]$caseB.version
+            interestType = 'FREEHOLD_SOLE'; idempotencyKey = "web-$([guid]::NewGuid())"
+        }
+        Assert-Condition 'the API refuses a forged district_admin approval' ((Get-Outcome $forged) -eq 'error=forbidden') (Get-Outcome $forged)
+    }
+}
+$citizen = Login-Portal $CitizenUser '/officer/queue'
+if ($null -ne $citizen) {
+    $citizenQueue = Send $citizen 'GET' "$WebBaseUrl/officer/queue"
+    Assert-Condition 'a citizen is refused the review queue' `
+    ($citizenQueue.Status -in 302, 303, 307 -and $citizenQueue.Location -like '*not-authorised*') "status=$($citizenQueue.Status)"
+}
+else { Assert-Condition 'citizen portal login completes' $false }
+
+}
+catch {
+    # A missing form or failed setup step is a failure, never a silent skip.
+    Assert-Condition 'the scenario ran to completion' $false ("stopped: " + $_.Exception.Message)
+}
+finally {
+    foreach ($s in @($officer, $district, $citizen)) {
+        if ($null -ne $s) { try { $null = Send $s 'GET' "$WebBaseUrl/api/auth/logout" } catch { } }
+    }
+}
+
+Write-Host ''
+Write-Host ('=' * 62) -ForegroundColor DarkGray
+if ($script:Failures.Count -eq 0) {
+    Write-Host "WEB OFFICER E2E PASSED - all $script:Checks checks." -ForegroundColor Green
+    exit 0
+}
+Write-Host "WEB OFFICER E2E FAILED - $($script:Failures.Count) of $script:Checks checks:" -ForegroundColor Red
+foreach ($failure in $script:Failures) { Write-Host "  - $failure" -ForegroundColor Red }
+exit 1

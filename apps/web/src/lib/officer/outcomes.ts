@@ -1,0 +1,50 @@
+/**
+ * Fixed wording for officer action outcome codes (PR1-M6).
+ *
+ * Route handlers redirect back with a CODE only. Unknown codes fall back to a
+ * generic line, so a page never echoes text it did not author.
+ */
+const OUTCOME_TEXT: Record<string, string> = {
+  review_started: 'Review started. The case is now under review.',
+  survey_assigned: 'Survey assigned.',
+  survey_accepted: 'Survey evidence accepted. The case awaits a registration decision.',
+  correction_requested: 'Correction requested. A new survey revision has been assigned.',
+  survey_rejected: 'Survey evidence rejected and retained. The case stays under review.',
+  registration_approved:
+    'Registration approved. A PROTOTYPE registered parcel and initial ownership were recorded (NOT_ANCHORED).',
+  registration_rejected: 'Registration rejected. No parcel or ownership was created.',
+  review_state_invalid: 'That action is not permitted in the current state.',
+  review_version_conflict:
+    'The case changed since this page was loaded. Reload and review the latest version.',
+  survey_version_conflict:
+    'The survey changed since this page was loaded. Reload and review the latest capture.',
+  survey_already_decided: 'This survey already has a recorded decision.',
+  survey_already_assigned: 'An open survey is already assigned to this application.',
+  survey_not_accepted: 'No accepted survey is linked to this application.',
+  registration_precondition_failed: 'A registration precondition is not met.',
+  registration_already_completed: 'A registration decision already exists for this application.',
+  parcel_conflict:
+    'The boundary intersects an active parcel. The PostGIS check refused the action.',
+  registration_geometry_invalid: 'The accepted boundary is not a valid parcel geometry.',
+  survey_geometry_invalid: 'The survey boundary is not a valid parcel geometry.',
+  officer_forbidden: 'You are not permitted to take this action (separation of duties).',
+  forbidden: 'The server refused: your role does not grant this capability.',
+  reason_required: 'A reason is required for this decision.',
+  idempotency_key_required: 'The form expired. Reload the page and try again.',
+  idempotency_key_reused: 'The form was already used for a different decision. Reload the page.',
+  evidence_unavailable: 'The evidence file is not available in storage.',
+  text_too_long: 'A text field is too long (2000 characters maximum).',
+  invalid_form: 'The form was incomplete. Reload the page and try again.',
+  validation_error: 'The server rejected the submitted values.',
+  reference_not_found: 'A referenced record does not exist.',
+  not_found: 'The record was not found, or it is not visible to officers.',
+  conflict: 'The request conflicts with the current state of the record.',
+  spatial_conflict: 'The geometry conflicts with an existing active parcel.',
+  dependency_unavailable: 'A required service is unavailable.',
+  not_signed_in: 'Your session has ended. Sign in again.',
+  api_unreachable: 'The API could not be reached.',
+};
+
+export function outcomeText(code: string): string {
+  return OUTCOME_TEXT[code] ?? 'The request was refused by the server.';
+}

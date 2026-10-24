@@ -209,7 +209,18 @@
   report an HTTP status and an OAuth error code only.
 
 ### Audit
-- Append-only `audit_logs`; the application database role has no UPDATE or DELETE grant.
+- **As built (PR1-M6, ADR-0014):** the table is `audit_events`, append-only by trigger
+  (`sl_forbid_mutation`). It covers the M6 officer surface: every officer decision (success
+  inside the decision transaction) and every refusal on officer routes (DENIED, CONFLICT,
+  PRECONDITION_FAILED, written in a separate transaction so the refusal survives the
+  rollback). No foreign keys, so denials naming guessed ids are kept. Details are bounded
+  and carry no personal data or tokens. M2–M5 citizen/surveyor/GIS denials are still
+  structured-log events only; extending `audit_events` to them is outstanding. The
+  "no UPDATE or DELETE grant" role separation below is planned, not yet configured: the
+  prototype uses one database role and relies on the append-only triggers.
+- Application workflow history is `application_events` (append-only); a deferred
+  constraint trigger refuses any post-submission status change without a transition row.
+- Planned: append-only `audit_logs`; the application database role has no UPDATE or DELETE grant.
 - Authorisation denials are logged as security events with the subject, the path, the roles
   held and the roles required, ready to become `audit_logs` rows in PR1-M3.
 - Logged events: login, application submitted, survey assigned, survey submitted,
@@ -277,3 +288,31 @@ boundaries, which are not authoritative administrative geometry.
 - Every M5 mutation requires an expected capture version, locks the survey, and refuses `SUBMITTED_FOR_REVIEW` in both service/database controls. Point sync, evidence upload and submit require bounded `Idempotency-Key` values; a reused key with different input is refused. The server persists the result version and, for evidence, photo id so an identical photo retry replays the original response without another object write or capture-version increment.
 - Survey photos are API-mediated, bounded, JPEG/PNG magic-byte and declared-MIME checked, SHA-256 recorded, stored only in private `StorageBucket.SURVEY_PHOTOS`, HEAD-verified, and compensating-deleted after possible object/metadata failure. Keys are opaque and never returned.
 - Server-side PostGIS validation is required before submission. An overlap report remains a spatial fact for later review and does not itself reject submission. M5 creates no officer decision, parcel, ownership, certificate or Fabric state.
+
+### Officer review and registration (PR1-M6)
+- Every officer route declares a capability guard derived from the verified token roles;
+  a denial writes an `audit_events` DENIED row before the 403. Approval requires all of
+  `application:approve`, `parcel:register` and `ownership:register`. `district_admin` can
+  read but holds no decision capability. Citizens, surveyors and role-less users are
+  refused every M6 endpoint (tested per endpoint × role).
+- Separation of duties: an officer cannot decide an application they submitted or a
+  survey they captured (403 `officer_forbidden`). Officers cannot see citizen drafts
+  (404, indistinguishable from an unknown id).
+- Request bodies forbid unknown fields; geometry, area, parcel reference, owner and status
+  are never accepted from a client. Accepted and registered geometry is copied in SQL.
+- Every decision requires expected version(s) and an `Idempotency-Key`; key + request
+  SHA-256 are stored on the decision row, so retries replay and conflicting reuse is
+  refused. Registration takes the parcel spatial advisory lock and re-runs the PostGIS
+  conflict check inside the transaction.
+- Officer responses are separate schemas. Internal notes, actor subjects and audit
+  details never appear in citizen responses; the citizen sees only a status label, the
+  registered parcel reference and a registration-rejection reason.
+- Evidence downloads are short-lived private grants issued after the capability check;
+  object keys are not exposed.
+- Web portal decisions are same-origin form POSTs: route handlers refuse a mismatched
+  `Origin` (or, without `Origin`, anything but `Sec-Fetch-Site: same-origin`) with 403
+  before any API call, forward only contract fields, and redirect back with an outcome
+  code from a fixed vocabulary, so a crafted link cannot inject displayed text. Tokens
+  stay server-side.
+- **District scoping is not enforced in PR1** (no officer–district assignment exists).
+  Any `land_officer` can review any district. Must change before production.

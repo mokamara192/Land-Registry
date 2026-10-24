@@ -23,6 +23,11 @@ Surveys (drafts, never the register):
   touches-900007         shares an edge with SL-WAR-900007       -> TOUCHING
 Ownership: sole (900001), in-common halves (900002), institutional (900003),
 and a closed-then-current history (900004).
+
+PR1-M4 adds one synthetic draft (APP-2026-990001). PR1-M6 adds six officer
+review cases APP-2026-996001..996006 (see `_seed_m6_cases_if_available`),
+including one PROTOTYPE registered parcel SL-WAU-996005 (ledger NOT_ANCHORED).
+Each set is keyed on its own sentinel reference and inserted once.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ import asyncio
 import json
 import os
 import sys
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 
 from sqlalchemy import text
@@ -196,6 +202,7 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
     ).scalar()
     if already:
         await _seed_m4_draft_if_available(conn, counts)
+        await _seed_m6_cases_if_available(conn, crs, counts)
         return counts
 
     parcel_ids: dict[str, str] = {}
@@ -371,6 +378,7 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
         counts["surveys"] += 1
 
     await _seed_m4_draft_if_available(conn, counts)
+    await _seed_m6_cases_if_available(conn, crs, counts)
     return counts
 
 
@@ -473,6 +481,541 @@ async def _seed_m4_draft_if_available(conn: AsyncConnection, counts: dict[str, i
         {"app": str(application)},
     )
     counts["applications"] = counts.get("applications", 0) + 1
+
+
+# ---------------------------------------------------------------------------
+# PR1-M6 officer review cases
+# ---------------------------------------------------------------------------
+SEED_OFFICER = "seed:synthetic-officer"
+SEED_CITIZEN_M6 = "seed:citizen-m6"
+M6_ORIGIN = (-13.1700, 8.4500)
+M6_SPACING = 0.001
+
+#: (reference, label, slot). Slot n places the survey boundary at origin + n * spacing;
+#: case F deliberately reuses case E's slot shifted by half a cell, so its accepted
+#: boundary overlaps E's registered parcel and approval must fail the final check.
+M6_CASES: tuple[tuple[str, str, float], ...] = (
+    ("APP-2026-996001", "A: under review, survey awaiting decision", 0),
+    ("APP-2026-996002", "B: survey accepted, awaiting registration decision", 1),
+    ("APP-2026-996003", "C: survey rejected, case back under review", 2),
+    ("APP-2026-996004", "D: survey correction requested, revision 2 assigned", 3),
+    ("APP-2026-996005", "E: registered (prototype record)", 4),
+    ("APP-2026-996006", "F: survey accepted, boundary overlaps E's registered parcel", 4.5),
+)
+
+
+async def _scalar(
+    conn: AsyncConnection, sql: str, params: dict[str, object] | None = None
+) -> object:
+    """Execute; return the first column of the single row, or None for row-less statements."""
+    result = await conn.execute(text(sql), params or {})
+    return result.scalar_one_or_none() if result.returns_rows else None
+
+
+def _m6_ring(slot: float) -> list[list[float]]:
+    lon, lat = M6_ORIGIN
+    if slot == int(slot):
+        return square(lon + slot * M6_SPACING, lat)
+    # Half-cell offset from the integer slot below it.
+    return square(lon + int(slot) * M6_SPACING + CELL / 2, lat)
+
+
+async def _seed_m6_cases_if_available(
+    conn: AsyncConnection, crs: MeasurementCrs, counts: dict[str, int]
+) -> None:
+    """Six synthetic applications covering every officer review state (M6 spec §39).
+
+    Every state is reached through the same guarded transitions the API uses:
+    each status change carries its `application_events` transition row in the
+    same transaction (the 0009 deferred trigger refuses it otherwise), surveys
+    reach decisions only through a matching `survey_reviews` row, and the
+    registered parcel is copied in SQL from the accepted review geometry.
+
+    Limits, stated plainly:
+    - Seeded documents are metadata only. No object exists in storage, so an
+      officer download of a seeded document returns 503 `evidence_unavailable`.
+    - Seeded validation reports say `spatialStatus: NOT_EVALUATED`. The seed does
+      not run the validation pipeline and does not pretend that it did.
+    - Seeded decisions are not API actions, so they have no `audit_events` rows.
+    - The registered parcel is a PROTOTYPE record with ledger_status NOT_ANCHORED.
+      No blockchain transaction exists for it. Not a legally binding land title.
+    """
+    present = (
+        await conn.execute(text("SELECT to_regclass('public.survey_reviews')"))
+    ).scalar_one_or_none()
+    if present is None:
+        return
+    exists = (
+        await conn.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM registration_applications "
+                "WHERE reference_no = 'APP-2026-996001')"
+            )
+        )
+    ).scalar_one()
+    if exists:
+        return
+
+    # Imported here so an M3-only seed run does not depend on the M6 modules.
+    from app.services.authorization import Capability
+
+    async def run(sql: str, params: dict[str, object] | None = None) -> object:
+        return await _scalar(conn, sql, params)
+
+    async def transition(
+        app: str,
+        from_status: str,
+        to_status: str,
+        action: str,
+        actor: str,
+        capability: Capability,
+        *,
+        reason: str | None = None,
+        survey: str | None = None,
+        parcel: str | None = None,
+    ) -> None:
+        await run(
+            """
+            INSERT INTO application_events
+                (application_id, event_type, actor_subject, event_data, from_status, to_status,
+                 actor_capability, reason, survey_id, parcel_id)
+            VALUES (CAST(:app AS uuid), :action, :actor, CAST(:data AS jsonb), :f, :t, :cap,
+                    :reason, CAST(:survey AS uuid), CAST(:parcel AS uuid))
+            """,
+            {
+                "app": app,
+                "action": action,
+                "actor": actor,
+                "data": json.dumps({"surveyId": survey, "parcelId": parcel, "seed": True}),
+                "f": from_status,
+                "t": to_status,
+                "cap": capability.value,
+                "reason": reason,
+                "survey": survey,
+                "parcel": parcel,
+            },
+        )
+
+    async def set_status(app: str, status: str, parcel: str | None = None) -> None:
+        await run(
+            """
+            UPDATE registration_applications
+               SET status = :s,
+                   registered_parcel_id = COALESCE(CAST(:parcel AS uuid), registered_parcel_id)
+             WHERE id = CAST(:app AS uuid)
+            """,
+            {"app": app, "s": status, "parcel": parcel},
+        )
+
+    async def assign_survey(
+        app: str, *, version: int = 1, supersedes: str | None = None, note: str | None = None
+    ) -> str:
+        return str(
+            await run(
+                """
+                INSERT INTO surveys
+                    (registration_application_id, survey_purpose, assigned_surveyor_subject,
+                     assigned_by_subject, capture_method, version, supersedes_survey_id,
+                     assignment_instructions, notes)
+                VALUES (CAST(:app AS uuid), 'NEW_REGISTRATION', :surveyor, :officer,
+                        'GNSS_HANDHELD', :version, CAST(:supersedes AS uuid), :note,
+                        'Synthetic M6 seed survey')
+                RETURNING id
+                """,
+                {
+                    "app": app,
+                    "surveyor": SEED_SURVEYOR,
+                    "officer": SEED_OFFICER,
+                    "version": version,
+                    "supersedes": supersedes,
+                    "note": note,
+                },
+            )
+        )
+
+    async def capture_and_submit(survey: str, ring: list[list[float]]) -> None:
+        captured_at = datetime(2026, 10, 20, 9, 0, tzinfo=UTC)
+        for sequence, (lon, lat) in enumerate(ring[:-1], start=1):
+            await run(
+                """
+                INSERT INTO survey_points
+                    (survey_id, sequence, latitude, longitude, horizontal_accuracy_m,
+                     captured_at, source)
+                VALUES (CAST(:s AS uuid), :seq, :lat, :lon, 3.0, :at, 'synthetic-seed')
+                """,
+                {"s": survey, "seq": sequence, "lat": lat, "lon": lon, "at": captured_at},
+            )
+        await run(
+            """
+            UPDATE surveys SET status = 'IN_PROGRESS', started_at = :at,
+                   draft_geometry = sl_survey_draft_polygon(id),
+                   capture_version = capture_version + 1
+             WHERE id = CAST(:s AS uuid)
+            """,
+            {"s": survey, "at": captured_at},
+        )
+        await run(
+            """
+            UPDATE surveys SET status = 'SUBMITTED_FOR_REVIEW', completed_at = :at,
+                   submitted_at = :at, capture_version = capture_version + 1
+             WHERE id = CAST(:s AS uuid)
+            """,
+            {"s": survey, "at": captured_at},
+        )
+
+    async def review(
+        survey: str,
+        app: str,
+        decision: str,
+        *,
+        reason: str | None = None,
+        successor: str | None = None,
+    ) -> str:
+        """Record a survey decision exactly as the API stores it (geometry copied in SQL)."""
+        review_id = str(
+            await run(
+                """
+                INSERT INTO survey_reviews
+                    (survey_id, application_id, decision, survey_capture_version,
+                     survey_revision, accepted_geometry, area_sqm, perimeter_m,
+                     measurement_srid, validation_report, reason, successor_survey_id,
+                     decided_by_subject, idempotency_key, request_sha256)
+                SELECT s.id, CAST(:app AS uuid), :d, s.capture_version, s.version,
+                       CASE WHEN :d = 'ACCEPTED' THEN s.draft_geometry END,
+                       CASE WHEN :d = 'ACCEPTED' THEN round(CAST(ST_Area(ST_Transform(
+                           s.draft_geometry, CAST(:msrid AS integer))) AS numeric), 2) END,
+                       CASE WHEN :d = 'ACCEPTED' THEN round(CAST(ST_Perimeter(ST_Transform(
+                           s.draft_geometry, CAST(:msrid AS integer))) AS numeric), 2) END,
+                       CASE WHEN :d = 'ACCEPTED' THEN CAST(:msrid AS integer) END,
+                       CAST(:report AS jsonb), :reason, CAST(:successor AS uuid),
+                       :officer, :key, encode(sha256(convert_to(:key, 'UTF8')), 'hex')
+                  FROM surveys s WHERE s.id = CAST(:s AS uuid)
+                RETURNING id
+                """,
+                {
+                    "s": survey,
+                    "app": app,
+                    "d": decision,
+                    "msrid": crs.measurement_srid,
+                    "report": json.dumps(_seed_report(crs.measurement_srid)),
+                    "reason": reason,
+                    "successor": successor,
+                    "officer": SEED_OFFICER,
+                    "key": f"seed-m6-review-{survey}",
+                },
+            )
+        )
+        await run(
+            "UPDATE surveys SET status = :d WHERE id = CAST(:s AS uuid)",
+            {"s": survey, "d": decision},
+        )
+        return review_id
+
+    person = str(
+        await run(
+            "INSERT INTO persons (display_name) VALUES ('Synthetic M6 Applicant') RETURNING id"
+        )
+    )
+    await run(
+        """
+        INSERT INTO citizen_profiles (keycloak_subject, person_id)
+        VALUES (:subject, CAST(:person AS uuid))
+        ON CONFLICT (keycloak_subject) DO NOTHING
+        """,
+        {"subject": SEED_CITIZEN_M6, "person": person},
+    )
+    district, community = (
+        await conn.execute(
+            text(
+                """
+                SELECT d.id, c.id FROM districts d
+                  JOIN communities c ON c.district_id = d.id AND c.code = 'SYN-WAU-03'
+                 WHERE d.code = 'WAU'
+                """
+            )
+        )
+    ).one()
+
+    registered_e: str | None = None
+    for reference, label, slot in M6_CASES:
+        case = reference[-1]
+        app = str(
+            await run(
+                """
+                INSERT INTO registration_applications
+                    (reference_no, applicant_person_id, applicant_subject, district_id,
+                     community_id, created_by_subject, applicant_name, contact_email,
+                     contact_phone, property_description, approximate_location,
+                     proposed_land_use, proposed_tenure_type, acquisition_basis)
+                VALUES (:ref, CAST(:person AS uuid), :citizen, CAST(:district AS uuid),
+                        CAST(:community AS uuid), :citizen, 'Synthetic M6 Applicant',
+                        'm6-applicant@example.invalid', '+232 77 000 006', :description,
+                        'Synthetic Western Area Urban location (M6 seed).', 'RESIDENTIAL',
+                        'FREEHOLD', 'Synthetic prototype claim. LEGAL VALIDATION REQUIRED.')
+                RETURNING id
+                """,
+                {
+                    "ref": reference,
+                    "person": person,
+                    "citizen": SEED_CITIZEN_M6,
+                    "district": str(district),
+                    "community": str(community),
+                    "description": f"Synthetic M6 review case {label}. Not a real parcel.",
+                },
+            )
+        )
+        await run(
+            """
+            INSERT INTO application_events (application_id, event_type, actor_subject)
+            VALUES (CAST(:app AS uuid), 'DRAFT_CREATED', :citizen)
+            """,
+            {"app": app, "citizen": SEED_CITIZEN_M6},
+        )
+        # Metadata only: no object is written to storage (see the docstring).
+        await run(
+            """
+            INSERT INTO application_documents
+                (application_id, document_type, version_no, original_filename, object_key,
+                 content_type, size_bytes, sha256, storage_etag, uploaded_by_subject)
+            VALUES (CAST(:app AS uuid), 'PROOF_OF_CLAIM', 1, 'synthetic-proof-of-claim.pdf',
+                    :key, 'application/pdf', 1024,
+                    encode(sha256(convert_to(:key, 'UTF8')), 'hex'), 'seed-metadata-only',
+                    :citizen)
+            """,
+            {
+                "app": app,
+                "key": f"seed/m6/{reference}/proof-of-claim.pdf",
+                "citizen": SEED_CITIZEN_M6,
+            },
+        )
+        await set_status(app, "READY_FOR_SUBMISSION")
+        await run(
+            """
+            UPDATE registration_applications
+               SET status = 'SUBMITTED', submission_idempotency_key = :key,
+                   submitted_applicant_name = applicant_name,
+                   submitted_contact_email = contact_email,
+                   submitted_contact_phone = contact_phone, submitted_at = now()
+             WHERE id = CAST(:app AS uuid)
+            """,
+            {"app": app, "key": f"seed-m6-submit-{reference}"},
+        )
+        await transition(
+            app,
+            "READY_FOR_SUBMISSION",
+            "SUBMITTED",
+            "APPLICATION_SUBMITTED",
+            SEED_CITIZEN_M6,
+            Capability.APPLICATION_SUBMIT,
+        )
+        await set_status(app, "UNDER_REVIEW")
+        await transition(
+            app,
+            "SUBMITTED",
+            "UNDER_REVIEW",
+            "REVIEW_STARTED",
+            SEED_OFFICER,
+            Capability.APPLICATION_REVIEW,
+        )
+
+        survey = await assign_survey(app)
+        await capture_and_submit(survey, _m6_ring(slot))
+        counts["m6_surveys"] = counts.get("m6_surveys", 0) + 1
+
+        if case in ("2", "5", "6"):
+            await review(survey, app, "ACCEPTED")
+            await set_status(app, "SURVEY_ACCEPTED")
+            await transition(
+                app,
+                "UNDER_REVIEW",
+                "SURVEY_ACCEPTED",
+                "SURVEY_ACCEPTED",
+                SEED_OFFICER,
+                Capability.SURVEY_REVIEW,
+                survey=survey,
+            )
+        elif case == "3":
+            reason = "Synthetic seed: boundary evidence rejected for the M6 demo."
+            await review(survey, app, "REJECTED", reason=reason)
+            await set_status(app, "UNDER_REVIEW")
+            await transition(
+                app,
+                "UNDER_REVIEW",
+                "UNDER_REVIEW",
+                "SURVEY_REJECTED",
+                SEED_OFFICER,
+                Capability.SURVEY_REVIEW,
+                reason=reason,
+                survey=survey,
+            )
+        elif case == "4":
+            reason = "Synthetic seed: re-capture the north-east corner."
+            successor = await assign_survey(
+                app,
+                version=2,
+                supersedes=survey,
+                note=f"CORRECTION REQUESTED (revision 1): {reason}",
+            )
+            await review(survey, app, "CORRECTION_REQUESTED", reason=reason, successor=successor)
+            await set_status(app, "SURVEY_CORRECTION_REQUESTED")
+            await transition(
+                app,
+                "UNDER_REVIEW",
+                "SURVEY_CORRECTION_REQUESTED",
+                "SURVEY_CORRECTION_REQUESTED",
+                SEED_OFFICER,
+                Capability.SURVEY_REVIEW,
+                reason=reason,
+                survey=survey,
+            )
+            await run(
+                """
+                INSERT INTO application_notifications
+                    (application_id, recipient_subject, notification_type)
+                VALUES (CAST(:app AS uuid), :citizen, 'SURVEY_CORRECTION_REQUESTED')
+                ON CONFLICT (application_id, recipient_subject, notification_type) DO NOTHING
+                """,
+                {"app": app, "citizen": SEED_CITIZEN_M6},
+            )
+            counts["m6_surveys"] += 1
+
+        if case == "5":
+            registered_e = await _seed_m6_register(
+                conn, crs, app, survey, reference, transition, set_status
+            )
+        counts["m6_applications"] = counts.get("m6_applications", 0) + 1
+
+    if registered_e is not None:
+        counts["m6_registered_parcels"] = 1
+
+
+def _seed_report(measurement_srid: int) -> dict[str, object]:
+    """An honest placeholder: the seed never ran the validation pipeline."""
+    return {
+        "source": "SYNTHETIC_SEED",
+        "geometryValid": None,
+        "storageSrid": 4326,
+        "measurementSrid": measurement_srid,
+        "spatialStatus": "NOT_EVALUATED",
+        "hasConflicts": None,
+        "failure": None,
+        "measurement": None,
+        "relationships": [],
+        "steps": [],
+        "note": "Seeded fixture. The validation pipeline was not run for this record.",
+    }
+
+
+async def _seed_m6_register(
+    conn: AsyncConnection,
+    crs: MeasurementCrs,
+    app: str,
+    survey: str,
+    reference: str,
+    transition: Callable[..., Awaitable[None]],
+    set_status: Callable[..., Awaitable[None]],
+) -> str:
+    """Case E: the same atomic registration the API performs, inside the seed transaction."""
+    from app.services.authorization import Capability
+
+    async def run(sql: str, params: dict[str, object]) -> object:
+        return await _scalar(conn, sql, params)
+
+    review_id = str(
+        await run(
+            "SELECT id FROM survey_reviews WHERE survey_id = CAST(:s AS uuid) "
+            "AND decision = 'ACCEPTED'",
+            {"s": survey},
+        )
+    )
+    parcel = str(
+        await run(
+            """
+            INSERT INTO parcels
+                (parcel_ref, district_id, community_id, geometry, measurement_srid, status,
+                 land_use, tenure_type, source_survey_id, registration_application_id,
+                 data_origin, created_by_subject, registered_at, registered_by_subject)
+            SELECT 'SL-WAU-996005', a.district_id, a.community_id, ST_Multi(r.accepted_geometry),
+                   CAST(:msrid AS integer), 'REGISTERED', a.proposed_land_use,
+                   a.proposed_tenure_type,
+                   r.survey_id, a.id, 'SYNTHETIC_SEED', :officer, now(), :officer
+              FROM survey_reviews r
+              JOIN registration_applications a ON a.id = r.application_id
+             WHERE r.id = CAST(:review AS uuid)
+            RETURNING id
+            """,
+            {"msrid": crs.measurement_srid, "officer": SEED_OFFICER, "review": review_id},
+        )
+    )
+    key = f"seed-m6-register-{reference}"
+    decision = str(
+        await run(
+            """
+            INSERT INTO registration_decisions
+                (application_id, decision, application_version, survey_review_id, survey_id,
+                 parcel_id, interest_type, final_validation_report, reason,
+                 decided_by_subject, idempotency_key, request_sha256)
+            SELECT a.id, 'APPROVED', a.version, CAST(:review AS uuid), CAST(:survey AS uuid),
+                   CAST(:parcel AS uuid), 'FREEHOLD_SOLE', CAST(:report AS jsonb),
+                   'Synthetic seed approval (prototype record only).', :officer, :key,
+                   encode(sha256(convert_to(:key, 'UTF8')), 'hex')
+              FROM registration_applications a WHERE a.id = CAST(:app AS uuid)
+            RETURNING id
+            """,
+            {
+                "app": app,
+                "review": review_id,
+                "survey": survey,
+                "parcel": parcel,
+                "report": json.dumps(_seed_report(crs.measurement_srid)),
+                "officer": SEED_OFFICER,
+                "key": key,
+            },
+        )
+    )
+    await run(
+        """
+        INSERT INTO ownership_interests
+            (parcel_id, person_id, interest_type, share_numerator, share_denominator,
+             start_date, source_event, created_by_subject, registration_decision_id)
+        SELECT CAST(:parcel AS uuid), a.applicant_person_id, 'FREEHOLD_SOLE', 1, 1,
+               current_date, 'INITIAL_REGISTRATION', :officer, CAST(:decision AS uuid)
+          FROM registration_applications a WHERE a.id = CAST(:app AS uuid)
+        RETURNING id
+        """,
+        {"app": app, "parcel": parcel, "officer": SEED_OFFICER, "decision": decision},
+    )
+    await set_status(app, "REGISTERED", parcel)
+    await transition(
+        app,
+        "SURVEY_ACCEPTED",
+        "REGISTERED",
+        "REGISTRATION_APPROVED",
+        SEED_OFFICER,
+        Capability.APPLICATION_APPROVE,
+        survey=survey,
+        parcel=parcel,
+    )
+    facts = json.dumps({"parcelId": parcel, "surveyId": survey, "seed": True})
+    for event in ("PARCEL_REGISTERED", "OWNERSHIP_REGISTERED"):
+        await run(
+            """
+            INSERT INTO application_events (application_id, event_type, actor_subject, event_data)
+            VALUES (CAST(:app AS uuid), :event, :officer, CAST(:facts AS jsonb))
+            RETURNING id
+            """,
+            {"app": app, "event": event, "officer": SEED_OFFICER, "facts": facts},
+        )
+    await run(
+        """
+        INSERT INTO application_notifications (application_id, recipient_subject, notification_type)
+        VALUES (CAST(:app AS uuid), :citizen, 'REGISTRATION_COMPLETED')
+        ON CONFLICT (application_id, recipient_subject, notification_type) DO NOTHING
+        RETURNING id
+        """,
+        {"app": app, "citizen": SEED_CITIZEN_M6},
+    )
+    return parcel
 
 
 async def main() -> int:

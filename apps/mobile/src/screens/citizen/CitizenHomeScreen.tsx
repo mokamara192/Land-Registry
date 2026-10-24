@@ -14,6 +14,7 @@ import { getValidAccessToken } from '../../features/auth/authService';
 import {
   createApplication,
   getApplication,
+  isCitizenEditable,
   listApplications,
   readableStatus,
   saveApplication,
@@ -94,7 +95,8 @@ export function CitizenHomeScreen() {
   const [documentUri, setDocumentUri] = useState('');
   const [pendingSubmissionKey, setPendingSubmissionKey] = useState<string | null>(null);
 
-  const isSubmitted = selected?.status === 'SUBMITTED';
+  // Read-only once submitted, including every officer review state (PR1-M6).
+  const isSubmitted = selected !== null && !isCitizenEditable(selected.status);
   const missing = useMemo(
     () => selected?.submissionRequirements.missingFields.join(', ') ?? '',
     [selected],
@@ -164,7 +166,7 @@ export function CitizenHomeScreen() {
     setSelected(application);
     setForm(formFrom(application));
     setPendingSubmissionKey(null);
-    setScreen(application.status === 'SUBMITTED' ? 'review' : 'edit');
+    setScreen(isCitizenEditable(application.status) ? 'edit' : 'review');
   };
 
   const save = async (): Promise<void> => {
@@ -197,7 +199,7 @@ export function CitizenHomeScreen() {
       if (!result.ok) {
         if (result.status === 409) {
           const latest = await getApplication(selected.id, await token());
-          if (latest.ok && latest.data.status === 'SUBMITTED') {
+          if (latest.ok && !isCitizenEditable(latest.data.status)) {
             setSelected(latest.data);
             setForm(formFrom(latest.data));
             setApplications((current) =>
@@ -316,6 +318,15 @@ export function CitizenHomeScreen() {
       <Text style={styles.title}>{selected.referenceNo}</Text>
       <Text style={styles.status}>{readableStatus(selected.status)}</Text>
       {isSubmitted ? <Text style={styles.submitted}>Submitted applications are read-only.</Text> : null}
+      {selected.registeredParcelRef ? (
+        <Text style={styles.submitted}>
+          Prototype parcel reference: {selected.registeredParcelRef}. This is a synthetic prototype
+          record, not a legally binding land title.
+        </Text>
+      ) : null}
+      {selected.status === 'REJECTED' && selected.decisionReason ? (
+        <Text style={styles.submitted}>Reason: {selected.decisionReason}</Text>
+      ) : null}
       {field('Applicant name', 'applicantName')}
       {field('Contact email', 'contactEmail')}
       {field('Contact phone', 'contactPhone')}

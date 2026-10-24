@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { requireAnyRole } from '@/lib/auth/guard';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 
@@ -64,12 +66,19 @@ export default async function OfficerPage() {
       </div>
 
       <div className="card">
+        <h2>Review work (PR1-M6)</h2>
+        <p>
+          <Link href="/officer/queue">Open the review queue</Link> to review submitted applications,
+          decide on survey evidence and take registration decisions. Registered parcels are
+          PROTOTYPE records with no legal effect, and stay NOT_ANCHORED until PR1-M7.
+        </p>
+      </div>
+
+      <div className="card">
         <h2>Coming in later milestones</h2>
         <ul>
-          <li>Review queue and application details — PR1-M6</li>
-          <li>Survey assignment and survey review — PR1-M6</li>
-          <li>GIS parcel map with overlap warnings — PR1-M6</li>
-          <li>Approval, registration and certificate issuance — PR1-M6 to PR1-M8</li>
+          <li>Blockchain anchoring of registration hashes — PR1-M7</li>
+          <li>Prototype certificates and QR verification — PR1-M8</li>
         </ul>
       </div>
 

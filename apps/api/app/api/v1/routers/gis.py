@@ -371,6 +371,7 @@ async def create_survey(
             "accuracy_target": body.horizontal_accuracy_target_m,
             "notes": body.notes,
             "client_uuid": body.client_survey_uuid,
+            "expected_application_version": body.expected_application_version,
         },
     )
     return _survey(survey, [])

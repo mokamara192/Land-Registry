@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation and PR1-M4 application metadata foundation implemented.
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete.
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -196,3 +196,45 @@ integrity, ownership history, no real-person storage, and the spatial query plan
 ### M5 survey capture and evidence
 
 Alembic `0006_m5_surveyor_workflow` adds `capture_version` optimistic concurrency separate from immutable survey lineage, optional assignment instructions, `SUBMITTED_FOR_REVIEW` as the only M5 terminal state, `client_point_uuid` point idempotency, append-only per-survey idempotency records, and private `survey_photos` metadata. Forward-only `0008_m5_photo_idempotency` extends the append-only record with `PHOTO_UPLOAD` and its persisted photo result, so an identical evidence retry with the same key replays one stored photo rather than creating a second object or advancing capture version again. Survey points and evidence metadata remain immutable; submitted surveys reject subsequent mutation in database triggers. `survey_photos` records opaque `SURVEY_PHOTOS` object keys, actual content type, byte count, SHA-256, ETag and a retained removal lifecycle; no object bytes reside in PostgreSQL.
+
+### M6 officer review and prototype registration
+
+Forward-only Alembic `0009_m6_officer_registration` (downgrade refuses: decisions,
+registered parcels, ownership and audit must be retained). It extends existing structures
+where they already fit (spec §11) and adds three tables only where nothing equivalent
+existed.
+
+| Change | Purpose / principal constraints |
+|---|---|
+| `registration_applications` | Status CHECK widened to `UNDER_REVIEW`, `SURVEY_CORRECTION_REQUESTED`, `SURVEY_ACCEPTED`, `REGISTERED`, `REJECTED`; `registered_parcel_id` (unique, `REGISTERED` ⇔ non-null); submission snapshot required in every post-submission state. `sl_application_guard` replaced: post-submission rows may change only `status`, `version`, `updated_at`, `registered_parcel_id`, and only along the review matrix (`PR1-M6-WORKFLOW.md`) |
+| `application_documents` | Parent guard now freezes documents in **every** non-editable state, not only `SUBMITTED` |
+| `surveys` | `CORRECTION_REQUESTED` state; decided ⇒ submitted; one `ACCEPTED` survey per application; one successor per survey. `sl_surveys_m5_guard` allows `SUBMITTED_FOR_REVIEW` → decision only with a matching `survey_reviews` row at the same capture version; decided surveys are final |
+| `survey_reviews` (new) | One append-only decision per survey revision. `ACCEPTED` ⇔ `accepted_geometry` (valid, copied in SQL from `draft_geometry`) with area/perimeter/SRID; reason required for reject/correction; successor only for correction; idempotency key + request SHA-256 |
+| `registration_decisions` (new) | One append-only decision per application. `APPROVED` requires review, survey, parcel, interest type and final validation report; `REJECTED` forbids parcel/interest and requires a reason |
+| `parcels` | `registered_at`, `registered_by_subject` (both or neither), `ledger_status` CHECK = `NOT_ANCHORED` only (M7 widens it); unique `registration_application_id` and `source_survey_id`; `parcels_06_registration_guard` makes registration provenance immutable without rewriting the M3 guard |
+| `ownership_interests` | `registration_decision_id` (only for `INITIAL_REGISTRATION`), immutable through the interest guard |
+| `application_events` | Extended (not duplicated) with `from_status`, `to_status`, `actor_capability`, `reason`, `survey_id`, `parcel_id`, `txid`; deferred constraint trigger `registration_applications_history_required` refuses a post-submission status change with no matching transition row in the same transaction (ADR-0014) |
+| `audit_events` (new) | Append-only officer audit, no foreign keys so denials of guessed ids are kept; bounded details (ADR-0014) |
+| `application_events_type`, `application_notifications_type` | Widened for the review events and `SURVEY_CORRECTION_REQUESTED`, `APPLICATION_REJECTED`, `REGISTRATION_COMPLETED` notifications |
+
+Verification: fresh → head (`test_migrations`), populated M4/M5 data upgraded to 0009
+(`test_m6_upgrade`), guard and integrity tests (`test_m6_review_constraints`), seed cases
+(`test_m6_seed`). The live development database was backed up with `pg_dump` and upgraded
+`0008 → 0009`; the record is in `PR1-M6-COMPLETION.md`.
+
+### M6 seed cases
+
+`app.db.seed` adds six synthetic review cases once (sentinel `APP-2026-996001`), each
+reached through the guarded transitions with its history rows:
+
+| Reference | State | Use |
+|---|---|---|
+| `APP-2026-996001` | `UNDER_REVIEW`, survey `SUBMITTED_FOR_REVIEW` | accept / correct / reject demo |
+| `APP-2026-996002` | `SURVEY_ACCEPTED` | approve-registration demo |
+| `APP-2026-996003` | `UNDER_REVIEW`, survey `REJECTED` | rejected evidence retained |
+| `APP-2026-996004` | `SURVEY_CORRECTION_REQUESTED`, revision 2 `ASSIGNED` | correction lineage |
+| `APP-2026-996005` | `REGISTERED`, parcel `SL-WAU-996005`, one 1/1 interest | registered prototype record |
+| `APP-2026-996006` | `SURVEY_ACCEPTED`, boundary overlaps `SL-WAU-996005` | registration-time conflict refusal |
+
+Seed documents are metadata only (no stored object), seeded validation reports say
+`NOT_EVALUATED`, and seeded decisions have no `audit_events` rows.

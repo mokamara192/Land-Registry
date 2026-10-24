@@ -107,14 +107,16 @@ def officer_capability(
                 subject=principal.subject,
                 required_capabilities=sorted(allowed),
             )
+            resource_id = _path_resource_id(request)
             await audit.record_outside(
                 session,
                 principal,
                 action,
                 "DENIED",
                 resource_type,
-                _path_resource_id(request),
-                None,
+                resource_id,
+                # No FK: a guessed id is recorded as-is, never resolved or echoed.
+                resource_id if resource_type == "APPLICATION" else None,
                 {"requiredCapabilities": sorted(allowed), "method": request.method},
             )
             raise AuthorizationError(
@@ -128,7 +130,9 @@ def officer_capability(
 
 QueueReader = Annotated[
     Principal,
-    Depends(officer_capability("REVIEW_QUEUE_VIEWED", "REVIEW_QUEUE", Capability.APPLICATION_REVIEW)),
+    Depends(
+        officer_capability("REVIEW_QUEUE_VIEWED", "REVIEW_QUEUE", Capability.APPLICATION_REVIEW)
+    ),
 ]
 ApplicationReviewer = Annotated[
     Principal,
@@ -160,9 +164,7 @@ SurveyAcceptor = Annotated[
 ]
 SurveyCorrector = Annotated[
     Principal,
-    Depends(
-        officer_capability("SURVEY_CORRECTION_REQUESTED", "SURVEY", Capability.SURVEY_REVIEW)
-    ),
+    Depends(officer_capability("SURVEY_CORRECTION_REQUESTED", "SURVEY", Capability.SURVEY_REVIEW)),
 ]
 SurveyRejecter = Annotated[
     Principal,
@@ -231,8 +233,9 @@ def _application_actions(principal: Principal, status: str) -> list[str]:
     return actions
 
 
-def _survey_actions(principal: Principal, survey_status: str, application_status: str,
-                    surveyor_subject: str) -> list[str]:
+def _survey_actions(
+    principal: Principal, survey_status: str, application_status: str, surveyor_subject: str
+) -> list[str]:
     if (
         survey_status == "SUBMITTED_FOR_REVIEW"
         and application_status in SURVEY_DECISION_STATUSES
@@ -567,7 +570,9 @@ async def survey_review(
         ],
         validation=_report(data.validation),
         nearbyParcels=[
-            NearbyParcelResponse(id=n.id, parcelRef=n.parcel_ref, status=n.status, geometry=n.geometry)
+            NearbyParcelResponse(
+                id=n.id, parcelRef=n.parcel_ref, status=n.status, geometry=n.geometry
+            )
             for n in data.nearby
         ],
         application=SurveyApplicationRefResponse(

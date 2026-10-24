@@ -19,7 +19,16 @@ class ResponseModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
-ApplicationStatus = Literal["DRAFT", "READY_FOR_SUBMISSION", "SUBMITTED"]
+ApplicationStatus = Literal[
+    "DRAFT",
+    "READY_FOR_SUBMISSION",
+    "SUBMITTED",
+    "UNDER_REVIEW",
+    "SURVEY_CORRECTION_REQUESTED",
+    "SURVEY_ACCEPTED",
+    "REGISTERED",
+    "REJECTED",
+]
 DocumentType = Literal[
     "PROOF_OF_CLAIM",
     "DEED_OR_AGREEMENT",
@@ -126,6 +135,13 @@ class ApplicationResponse(ResponseModel):
     submitted_at: datetime | None = Field(default=None, alias="submittedAt")
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
+    status_label: str = Field(default="", alias="statusLabel")
+    registered_parcel_ref: str | None = Field(default=None, alias="registeredParcelRef")
+    decision_reason: str | None = Field(
+        default=None,
+        alias="decisionReason",
+        description="Citizen-facing registration rejection reason only. No internal notes.",
+    )
     documents: list[ApplicationDocumentResponse]
     events: list[ApplicationEventResponse]
     submission_requirements: SubmissionRequirementsResponse = Field(alias="submissionRequirements")

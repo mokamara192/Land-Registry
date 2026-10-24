@@ -4,10 +4,11 @@ PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
 legally register land and does not issue legally binding Sierra Leone land
 titles.
 
-Scope to PR1-M5: configuration, logging, error handling, bearer authentication,
-M3 GIS foundations, M4 citizen applications, and the bounded surveyor
-capture/evidence/submit-for-review workflow. No officer approval/registration,
-certificate or blockchain workflow.
+Scope to PR1-M6: configuration, logging, error handling, bearer authentication,
+M3 GIS foundations, M4 citizen applications, the M5 surveyor capture workflow,
+and M6 officer review, survey decisions and prototype registration (parcel,
+initial ownership, history, audit). No Fabric anchoring (M7), certificate or
+QR (M8), or ownership transfer (M9).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from app.api.v1.routers import applications as applications_router
 from app.api.v1.routers import auth as auth_router
 from app.api.v1.routers import gis as gis_router
 from app.api.v1.routers import health as health_router
+from app.api.v1.routers import officer as officer_router
 from app.api.v1.routers import surveys as surveys_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -40,10 +42,11 @@ DESCRIPTION = """
 > Sierra Leone land titles. All users, parcels, documents and certificates are
 > synthetic demonstration data.
 
-Milestone **PR1-M5 (Surveyor workflow)** adds subject-bound assignment lists,
-bounded idempotent point sync, private verified survey-photo evidence and the
-`SUBMITTED_FOR_REVIEW` state. It does not approve/reject surveys, create
-parcels/ownership/certificates, or call Fabric.
+Milestone **PR1-M6 (Officer review & registration)** adds the officer review
+queue, survey accept / reject / correction decisions, and atomic prototype
+registration that creates an authoritative REGISTERED parcel, the initial
+ownership interest and its history. Registered parcels are `NOT_ANCHORED`:
+no Fabric transaction, certificate, QR code or transfer is created.
 """
 
 
@@ -135,6 +138,8 @@ def create_app() -> FastAPI:
     app.include_router(applications_router.router)
     # M5-specific /surveys/assigned must be registered before the M3 UUID route.
     app.include_router(surveys_router.router)
+    # M6 officer routes use distinct /officer/* paths plus /parcels/{id}/ownership.
+    app.include_router(officer_router.router)
     app.include_router(gis_router.router)
 
     return app

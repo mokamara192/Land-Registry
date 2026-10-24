@@ -279,3 +279,147 @@ button:focus-visible {
     margin-bottom: 0.6rem;
   }
 }
+
+/* ------------------------------ officer (M6) ------------------------------ */
+
+.muted {
+  color: var(--colour-ink-muted);
+  font-size: 0.85rem;
+}
+
+.notice--success {
+  border-left-color: var(--colour-up);
+  background: #f1f8f3;
+}
+
+.breadcrumbs {
+  font-size: 0.85rem;
+  margin: 0 0 0.75rem;
+}
+
+.toolbar {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  max-width: 40rem;
+}
+
+.form-row label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.form-row input,
+.form-row select,
+.form-row textarea,
+.toolbar input,
+.toolbar select {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--colour-ink-muted);
+  border-radius: var(--radius);
+  background: #ffffff;
+  color: var(--colour-ink);
+}
+
+.form-row textarea {
+  min-height: 4.5rem;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 1px;
+}
+
+.button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+  border-radius: var(--radius);
+  border: 2px solid var(--colour-accent);
+  background: var(--colour-accent);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--colour-accent-dark);
+}
+
+.button--secondary {
+  background: #ffffff;
+  color: var(--colour-accent);
+}
+
+.button--danger {
+  border-color: var(--colour-down);
+  background: var(--colour-down);
+}
+
+.action-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+}
+
+.action-grid form {
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.action-grid h3 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.boundary-map {
+  margin: 0;
+}
+
+.boundary-map__svg {
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+}
+
+.boundary-map__caption {
+  margin: 0.5rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.boundary-map__legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+}
+
+.boundary-map__swatch {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0;
+  border-top-width: 3px;
+  vertical-align: middle;
+  margin-right: 0.4rem;
+}
+
+.pagination {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-top: 1rem;
+}

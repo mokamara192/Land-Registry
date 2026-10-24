@@ -226,28 +226,42 @@ async def create_survey(
             raise ReferenceNotFoundError("Parcel not found.", details={"field": "parcelId"})
         if values["application_id"] is not None:
             # PR1-M6: a survey may be assigned only to a submitted application
-            # that is still open for survey work. Drafts and decided cases are
-            # refused server-side, whatever the client shows.
-            application_status = await review_repo.application_status(
+            # that is still open for survey work, and only when no other survey
+            # is open on it. The application row lock serialises concurrent
+            # assignments (and the M6 correction flow, which takes the same lock).
+            application = await review_repo.lock_application_for_assignment(
                 session, values["application_id"]
             )
-            if application_status is None:
+            if application is None:
                 raise ReferenceNotFoundError(
                     "Registration application not found.",
                     details={"field": "registrationApplicationId"},
                 )
-            if application_status not in SURVEY_ASSIGNABLE_STATUSES:
+            if application.status not in SURVEY_ASSIGNABLE_STATUSES:
                 raise RecordConflictError(
                     "review_state_invalid",
                     "A survey can be assigned only to a submitted application under review.",
-                    details={"applicationStatus": application_status},
+                    details={"applicationStatus": application.status},
+                )
+            expected = values.get("expected_application_version")
+            if expected is not None and expected != application.version:
+                raise RecordConflictError(
+                    "review_version_conflict",
+                    "The case changed since it was loaded. Reload it before assigning.",
+                    details={"currentVersion": application.version},
+                )
+            if application.open_survey_count > 0:
+                raise RecordConflictError(
+                    "survey_already_assigned",
+                    "This application already has an open survey assignment.",
+                    details={"openSurveys": application.open_survey_count},
                 )
         survey_id = await _guarded(
             session,
             repo.insert_survey(
                 session,
                 {
-                    **values,
+                    **{k: v for k, v in values.items() if k != "expected_application_version"},
                     "parcel_id": str(values["parcel_id"]) if values["parcel_id"] else None,
                     "application_id": str(values["application_id"])
                     if values["application_id"]

@@ -58,6 +58,16 @@ export interface AuthenticatedResult<T> {
   readonly status: number;
   readonly data: T | null;
   readonly error: string | null;
+  /** The API's machine-readable error code (envelope `error.code`), when present. */
+  readonly code?: string | null;
+}
+
+function errorCode(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null || !('error' in payload)) {
+    return null;
+  }
+  const code = (payload as { error: { code?: unknown } }).error?.code;
+  return typeof code === 'string' ? code : null;
 }
 
 export async function authenticatedFetch<T>(
@@ -92,7 +102,13 @@ export async function authenticatedFetch<T>(
         typeof (payload as { error: { message?: string } }).error?.message === 'string'
           ? (payload as { error: { message: string } }).error.message
           : `Request failed with status ${response.status}.`;
-      return { ok: false, status: response.status, data: null, error: message };
+      return {
+        ok: false,
+        status: response.status,
+        data: null,
+        error: message,
+        code: errorCode(payload),
+      };
     }
 
     return { ok: true, status: response.status, data: payload as T, error: null };

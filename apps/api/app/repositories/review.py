@@ -24,11 +24,57 @@ from sqlalchemy.ext.asyncio import AsyncSession
 #: Advisory lock key shared with the `sl_parcels_no_interior_overlap` trigger.
 PARCEL_SPATIAL_LOCK = "sl_dlrbvp.parcels.spatial"
 
-#: Whitelisted sort columns for the review queue. Never interpolate input.
-QUEUE_SORT_COLUMNS: dict[str, str] = {
-    "submittedAt": "a.submitted_at",
-    "updatedAt": "a.updated_at",
-}
+#: Sort keys the review queue accepts (also enforced by the router schema).
+QUEUE_SORT_KEYS: frozenset[str] = frozenset({"submittedAt", "updatedAt"})
+
+_QUEUE_COUNT_SQL = text(
+    """
+    SELECT count(*)
+      FROM registration_applications a
+      LEFT JOIN districts d ON d.id = a.district_id
+      LEFT JOIN communities c ON c.id = a.community_id
+     WHERE a.status = ANY(CAST(:statuses AS text[]))
+       AND (CAST(:district AS text) IS NULL OR d.code = CAST(:district AS text))
+       AND (CAST(:community AS text) IS NULL OR c.code = CAST(:community AS text))
+       AND (CAST(:reference AS text) IS NULL
+            OR a.reference_no LIKE CAST(:reference AS text) || '%')
+    """
+)
+
+_QUEUE_PAGE_SQL = text(
+    """
+    SELECT a.id, a.reference_no, a.status, a.version, d.code AS district_code,
+           c.code AS community_code, a.submitted_at, a.updated_at,
+           (SELECT count(*) FROM surveys s WHERE s.registration_application_id = a.id)
+               AS survey_count,
+           ls.id AS latest_survey_id, ls.status AS latest_survey_status
+      FROM registration_applications a
+      LEFT JOIN districts d ON d.id = a.district_id
+      LEFT JOIN communities c ON c.id = a.community_id
+      LEFT JOIN LATERAL (
+          SELECT s.id, s.status FROM surveys s
+           WHERE s.registration_application_id = a.id
+           ORDER BY s.created_at DESC, s.version DESC
+           LIMIT 1
+      ) ls ON true
+     WHERE a.status = ANY(CAST(:statuses AS text[]))
+       AND (CAST(:district AS text) IS NULL OR d.code = CAST(:district AS text))
+       AND (CAST(:community AS text) IS NULL OR c.code = CAST(:community AS text))
+       AND (CAST(:reference AS text) IS NULL
+            OR a.reference_no LIKE CAST(:reference AS text) || '%')
+     ORDER BY
+           CASE WHEN CAST(:sort AS text) = 'submittedAt' AND CAST(:descending AS boolean)
+                THEN a.submitted_at END DESC NULLS LAST,
+           CASE WHEN CAST(:sort AS text) = 'submittedAt' AND NOT CAST(:descending AS boolean)
+                THEN a.submitted_at END ASC NULLS LAST,
+           CASE WHEN CAST(:sort AS text) = 'updatedAt' AND CAST(:descending AS boolean)
+                THEN a.updated_at END DESC NULLS LAST,
+           CASE WHEN CAST(:sort AS text) = 'updatedAt' AND NOT CAST(:descending AS boolean)
+                THEN a.updated_at END ASC NULLS LAST,
+           a.id
+     LIMIT :limit OFFSET :offset
+    """
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +235,39 @@ async def application_status(session: AsyncSession, application_id: UUID) -> str
     ).scalar_one_or_none()
 
 
+@dataclass(frozen=True, slots=True)
+class AssignmentTarget:
+    status: str
+    version: int
+    open_survey_count: int
+
+
+async def lock_application_for_assignment(
+    session: AsyncSession, application_id: UUID
+) -> AssignmentTarget | None:
+    """Lock the application row and count its surveys still open for field work."""
+    row = (
+        await session.execute(
+            text(
+                """
+                SELECT a.status, a.version,
+                       (SELECT count(*) FROM surveys s
+                         WHERE s.registration_application_id = a.id
+                           AND s.status IN ('ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW'))
+                           AS open_surveys
+                  FROM registration_applications a
+                 WHERE a.id = CAST(:id AS uuid)
+                   FOR UPDATE OF a
+                """
+            ),
+            {"id": str(application_id)},
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return AssignmentTarget(row.status, row.version, row.open_surveys)
+
+
 async def application_geography(
     session: AsyncSession, application_id: UUID
 ) -> tuple[UUID | None, UUID | None, str | None]:
@@ -220,50 +299,21 @@ async def review_queue(
     page: int,
     page_size: int,
 ) -> tuple[list[QueueRow], int]:
-    column = QUEUE_SORT_COLUMNS[sort]  # KeyError impossible: validated by the schema
-    direction = "DESC" if descending else "ASC"
-    where = """
-        WHERE a.status = ANY(CAST(:statuses AS text[]))
-          AND (CAST(:district AS text) IS NULL OR d.code = CAST(:district AS text))
-          AND (CAST(:community AS text) IS NULL OR c.code = CAST(:community AS text))
-          AND (CAST(:reference AS text) IS NULL
-               OR a.reference_no LIKE CAST(:reference AS text) || '%')
-    """
+    if sort not in QUEUE_SORT_KEYS:
+        raise ValueError(f"unsupported queue sort: {sort}")
+    # Fully static SQL: sort key and direction are bound parameters selecting
+    # one CASE branch, so nothing caller-influenced is ever spliced into text.
     params: dict[str, Any] = {
         "statuses": statuses,
         "district": district_code,
         "community": community_code,
         "reference": reference_prefix,
+        "sort": sort,
+        "descending": descending,
     }
-    base = """
-        FROM registration_applications a
-        LEFT JOIN districts d ON d.id = a.district_id
-        LEFT JOIN communities c ON c.id = a.community_id
-    """
-    total = (await session.execute(text("SELECT count(*) " + base + where), params)).scalar_one()
+    total = (await session.execute(_QUEUE_COUNT_SQL, params)).scalar_one()
     rows = await session.execute(
-        text(
-            """
-            SELECT a.id, a.reference_no, a.status, a.version, d.code AS district_code,
-                   c.code AS community_code, a.submitted_at, a.updated_at,
-                   (SELECT count(*) FROM surveys s WHERE s.registration_application_id = a.id)
-                       AS survey_count,
-                   ls.id AS latest_survey_id, ls.status AS latest_survey_status
-            """
-            + base
-            + """
-              LEFT JOIN LATERAL (
-                  SELECT s.id, s.status FROM surveys s
-                   WHERE s.registration_application_id = a.id
-                   ORDER BY s.created_at DESC, s.version DESC
-                   LIMIT 1
-              ) ls ON true
-            """
-            + where
-            # `column` and `direction` come from fixed whitelists above.
-            + f" ORDER BY {column} {direction} NULLS LAST, a.id LIMIT :limit OFFSET :offset"
-        ),
-        {**params, "limit": page_size, "offset": (page - 1) * page_size},
+        _QUEUE_PAGE_SQL, {**params, "limit": page_size, "offset": (page - 1) * page_size}
     )
     return [
         QueueRow(
@@ -324,14 +374,20 @@ async def insert_status_history(
     survey_id: UUID | None = None,
     parcel_id: UUID | None = None,
 ) -> None:
+    """Append a workflow transition to the existing M4 `application_events` log.
+
+    The event type is the action itself, so one row is both the lifecycle event
+    and the history record the 0009 deferred trigger requires.
+    """
     await session.execute(
         text(
             """
-            INSERT INTO application_status_history
-                (application_id, from_status, to_status, action, actor_subject,
-                 actor_capability, reason, survey_id, parcel_id)
-            VALUES (CAST(:app AS uuid), :from_status, :to_status, :action, :actor,
-                    :capability, :reason, CAST(:survey AS uuid), CAST(:parcel AS uuid))
+            INSERT INTO application_events
+                (application_id, event_type, actor_subject, event_data, from_status,
+                 to_status, actor_capability, reason, survey_id, parcel_id)
+            VALUES (CAST(:app AS uuid), :action, :actor, CAST(:data AS jsonb), :from_status,
+                    :to_status, :capability, :reason, CAST(:survey AS uuid),
+                    CAST(:parcel AS uuid))
             """
         ),
         {
@@ -340,6 +396,12 @@ async def insert_status_history(
             "to_status": to_status,
             "action": action,
             "actor": actor_subject,
+            "data": json.dumps(
+                {
+                    "surveyId": str(survey_id) if survey_id else None,
+                    "parcelId": str(parcel_id) if parcel_id else None,
+                }
+            ),
             "capability": actor_capability,
             "reason": reason,
             "survey": str(survey_id) if survey_id else None,
@@ -348,14 +410,16 @@ async def insert_status_history(
     )
 
 
-async def list_status_history(session: AsyncSession, application_id: UUID) -> list[StatusHistoryRow]:
+async def list_status_history(
+    session: AsyncSession, application_id: UUID
+) -> list[StatusHistoryRow]:
     rows = await session.execute(
         text(
             """
-            SELECT from_status, to_status, action, actor_subject, actor_capability, reason,
-                   survey_id, parcel_id, occurred_at
-              FROM application_status_history
-             WHERE application_id = CAST(:app AS uuid)
+            SELECT from_status, to_status, event_type AS action, actor_subject,
+                   actor_capability, reason, survey_id, parcel_id, occurred_at
+              FROM application_events
+             WHERE application_id = CAST(:app AS uuid) AND to_status IS NOT NULL
              ORDER BY occurred_at, id
             """
         ),
@@ -453,8 +517,7 @@ async def list_application_surveys(
 ) -> list[ReviewSurveyRow]:
     rows = await session.execute(
         text(
-            _REVIEW_SURVEY_SELECT
-            + " WHERE s.registration_application_id = CAST(:app AS uuid)"
+            _REVIEW_SURVEY_SELECT + " WHERE s.registration_application_id = CAST(:app AS uuid)"
             " ORDER BY s.created_at, s.version"
         ),
         {"app": str(application_id)},
@@ -518,7 +581,13 @@ async def list_survey_photos(session: AsyncSession, survey_id: UUID) -> list[Pho
     )
     return [
         PhotoRow(
-            r.id, r.survey_id, r.object_key, r.content_type, r.size_bytes, r.sha256, r.status,
+            r.id,
+            r.survey_id,
+            r.object_key,
+            r.content_type,
+            r.size_bytes,
+            r.sha256,
+            r.status,
             r.uploaded_at,
         )
         for r in rows
@@ -541,7 +610,13 @@ async def find_survey_photo(session: AsyncSession, photo_id: UUID) -> PhotoRow |
     if r is None:
         return None
     return PhotoRow(
-        r.id, r.survey_id, r.object_key, r.content_type, r.size_bytes, r.sha256, r.status,
+        r.id,
+        r.survey_id,
+        r.object_key,
+        r.content_type,
+        r.size_bytes,
+        r.sha256,
+        r.status,
         r.uploaded_at,
     )
 
@@ -568,9 +643,7 @@ async def nearby_parcels(
         ),
         {"gj": json.dumps(geometry), "margin": margin_deg, "limit": limit},
     )
-    return [
-        NearbyParcelRow(r.id, r.parcel_ref, r.status, json.loads(r.geometry)) for r in rows
-    ]
+    return [NearbyParcelRow(r.id, r.parcel_ref, r.status, json.loads(r.geometry)) for r in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -951,7 +1024,10 @@ async def list_ownership_history(
     )
     return [
         OwnershipHistoryRow(
-            r.ownership_interest_id, r.event_type, r.effective_on, r.recorded_by_subject,
+            r.ownership_interest_id,
+            r.event_type,
+            r.effective_on,
+            r.recorded_by_subject,
             r.recorded_at,
         )
         for r in rows

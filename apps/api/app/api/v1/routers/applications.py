@@ -4,8 +4,11 @@ All routes require a verified citizen capability *and* application-level BOLA
 ownership in the service. A body field cannot choose an applicant, owner,
 bucket, object key, status, hash, reference number or registered parcel.
 
-M4 stops at SUBMITTED. It does not assign a surveyor, create a registered
-parcel/ownership record, issue a certificate or call Fabric.
+Citizens create and submit here. After submission the record is read-only to
+the citizen; officer review and registration (PR1-M6) happen in the officer
+router, and the citizen sees only a simple status label, the registered parcel
+reference and, for a rejection, the officer's citizen-facing reason. Internal
+officer notes are never returned here.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from app.schemas.applications import (
 )
 from app.services import applications
 from app.services.authorization import Capability
+from app.services.workflow import citizen_label
 
 router = APIRouter(prefix="/api/v1/applications", tags=["citizen-applications"])
 
@@ -105,6 +109,10 @@ def _application(
         submittedAt=app.submitted_at,
         createdAt=app.created_at,
         updatedAt=app.updated_at,
+        statusLabel=citizen_label(app.status),
+        registeredParcelRef=app.registered_parcel_ref,
+        # Only the citizen-facing registration rejection reason, never internal notes.
+        decisionReason=app.rejection_reason if app.status == "REJECTED" else None,
         documents=[_document(document) for document in documents],
         events=[
             ApplicationEventResponse(eventType=event.event_type, occurredAt=event.occurred_at)

@@ -29,6 +29,7 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 | [0011](ADR-0011-android-first-device-validation.md) | Android-first device validation with maintained iOS parity | Accepted |
 | [0012](ADR-0012-object-storage.md) | S3-compatible object storage: SeaweedFS replaces MinIO | Accepted (amended: version/digest pinning + S3 compatibility gate) |
 | [0013](ADR-0013-keycloak-realm-provisioning.md) | Keycloak realm provisioning: import creates, reconciliation configures | Accepted — idempotency re-verified at the PR1-M2 final sweep |
+| [0014](ADR-0014-review-workflow-history-and-audit.md) | Review workflow history in `application_events`, domain audit in `audit_events` | Accepted (with the PR1-M6 registration boundaries) |
 
 ### Recorded limitations (not ADRs)
 

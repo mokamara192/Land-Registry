@@ -213,6 +213,12 @@ class SurveyCreateRequest(_Request):
     )
     notes: str | None = Field(default=None, max_length=2000)
     client_survey_uuid: UUID | None = Field(default=None, alias="clientSurveyUuid")
+    expected_application_version: int | None = Field(
+        default=None,
+        alias="expectedApplicationVersion",
+        ge=1,
+        description="PR1-M6: optimistic-concurrency check when assigning to an application.",
+    )
 
 
 class SurveyPointRequest(_Request):

@@ -689,8 +689,9 @@ async def submit_application(
             submitted_snapshot=snapshot,
         ):
             raise version_conflict(application.version)
-        # Workflow history (M6): the database requires a history row for every
-        # post-submission status change, in the same transaction.
+        # The APPLICATION_SUBMITTED event is also the workflow-history transition
+        # (M6): the database requires one for every post-submission status
+        # change, in the same transaction.
         await review_repo.insert_status_history(
             session,
             application_id=application_id,
@@ -699,9 +700,6 @@ async def submit_application(
             action="APPLICATION_SUBMITTED",
             actor_subject=principal.subject,
             actor_capability=Capability.APPLICATION_SUBMIT.value,
-        )
-        await repo.add_event(
-            session, application_id, "APPLICATION_SUBMITTED", principal.subject, {}
         )
         await repo.insert_submission_notification(session, application_id, principal.subject)
         submitted = await repo.find_application(session, application_id)

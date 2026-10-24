@@ -29,7 +29,7 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any
 from uuid import UUID
 
 from fastapi import status
@@ -64,8 +64,6 @@ from app.services.workflow import (
 )
 
 logger = get_logger(__name__)
-
-T = TypeVar("T")
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 200
 MAX_TEXT = 2000
@@ -171,7 +169,7 @@ def _separation_of_duties(
         )
 
 
-async def _guarded(coro: Awaitable[T]) -> T:
+async def _guarded[T](coro: Awaitable[T]) -> T:
     try:
         return await coro
     except DBAPIError as exc:
@@ -187,7 +185,7 @@ async def _guarded(coro: Awaitable[T]) -> T:
         raise translated from None
 
 
-async def _audited(
+async def _audited[T](
     session: AsyncSession,
     principal: Principal,
     action: str,
@@ -318,7 +316,12 @@ async def get_application_review(
             return result
 
     return await _audited(
-        session, principal, "REVIEW_OPENED", "APPLICATION", application_id, application_id,
+        session,
+        principal,
+        "REVIEW_OPENED",
+        "APPLICATION",
+        application_id,
+        application_id,
         operation,
     )
 
@@ -331,9 +334,7 @@ async def get_survey_review(
             survey = await repo.get_review_survey(session, survey_id)
             if survey is None or survey.registration_application_id is None:
                 raise _not_found("survey")
-            application = await _reviewable_application(
-                session, survey.registration_application_id
-            )
+            application = await _reviewable_application(session, survey.registration_application_id)
             report = await gis_service(settings).validate(
                 session, survey.draft_geometry, exclude_parcel_id=survey.parcel_id
             )
@@ -394,7 +395,6 @@ async def start_review(
                 actor_subject=principal.subject,
                 actor_capability=Capability.APPLICATION_REVIEW.value,
             )
-            await app_repo.add_event(session, application_id, "REVIEW_STARTED", principal.subject, {})
             await audit.record(
                 session,
                 principal,
@@ -410,7 +410,12 @@ async def start_review(
         return updated
 
     return await _audited(
-        session, principal, "REVIEW_STARTED", "APPLICATION", application_id, application_id,
+        session,
+        principal,
+        "REVIEW_STARTED",
+        "APPLICATION",
+        application_id,
+        application_id,
         operation,
     )
 
@@ -591,16 +596,11 @@ async def decide_survey(
                 reason=clean_reason,
                 survey_id=survey_id,
             )
-            await app_repo.add_event(
-                session,
-                application_id,
-                action,
-                principal.subject,
-                {"surveyId": str(survey_id), "surveyRevision": survey.revision},
-            )
             if decision == "CORRECTION_REQUESTED" and application.applicant_subject:
                 await repo.insert_notification(
-                    session, application_id, application.applicant_subject,
+                    session,
+                    application_id,
+                    application.applicant_subject,
                     "SURVEY_CORRECTION_REQUESTED",
                 )
             await audit.record(
@@ -640,8 +640,11 @@ async def decide_survey(
 # Registration decisions
 # ---------------------------------------------------------------------------
 async def _registration_result(
-    session: AsyncSession, application_id: UUID, decision: repo.RegistrationDecisionRow,
-    *, replayed: bool,
+    session: AsyncSession,
+    application_id: UUID,
+    decision: repo.RegistrationDecisionRow,
+    *,
+    replayed: bool,
 ) -> RegistrationResult:
     application = await app_repo.find_application(session, application_id)
     assert application is not None
@@ -698,8 +701,14 @@ async def approve_registration(
                             "This Idempotency-Key was used for a different decision.",
                         )
                     await audit.record(
-                        session, principal, "REGISTRATION_APPROVED", "REPLAYED", "APPLICATION",
-                        application_id, application_id, {"decision": existing.decision},
+                        session,
+                        principal,
+                        "REGISTRATION_APPROVED",
+                        "REPLAYED",
+                        "APPLICATION",
+                        application_id,
+                        application_id,
+                        {"decision": existing.decision},
                     )
                     return await _registration_result(
                         session, application_id, existing, replayed=True
@@ -713,7 +722,7 @@ async def approve_registration(
                 raise _state_invalid(application.status, ("SURVEY_ACCEPTED",))
 
             if application.status != "SURVEY_ACCEPTED":
-                if application.status in SURVEY_DECISION_STATUSES + ("SUBMITTED",):
+                if application.status in (*SURVEY_DECISION_STATUSES, "SUBMITTED"):
                     raise _err(
                         "survey_not_accepted",
                         "A survey must be accepted before registration can be approved.",
@@ -724,9 +733,7 @@ async def approve_registration(
                 raise _version_conflict(application.version)
 
             accepted = await repo.find_accepted_review(session, application_id)
-            survey = (
-                await repo.get_review_survey(session, accepted.survey_id) if accepted else None
-            )
+            survey = await repo.get_review_survey(session, accepted.survey_id) if accepted else None
             if accepted is None or survey is None or survey.status != "ACCEPTED":
                 raise _err(
                     "survey_not_accepted",
@@ -856,25 +863,49 @@ async def approve_registration(
                 parcel_id=parcel_id,
             )
             facts = {"parcelId": str(parcel_id), "surveyId": str(survey.id)}
-            for event in ("REGISTRATION_APPROVED", "PARCEL_REGISTERED", "OWNERSHIP_REGISTERED"):
+            # REGISTRATION_APPROVED is the transition event above; these record
+            # the two artefacts it created.
+            for event in ("PARCEL_REGISTERED", "OWNERSHIP_REGISTERED"):
                 await app_repo.add_event(session, application_id, event, principal.subject, facts)
             if application.applicant_subject:
                 await repo.insert_notification(
-                    session, application_id, application.applicant_subject,
+                    session,
+                    application_id,
+                    application.applicant_subject,
                     "REGISTRATION_COMPLETED",
                 )
             await audit.record(
-                session, principal, "REGISTRATION_APPROVED", "SUCCESS", "APPLICATION",
-                application_id, application_id,
-                {**facts, "decisionId": str(decision_id), "fromStatus": "SURVEY_ACCEPTED",
-                 "toStatus": "REGISTERED"},
+                session,
+                principal,
+                "REGISTRATION_APPROVED",
+                "SUCCESS",
+                "APPLICATION",
+                application_id,
+                application_id,
+                {
+                    **facts,
+                    "decisionId": str(decision_id),
+                    "fromStatus": "SURVEY_ACCEPTED",
+                    "toStatus": "REGISTERED",
+                },
             )
             await audit.record(
-                session, principal, "PARCEL_CREATED", "SUCCESS", "PARCEL", parcel_id,
-                application_id, {"surveyReviewId": str(accepted.id), "ledgerStatus": "NOT_ANCHORED"},
+                session,
+                principal,
+                "PARCEL_CREATED",
+                "SUCCESS",
+                "PARCEL",
+                parcel_id,
+                application_id,
+                {"surveyReviewId": str(accepted.id), "ledgerStatus": "NOT_ANCHORED"},
             )
             await audit.record(
-                session, principal, "OWNERSHIP_CREATED", "SUCCESS", "OWNERSHIP", interest_id,
+                session,
+                principal,
+                "OWNERSHIP_CREATED",
+                "SUCCESS",
+                "OWNERSHIP",
+                interest_id,
                 application_id,
                 {"parcelId": str(parcel_id), "interestType": interest_type, "share": "1/1"},
             )
@@ -890,8 +921,13 @@ async def approve_registration(
         return result
 
     return await _audited(
-        session, principal, "REGISTRATION_APPROVED", "APPLICATION", application_id,
-        application_id, operation,
+        session,
+        principal,
+        "REGISTRATION_APPROVED",
+        "APPLICATION",
+        application_id,
+        application_id,
+        operation,
     )
 
 
@@ -913,7 +949,8 @@ async def reject_registration(
         clean_internal = _clean(internal_note)
         if clean_reason is None:
             raise _err(
-                "reason_required", "A reason is required to reject a registration.",
+                "reason_required",
+                "A reason is required to reject a registration.",
                 http_status=422,
             )
         fingerprint = _fingerprint(
@@ -936,8 +973,14 @@ async def reject_registration(
                             "This Idempotency-Key was used for a different decision.",
                         )
                     await audit.record(
-                        session, principal, "REGISTRATION_REJECTED", "REPLAYED", "APPLICATION",
-                        application_id, application_id, {"decision": existing.decision},
+                        session,
+                        principal,
+                        "REGISTRATION_REJECTED",
+                        "REPLAYED",
+                        "APPLICATION",
+                        application_id,
+                        application_id,
+                        {"decision": existing.decision},
                     )
                     return await _registration_result(
                         session, application_id, existing, replayed=True
@@ -987,27 +1030,39 @@ async def reject_registration(
                 actor_capability=Capability.APPLICATION_REJECT.value,
                 reason=clean_reason,
             )
-            await app_repo.add_event(
-                session, application_id, "REGISTRATION_REJECTED", principal.subject, {}
-            )
             if application.applicant_subject:
                 await repo.insert_notification(
-                    session, application_id, application.applicant_subject,
+                    session,
+                    application_id,
+                    application.applicant_subject,
                     "APPLICATION_REJECTED",
                 )
             await audit.record(
-                session, principal, "REGISTRATION_REJECTED", "SUCCESS", "APPLICATION",
-                application_id, application_id,
-                {"decisionId": str(decision_id), "fromStatus": application.status,
-                 "toStatus": "REJECTED"},
+                session,
+                principal,
+                "REGISTRATION_REJECTED",
+                "SUCCESS",
+                "APPLICATION",
+                application_id,
+                application_id,
+                {
+                    "decisionId": str(decision_id),
+                    "fromStatus": application.status,
+                    "toStatus": "REJECTED",
+                },
             )
             stored = await repo.find_registration_decision(session, application_id)
             assert stored is not None
             return await _registration_result(session, application_id, stored, replayed=False)
 
     return await _audited(
-        session, principal, "REGISTRATION_REJECTED", "APPLICATION", application_id,
-        application_id, operation,
+        session,
+        principal,
+        "REGISTRATION_REJECTED",
+        "APPLICATION",
+        application_id,
+        application_id,
+        operation,
     )
 
 
@@ -1032,7 +1087,8 @@ async def document_download_url(
                 await storage.head_object(StorageBucket.DOCUMENTS, document.object_key)
             except ObjectNotFoundError:
                 raise _err(
-                    "evidence_unavailable", "The document is temporarily unavailable.",
+                    "evidence_unavailable",
+                    "The document is temporarily unavailable.",
                     http_status=503,
                 ) from None
             url = await storage.presign_download(
@@ -1041,13 +1097,24 @@ async def document_download_url(
                 AccessGrant(subject=principal.subject, reason="officer_application_review"),
             )
             await audit.record(
-                session, principal, "DOCUMENT_ACCESS_GRANTED", "SUCCESS", "DOCUMENT",
-                document_id, application_id, {"documentType": document.document_type},
+                session,
+                principal,
+                "DOCUMENT_ACCESS_GRANTED",
+                "SUCCESS",
+                "DOCUMENT",
+                document_id,
+                application_id,
+                {"documentType": document.document_type},
             )
             return url
 
     return await _audited(
-        session, principal, "DOCUMENT_ACCESS_GRANTED", "DOCUMENT", document_id, application_id,
+        session,
+        principal,
+        "DOCUMENT_ACCESS_GRANTED",
+        "DOCUMENT",
+        document_id,
+        application_id,
         operation,
     )
 
@@ -1069,7 +1136,8 @@ async def photo_download_url(
                 await storage.head_object(StorageBucket.SURVEY_PHOTOS, photo.object_key)
             except ObjectNotFoundError:
                 raise _err(
-                    "evidence_unavailable", "The photo is temporarily unavailable.",
+                    "evidence_unavailable",
+                    "The photo is temporarily unavailable.",
                     http_status=503,
                 ) from None
             url = await storage.presign_download(
@@ -1078,13 +1146,24 @@ async def photo_download_url(
                 AccessGrant(subject=principal.subject, reason="officer_survey_review"),
             )
             await audit.record(
-                session, principal, "SURVEY_PHOTO_ACCESS_GRANTED", "SUCCESS", "SURVEY_PHOTO",
-                photo_id, survey.registration_application_id, {"surveyId": str(survey_id)},
+                session,
+                principal,
+                "SURVEY_PHOTO_ACCESS_GRANTED",
+                "SUCCESS",
+                "SURVEY_PHOTO",
+                photo_id,
+                survey.registration_application_id,
+                {"surveyId": str(survey_id)},
             )
             return url
 
     return await _audited(
-        session, principal, "SURVEY_PHOTO_ACCESS_GRANTED", "SURVEY_PHOTO", photo_id, None,
+        session,
+        principal,
+        "SURVEY_PHOTO_ACCESS_GRANTED",
+        "SURVEY_PHOTO",
+        photo_id,
+        None,
         operation,
     )
 
