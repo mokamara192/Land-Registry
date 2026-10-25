@@ -6,6 +6,7 @@
     python blockchain/scripts/fabric_scenarios.py all
     python blockchain/scripts/fabric_scenarios.py m8      # PR1-M8 certificate outage + restart
     python blockchain/scripts/fabric_scenarios.py m9      # PR1-M9 transfer outage + restart
+    python blockchain/scripts/fabric_scenarios.py m10     # PR1-M10 public UNAVAILABLE in an outage
 
 Requires the core and fabric profiles to be running (`fabric_network.py
 bootstrap`, then `docker compose --profile core up -d`). Each phase runs
@@ -120,6 +121,20 @@ def transfer_restart(results: pathlib.Path) -> bool:
     return phase("xfer-crash-after", results, "m9") == 0
 
 
+def public_unavailable(results: pathlib.Path) -> bool:
+    """PR1-M10: a genuine certificate is UNAVAILABLE (never INVALID) while the ledger is down."""
+    if phase("unavail-prep", results, "m10") != 0:
+        print("unavail-prep failed; the ledger is NOT stopped", flush=True)
+        return False
+    sh("docker", "compose", "--profile", "fabric", "stop", *LEDGER)
+    try:
+        ok = phase("unavail-during", results, "m10") == 0
+    finally:
+        sh("docker", "compose", "--profile", "fabric", "start", *LEDGER)
+    time.sleep(10)
+    return phase("unavail-after", results, "m10") == 0 and ok
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument(
@@ -134,6 +149,8 @@ def main() -> None:
             "transfer-outage",
             "transfer-restart",
             "m9",
+            "public-unavailable",
+            "m10",
         ],
     )
     parser.add_argument("--results", default=str(ROOT / ".m7-results"))
@@ -152,6 +169,8 @@ def main() -> None:
         outcomes["transfer-outage"] = transfer_outage(results)
     if args.scenario in ("transfer-restart", "m9"):
         outcomes["transfer-restart"] = transfer_restart(results)
+    if args.scenario in ("public-unavailable", "m10"):
+        outcomes["public-unavailable"] = public_unavailable(results)
     for name, ok in outcomes.items():
         print(f"SCENARIO {name}: {'PASSED' if ok else 'FAILED'}", flush=True)
     sys.exit(0 if all(outcomes.values()) else 1)

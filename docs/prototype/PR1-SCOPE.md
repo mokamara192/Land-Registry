@@ -71,6 +71,7 @@ clean environment.
 | PR1-M7 Blockchain anchoring | **COMPLETE.** Covers S-08 for registrations: real **development** Fabric network (two synthetic orgs, single Raft orderer, `landchannel`; no production HA/CA/HSM), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), immutable canonical snapshot, hash-only anchors, durable worker with reconciliation, verification (`MATCH` / `MISMATCH` / `NOT_ANCHORED` / `LEDGER_UNAVAILABLE` / `ANCHOR_NOT_FOUND`). Certificate (M8) and transfer (M9) anchoring not started. See `docs/blockchain/M7-WORKFLOW.md` and `PR1-M7-COMPLETION.md` |
 | PR1-M8 Certificates & public verification | **COMPLETE.** Covers S-09 and S-10 as amended in §3b (approved; ADR-0016, Accepted). See `PR1-M8-WORKFLOW.md` and `PR1-M8-COMPLETION.md` |
 | PR1-M9 Ownership transfer | **COMPLETE.** Covers S-11 as narrowed in §3c (approved; ADR-0017, Accepted). See `PR1-M9-WORKFLOW.md` and `PR1-M9-COMPLETION.md` |
+| PR1-M10 Release validation (PR1-RC1) | **IMPLEMENTED — awaiting approval.** No new business functionality and no scope change: release checklist, clean-install/migration/backup-restore proofs, security hardening (headers, patched dependencies, CouchDB credential rotation), the 36-step release proof, failure demonstrations, demo guide. See `PR1-M10-RELEASE-CHECKLIST.md`, `PR1-LIMITATIONS.md`, `PR1-M10-COMPLETION.md` |
 
 ## 3b. PR1-M8 scope
 

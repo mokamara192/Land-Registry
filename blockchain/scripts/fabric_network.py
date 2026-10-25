@@ -84,16 +84,36 @@ def tools(script: str, check: bool = True) -> int:
     return code
 
 
+def container_of(service: str) -> str:
+    """Container id of a compose service, resolved through Compose itself.
+
+    Resolving rather than hard-coding the container name keeps every command
+    valid under another project name or a compose override (PR1-M10 clean
+    install rehearsal); on the default project it is the same container.
+    """
+    out = subprocess.run(
+        ["docker", "compose", "--profile", "fabric", "ps", "-a", "-q", service],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    ids = out.stdout.split()
+    if out.returncode != 0 or not ids:
+        sys.exit(f"no container found for compose service {service!r}")
+    return ids[0]
+
+
 def wait_for_chaincode(since_epoch: int, timeout_s: float = 90) -> None:
     """Block until the restarted chaincode server reports it is serving its package ID.
 
     Only log lines written after `since_epoch` count, so a line from before the
     restart cannot satisfy the wait.
     """
+    container = container_of("fabric-chaincode")
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         out = subprocess.run(
-            ["docker", "logs", "--since", str(since_epoch), "sl-dlrbvp-fabric-chaincode"],
+            ["docker", "logs", "--since", str(since_epoch), container],
             capture_output=True,
             text=True,
             cwd=ROOT,
@@ -102,7 +122,7 @@ def wait_for_chaincode(since_epoch: int, timeout_s: float = 90) -> None:
             print("chaincode server is running", flush=True)
             return
         time.sleep(2)
-    sys.exit("chaincode server did not start; see `docker logs sl-dlrbvp-fabric-chaincode`")
+    sys.exit("chaincode server did not start; see `docker compose logs fabric-chaincode`")
 
 
 def wait_for_healthy(container: str, timeout_s: float = 120) -> None:
@@ -183,8 +203,8 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
     compose("build", "fabric-chaincode", "fabric-gateway")
     compose("up", "-d", "--no-deps", "fabric-chaincode", "fabric-gateway")
     cmd_deploy(args)
-    wait_for_healthy("sl-dlrbvp-fabric-gateway", timeout_s=120)
-    print_running_images("sl-dlrbvp-fabric-chaincode", "sl-dlrbvp-fabric-gateway")
+    wait_for_healthy(container_of("fabric-gateway"), timeout_s=120)
+    print_running_images(container_of("fabric-chaincode"), container_of("fabric-gateway"))
     cmd_status(args)
 
 

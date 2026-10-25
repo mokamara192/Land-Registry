@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). Head: `0012_m9_ownership_transfers` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). Head: `0012_m9_ownership_transfers` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -320,3 +320,19 @@ of `ownership_interests`, `ownership_history` and `registration_anchors`, with e
 given a unique, well-formed recipient ref. Live development upgrade 0011 → 0012
 (2026-10-24): `pg_dump -Fc` backup first; every pre-existing count unchanged; 4/4 profiles
 received distinct refs (record in `PR1-M9-COMPLETION.md`).
+
+## M10. Release validation (PR1-RC1) — no schema change
+
+PR1-M10 adds **no migration**; the head stays `0012_m9_ownership_transfers`.
+
+| Proof | Tool | Result recorded in |
+|---|---|---|
+| Fresh database base → head, schema inventory (extensions, indexes incl. GiST, constraints, triggers, geometry columns), seed twice (idempotent), API readiness on it, downgrade refused | harness on scratch databases | `PR1-M10-COMPLETION.md` §3 |
+| Upgrade `0011` (seeded) → `0012` with identical row counts | harness on a scratch database; `tests/db/test_m9_transfers.py` populated upgrade | `PR1-M10-COMPLETION.md` §3 |
+| Impossible-state check (30 invariants across ownership, certificates, transfers, anchors, attempts, geometry and audit) | `python -m app.ops.integrity_check` (read-only transaction) | `PR1-M10-COMPLETION.md` §5 |
+| Backup (`pg_dump -Fc`, manifest with SHA-256, Alembic revision, per-table row count and content fingerprint) and restore into a separate database, compared table by table | `infrastructure/scripts/db_backup.py` | `PR1-M10-COMPLETION.md` §4 |
+
+`db_backup.py` runs every PostgreSQL command inside the `postgis` container (its own
+user and database from the container environment), refuses to write a dump inside the
+repository and refuses to restore over the live database unless explicitly asked (demo
+reset, `DEMO-GUIDE.md` §6). Dumps are development artefacts and are never committed.

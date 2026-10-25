@@ -31,7 +31,7 @@ export default async function SignInPage({
       </p>
 
       {errorMessage !== null && (
-        <div className="notice notice--error">
+        <div className="notice notice--error" role="alert">
           <strong>Sign-in failed.</strong> {errorMessage}
         </div>
       )}

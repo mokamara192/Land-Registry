@@ -1,6 +1,6 @@
 # SECURITY — SL-DLRBVP PR1
 
-**Status:** Baseline set at PR1-M0. Updated at every milestone (latest: PR1-M9 ownership transfer — COMPLETE; controls in "Ownership transfer controls (PR1-M9)" at the end).
+**Status:** Baseline set at PR1-M0. Updated at every milestone (latest: PR1-M10 release validation, release candidate PR1-RC1; controls in "Release hardening (PR1-M10)" at the end; limitations in `docs/prototype/PR1-LIMITATIONS.md`).
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md` §17 · **Decisions:** ADR-0005, ADR-0004
 
 > PROTOTYPE. Synthetic data only. This baseline is prototype-grade. A formal threat model,
@@ -179,9 +179,13 @@
 - **LEGAL VALIDATION REQUIRED:** whether hash commitments of personal data are personal
   data under applicable law, and the evidentiary weight of a ledger anchor.
 
-- **Carried forward from M7 (open):** the CouchDB password was visible in local Docker
-  logs of the development peers before the logging fix. **Rotate
-  `FABRIC_COUCHDB_PASSWORD`** before this environment is shared or promoted
+- **Resolved at PR1-M10 (2026-10-25):** `FABRIC_COUCHDB_PASSWORD` was rotated. The new
+  value is environment-supplied (`.env` only, not committed); after recreating both CouchDB
+  containers and both peers (ledger volumes kept, height unchanged) the previous value is
+  refused (HTTP 401) and the new one accepted (HTTP 200) on both state databases, and
+  neither value appears in any Fabric container log. History: the CouchDB password was
+  visible in local Docker logs of the development peers before the M7 logging fix; it was
+  to be rotated before this environment is shared or promoted
   (`PR1-M7-COMPLETION.md` §6–7). Rotation changes `.env` only.
 
 ### Prototype certificates and public verification (PR1-M8)
@@ -331,7 +335,10 @@ boundaries, which are not authoritative administrative geometry.
 | Local secrets in developer `.env` files | Developer convenience, nothing real | Yes — managed secret store |
 | Hashed-IP-only attribution in audit records | Privacy-preserving default | Revisit with legal guidance |
 | M8 public rate limits, verification-log hash key and download-link key are per API process; behind the web BFF all public traffic shares one rate-limit bucket | Single API instance in PR1 | Yes — shared limiter keyed on the real client address, managed keys |
-| `FABRIC_COUCHDB_PASSWORD` was exposed in local development peer logs (M7, fixed in logging) | Local, internal network, synthetic data | Yes — rotate before sharing or promoting the environment |
+| ~~`FABRIC_COUCHDB_PASSWORD` was exposed in local development peer logs (M7, fixed in logging)~~ **Rotated at PR1-M10** (old value refused) | — | Rotate on a schedule in any shared environment |
+| On the PR1-M10 validation machine 7 of 9 `.env` secrets still equal the public `.env.example` placeholders (all except `FABRIC_ADAPTER_TOKEN` and the rotated `FABRIC_COUCHDB_PASSWORD`; found by the M10 secret audit, PR1-M10-COMPLETION F11) | Local, loopback-only, synthetic-data demo | Yes — generate every secret before the environment is shared, exposed or promoted |
+| Web CSP allows `script-src 'unsafe-inline'` (Next.js inline bootstrap scripts) | All pages are server-rendered, no third-party origins; CSP still blocks framing, plugins, foreign form targets and base-URI changes | Yes — nonce-based CSP via middleware |
+| No TLS locally, so no HSTS (the API sends HSTS only on HTTPS requests) | Loopback-only development | Yes — TLS termination with HSTS |
 | `sl-dlrbvp-test-harness` Keycloak client with Direct Access Grants | The authentication tests need real tokens without driving a browser. It is deliberately separate from every application client, so the deprecated password grant is never enabled on a client a user-facing app can use | **Yes — delete this client.** It must not exist in any non-prototype deployment |
 | **PR1 LIMITATION: the web session store is process-local memory and is valid only for the single-process prototype deployment.** Pinned to `globalThis` so the separate Next.js server bundles share one store per process; it does nothing across processes. See [`SESSION-STORE.md`](SESSION-STORE.md) | One `web` container, one Node.js process; sessions are lost on restart | **Yes — not production-ready.** Multi-instance deployment must use a shared server-side session store (Redis or the database). The browser must still never receive an access or refresh token |
 | Private M4 document storage uses bounded whole-file buffering (max configured 10 MiB), not arbitrary-size streaming | Existing provider-neutral abstraction accepts bytes; cap is enforced before buffering beyond it | Yes — streaming multipart/scan pipeline before larger production uploads |
@@ -399,5 +406,21 @@ boundaries, which are not authoritative administrative geometry.
 
 Carried-forward limitations (unchanged by M9): screenshot suppression on mobile NOT
 IMPLEMENTED; rate limiters single-instance; production Fabric (HA orderer, CA, HSM) out of
-scope; rotate `FABRIC_COUCHDB_PASSWORD` before any shared use; native Android/iOS
-validation pending (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`).
+scope; native Android/iOS validation pending (`ANDROID NATIVE FIELD VALIDATION PENDING`,
+`IOS DEVICE VALIDATION PENDING`). (`FABRIC_COUCHDB_PASSWORD` was rotated at PR1-M10.)
+
+### Release hardening (PR1-M10)
+
+| Area | Control | Evidence |
+|---|---|---|
+| API response headers | `SecurityHeadersMiddleware` on every routed response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment, usb off), `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'…` (the `/docs` and `/redoc` pages get a CSP that lets them render); `Cache-Control: no-store` on authenticated requests unless the route set its own; `Strict-Transport-Security` **only** on HTTPS requests | `tests/test_m10_security_headers.py`, `health_check.py` §7, `web_release_checks.py headers` |
+| Web response headers | CSP `default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, plus `Permissions-Policy`, `Cross-Origin-Opener-Policy`, nosniff, DENY, `strict-origin-when-cross-origin`; no `unsafe-eval` in production; no HSTS over HTTP | `web_release_checks.py headers` |
+| Error sanitisation | Unhandled exceptions return only `{code, message, correlationId}`; no SQL, paths, connection strings or stack traces | `TestErrorSanitisation` |
+| Process stability | Certificate PDF rendering serialised per process: concurrent WeasyPrint renders crashed the interpreter (segmentation fault) — a denial-of-service defect found in M10 regression | `TestConcurrentCertificateRendering` |
+| Reproducible images | `python:3.13-slim` and `node:24-slim` pinned by digest in the API and web Dockerfiles and the Keycloak provisioner; every other image was already digest-pinned | `docker-compose.yml`, Dockerfiles |
+| Accessibility error messaging | Error notices shown after an action carry `role="alert"`; static record notices `role="note"` | `web_release_checks.py a11y` |
+
+Unchanged and still accepted for PR1: screenshot suppression NOT IMPLEMENTED (not
+required for a synthetic-data demonstration; a production gap); in-process,
+single-instance rate limiting (production: a shared store such as Redis, or limiting at
+the gateway); district scoping not enforced.

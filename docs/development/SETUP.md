@@ -117,7 +117,9 @@ PostGIS, Keycloak and object storage, that the identity provider issues usable t
 and that the web app reaches the API server-side. A container reporting "healthy" does
 not prove any of that.
 
-Expected result: **30 checks passed**, exit code 0.
+Expected result on PR1-RC1 with the `core` and `fabric` profiles running: **48 checks
+passed**, exit code 0 (container state, API liveness and readiness, prototype policy,
+service-to-service calls, error envelope, security headers, Fabric and anchor worker).
 
 ### Audits and browser E2E (PowerShell 5.1 or 7)
 
@@ -532,6 +534,88 @@ powershell -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
 
 Mobile: `pnpm --filter @sl-dlrbvp/mobile test` includes the `transferApi` suite. Native
 runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`.
+
+## 5d. PR1-M10 release validation (PR1-RC1)
+
+Release checklist: `docs/prototype/PR1-M10-RELEASE-CHECKLIST.md`. Limitations:
+`docs/prototype/PR1-LIMITATIONS.md`. No new environment variables, migrations or
+chaincode; M10 rebuilds the API and web images (security headers, pinned base images, the
+certificate-rendering fix).
+
+### Clean install from scratch (the order a new developer follows)
+
+1. Install the prerequisites in §1. Standard Git is expected. (On the PR1-M10
+   validation machine Git was not installed on the host and a session wrapper ran it in a
+   container; nothing in the project depends on that.)
+2. `Copy-Item .env.example .env`; set every `change-me` value, and generate random values
+   for `WEB_SESSION_SECRET` (32+ bytes), `FABRIC_ADAPTER_TOKEN` (24+ chars) and
+   `FABRIC_COUCHDB_PASSWORD`. `S3_ACCESS_KEY`/`S3_SECRET_KEY` must match
+   `infrastructure/docker/objectstore/s3-config.json`.
+3. `docker compose --profile core up -d --build` — PostGIS (with the prototype marker),
+   Keycloak (realm import) and `keycloak-init` (clients, secrets, synthetic users),
+   SeaweedFS (buckets are created by the API on start), `db-migrate` (base → head),
+   `db-seed` (synthetic fixtures), API and web.
+4. `pnpm health` — core checks pass; Fabric is reported disabled.
+5. `python blockchain/scripts/fabric_network.py bootstrap` (fresh ledger: `landregistry`
+   1.2.0 at sequence 1), then set `FABRIC_ENABLED=true` and
+   `docker compose --profile core --profile fabric up -d api anchor-worker`.
+6. `python infrastructure/scripts/health_check.py --fabric` — every core and Fabric check
+   passes.
+7. Mobile: `pnpm install`, then §7. Native builds need Android Studio (Android) or macOS +
+   Xcode (iOS).
+
+Ports used on the host: 3000 (web), 8000 (API), 5432 (PostgreSQL), 8080/9000 (Keycloak),
+8333/9333 (object store). Fabric publishes none. Memory: allow Docker ~8 GB for `core`
+and ~12 GB with `fabric`; disk ~15 GB for images, volumes and build cache.
+
+### Release verification (non-destructive)
+
+```powershell
+python infrastructure/scripts/release_verify.py --results C:\path\outside\repo\rc1
+```
+
+Runs, and stops at the first failure: health (with Fabric), Fabric status, the data
+integrity check, the ledger consistency scan, web security headers and accessibility
+checks, Keycloak reconcile twice (second run must apply 0 changes), both Ruff gates, the
+secret audit and the git-ignore audit. Every step's log stays in the results directory.
+Individually:
+
+```powershell
+docker compose --profile core exec api python -m app.ops.integrity_check   # impossible states
+docker compose --profile core exec api python -m app.ops.ledger_scan       # every anchor vs Fabric
+python infrastructure/scripts/web_release_checks.py all                    # headers + a11y (static)
+python infrastructure/scripts/health_check.py --fabric
+```
+
+Mutating suites stay separate: the live integration tests (including the M10 release
+proof `tests/integration/test_m10_release_vertical.py`), the portal e2e scripts, and the
+Fabric scenarios (`python blockchain/scripts/fabric_scenarios.py all|m8|m9|m10`, which
+stop and start Fabric containers; `m10` proves the public `UNAVAILABLE` result during a
+real outage).
+
+### Database backup and restore
+
+```powershell
+# Backup (pg_dump -Fc) with a manifest: size, SHA-256, Alembic revision, per-table row
+# counts and content fingerprints. --quiesce stops api/anchor-worker/web during the dump.
+python infrastructure/scripts/db_backup.py backup --out C:\path\outside\repo\backups --quiesce
+
+# Restore into a SEPARATE database and prove it is identical to the backup.
+python infrastructure/scripts/db_backup.py restore --dump <file>.dump --target-db sl_dlrbvp_restore
+python infrastructure/scripts/db_backup.py drop --target-db sl_dlrbvp_restore
+```
+
+The tool refuses to write dumps inside the repository and refuses to restore over the live
+database unless `--replace --replace-live-database` is given (the destructive demo reset,
+`docs/prototype/DEMO-GUIDE.md`). `--quiesce` restarts only the writer containers
+(`up -d --no-deps --no-recreate`); it never re-runs `db-migrate`.
+
+After rebuilding the API image, re-create the one-shot migration container too, so it is
+not left on an older image (PR1-M10 finding F10):
+
+```powershell
+docker compose --profile core up --no-deps --force-recreate db-migrate
+```
 
 ---
 

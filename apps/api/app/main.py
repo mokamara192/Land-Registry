@@ -36,7 +36,7 @@ from app.api.v1.routers import transfers as transfers_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import CorrelationIdMiddleware
+from app.core.middleware import CorrelationIdMiddleware, SecurityHeadersMiddleware
 from app.core.security import warm_jwks_cache
 from app.db.session import dispose_engine, init_engine
 from app.services.storage import init_object_storage
@@ -135,6 +135,11 @@ def create_app() -> FastAPI:
         contact={"name": "SL-DLRBVP engineering team"},
     )
 
+    # PR1-M10: baseline security headers on every routed response, including the
+    # enveloped errors from the exception handlers. Added first, so it is the
+    # innermost of the three; CORS preflight answers come from CORSMiddleware
+    # itself and carry only CORS headers.
+    app.add_middleware(SecurityHeadersMiddleware)
     # Correlation IDs first so every later layer and log line carries one.
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(

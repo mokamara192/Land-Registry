@@ -25,7 +25,9 @@ ARG PNPM_VERSION=12.10.1
 #   * the pnpm version is materialised in the image instead of resolved at
 #     run time.
 # ---------------------------------------------------------------------------
-FROM node:24-slim AS pnpm-base
+# Pinned by digest (PR1-M10, reproducible builds). Node 24.22.0. Keep both stages on the
+# same digest; update tag and digest together, deliberately.
+FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS pnpm-base
 ARG PNPM_VERSION
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -62,7 +64,7 @@ COPY apps/web ./apps/web
 RUN pnpm --filter @sl-dlrbvp/web build
 
 # ---------------------------------------------------------------------------
-FROM node:24-slim AS runner
+FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

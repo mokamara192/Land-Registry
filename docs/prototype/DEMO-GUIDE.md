@@ -1,12 +1,10 @@
 # DEMO-GUIDE — SL-DLRBVP PR1
 
-**Status:** Outline set at PR1-M0. PR1-M4 adds a verified citizen application/demo
-scenario, PR1-M5 the surveyor scenario, PR1-M6 the officer review and registration
-scenarios (Demos 0c, 0d), PR1-M7 the ledger scenario (Demo 0e) and PR1-M8 the certificate
-scenario (Demo 0f; PR1-M8 — COMPLETE) below; the
-complete cross-role demonstration remains finalised in
-PR1-M10 once later milestone screens exist. Demos 0c/0d consume seeded cases; to repeat
-them, restore the pre-demo database backup (the seed adds its M6 cases only once).
+**Status:** finalised at PR1-M10 for release candidate **PR1-RC1**. Start with §2
+(preparation), §3 (demo data) and **Demo M — the master demonstration** (§4, first
+entry). Demos 0–0g are the per-milestone deep dives; the M0-era outlines (Demos 1–6) are
+kept at the end for traceability and are superseded by Demo M and Demos 0c–0g. Demos
+0c/0d consume seeded cases; to repeat them, use the reset in §6.
 
 > PROTOTYPE DEMONSTRATION. Every user, parcel, document and certificate is synthetic.
 > Nothing shown registers land or creates a legally binding title.
@@ -27,35 +25,127 @@ Read this before starting, so nobody leaves with the wrong impression:
 
 ---
 
-## 2. Prerequisites (to be finalised in M10)
+## 2. Preparation
 
-- Docker Desktop or Docker Engine with Compose v2, 16 GB RAM available.
-- `docker compose --profile core up -d`, then the Fabric network script, then the seed
-  loader. Exact commands land with the installation guide in M10.
-- One Android device or emulator with the development build installed. Android is the
-  approved hands-on platform for PR1 (ADR-0011); any feature not exercised on iOS is
-  labelled `IOS DEVICE VALIDATION PENDING` and must not be presented as iOS-validated.
-- Two browser profiles: one signed in as an officer, one signed out for public
-  verification.
-- Health check green for API, PostGIS, Keycloak, MinIO and the Fabric gateway.
+1. Stack installed per `docs/development/SETUP.md` §5d (clean install) with
+   `FABRIC_ENABLED=true`: `docker compose --profile core --profile fabric up -d` after
+   `fabric_network.py bootstrap` (or `start` on an existing ledger).
+2. `python infrastructure/scripts/release_verify.py --results <dir outside the repo>`
+   must end `RELEASE VERIFICATION PASSED` (health, Fabric, integrity, ledger scan, web
+   checks, Keycloak, audits). Do not demonstrate on a stack that fails it.
+3. Prepare fresh demo records (§3): run the M10 release proof once. It takes a few
+   minutes and writes the references to use into `<results>/m10-evidence/`.
+4. Two browser profiles: one for officers/administrators, one signed out for the public
+   verification page.
+5. Mobile: there is **no native build** in PR1-RC1 (`ANDROID NATIVE FIELD VALIDATION
+   PENDING`, `IOS DEVICE VALIDATION PENDING`). Present the citizen and surveyor steps
+   through the same API calls the shared app makes (the release proof does exactly that),
+   and say so. Never present them as validated on a device.
+6. Read the opening statement (§1) aloud.
+
+### Accounts (all synthetic)
+
+| Username | Role | Used for |
+|---|---|---|
+| `aminata.citizen` | citizen | applicant and first owner |
+| `ibrahim.citizen` | citizen | transferee |
+| `musa.surveyor` | surveyor | field survey |
+| `fatmata.officer` | land_officer | review, registration, certificates, transfer approval |
+| `saidu.district` | district_admin | read-only administration (cannot decide) |
+| `admin.national` | national_admin | ledger dashboard, certificate revocation |
+| `noroles.test` | none | proves authentication alone grants nothing |
+
+They share `KEYCLOAK_DEMO_USER_PASSWORD` from your local `.env`. That value is never in
+Git. For a live demo in front of others, set a **temporary** demo password in `.env`,
+re-run `docker compose --profile core run --rm --no-deps keycloak-init`, share it out of
+band, and change it again afterwards.
 
 ---
 
-## 3. Seed dataset
+## 3. Demo data
 
 Districts are **Western Area Urban** and **Western Area Rural**, with clearly labelled
-synthetic/demo boundaries and synthetic parcels. Say this out loud during the demo: the
-boundaries are not authoritative administrative geometry.
+synthetic boundaries. Say this out loud: the boundaries are not authoritative
+administrative geometry.
 
-Per master prompt §14: 2 districts, 3–5 communities, 1 national administrator,
-2 district officers, 2 surveyors, 4 citizens, 5–10 parcels, 2 completed registrations,
-1 pending registration, 1 ownership transfer, 1 overlapping parcel attempt, and
-1 invalid certificate scenario. All records flagged synthetic. Credentials are documented
-in M10 and are prototype-only values.
+**Seeded on every fresh database** (`db-seed`, idempotent): 2 districts, synthetic
+communities, parcels `SL-WAU-900001..900005` and `SL-WAR-900006/900007` (touching,
+isolated, duplicate/overlap/touching survey drafts), ownership fixtures, one citizen
+draft `APP-2026-990001`, and six officer review cases `APP-2026-996001..996006`
+including the registered parcel `SL-WAU-996005` and the overlap case F.
+
+**Created on demand by the M10 release proof** (records anchored on the real ledger, so
+they cannot be seeded deterministically; the references are printed and written to
+`m10-evidence/m10-demo-dataset.json` and `m10-vertical-evidence.json`):
+
+| Demo state | Record |
+|---|---|
+| Citizen ready for a new registration | `aminata.citizen` (any time) |
+| Application requiring a survey | `applicationRequiringSurvey` |
+| Surveyor task, not yet captured | `openSurveyorTask` |
+| Conflict / overlap case (acceptance refused) | `m10-conflict-case.json` |
+| Registered, anchored parcel with a VALID certificate | `validCertificate` |
+| Revoked certificate | `revokedCertificate` |
+| Transferred parcel, superseded certificate, VALID replacement | `registeredAnchoredParcelWithTransfer`, `supersededCertificate`, `replacementValidCertificate` |
+| Genuine and tampered PDF fixtures | `m10-demo-genuine.pdf`, `m10-demo-tampered.pdf` (results directory, never in Git) |
+
+Command (one-off API container, current source, results outside the repository):
+
+```powershell
+docker compose --profile core run --rm --no-deps -e KEYCLOAK_TEST_CLIENT_SECRET `
+  -e KEYCLOAK_DEMO_USER_PASSWORD -e FABRIC_ADAPTER_TOKEN -e FABRIC_ENABLED=true `
+  -e M10_EVIDENCE_DIR=/test-results -v "<results>:/test-results" api sh -c `
+  "python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 & sleep 8; python -m pytest tests/integration/test_m10_release_vertical.py -q -s"
+```
+
+(Set the three credential variables in the shell first, from `.env`; they are passed by
+name only.)
 
 ---
 
 ## 4. Demo scenarios
+
+### Demo M — PR1-RC1 master demonstration (PR1-M10)
+
+The complete PR1 lifecycle in 36 steps, proven end to end by
+`tests/integration/test_m10_release_vertical.py` against real Keycloak, PostGIS, object
+storage and Fabric (results in `PR1-M10-COMPLETION.md`). Present it live with the screens
+below; where no native app exists, show the API response the app would display.
+
+| # | Step | Where | Expected |
+|---|---|---|---|
+| 1 | Citizen logs in | mobile app (API) as `aminata.citizen` | `/api/v1/me` lists role `citizen` |
+| 2–4 | Start application, upload synthetic evidence, submit | mobile app (API) | `APP-YYYY-NNNNNN`, document SHA-256, status `SUBMITTED` |
+| 5 | Officer starts review | `/officer/queue` → application | `UNDER_REVIEW` |
+| 6 | Officer assigns surveyor | application page, *Assign survey* | survey `ASSIGNED` |
+| 7 | Surveyor downloads the task | mobile app (API `GET /surveys/assigned`) | task listed |
+| 8–10 | Offline capture: GPS points, photo, notes | mobile app (device: PENDING) | points time-stamped before upload; photo stored privately |
+| 11–12 | Reconnect and sync; a lost acknowledgement is replayed | outbox (API) | `replayed: true`, no duplicate points or photo |
+| 13 | PostGIS validates | survey submit | `geometryValid`, `CLEAR`, area/perimeter in EPSG:32628 |
+| 14 | Officer reviews and accepts the survey | `/officer/surveys/<id>` | accepted |
+| 15–17 | Officer approves; parcel and initial ownership created | application page | parcel `REGISTERED`, one current 1/1 interest |
+| 18–19 | Registration anchored; verifies | parcel page, *Verify against the ledger* | 64-hex tx id; `MATCH` |
+| 20–22 | Certificate PDF generated, hash anchored, `ISSUED` | parcel page → certificate page | `SLP-…`, ISSUE commitment `ANCHORED` |
+| 23 | QR / public verification | signed-out browser `/verify/<ref>` | **VALID**, owner masked |
+| 24–25 | Genuine PDF vs tampered copy | *Check the PDF file* | **MATCH** / **MISMATCH** |
+| 26 | Current owner requests transfer | mobile app (API) with Ibrahim's `RCP-…` code | `SUBMITTED` |
+| 27–29 | Officer approves; ownership closes and opens | `/officer/transfers/<id>` | previous interest CLOSED · TRANSFER, new one CURRENT |
+| 30–31 | Transfer anchored; verifies | transfer workspace | tx id; `MATCH` |
+| 32 | Previous certificate | public page of the old QR | **SUPERSEDED** (not INVALID) |
+| 33–35 | Replacement generated, anchored, valid | transfer workspace → new certificate | new `SLP-…` **VALID**; old one points to it |
+| 36 | Ownership history | parcel page | two ownership periods, opened/closed/opened |
+
+### Failure demonstrations (§42–48 of the M10 brief)
+
+| Failure | How | Expected |
+|---|---|---|
+| Fabric outage | `python blockchain/scripts/fabric_scenarios.py outage` (and `m9` for transfers) | registration/transfer still succeed in PostgreSQL; anchors `FAILED_RETRYABLE`, no invented tx id; after restart they anchor |
+| Unknown transaction outcome | `fabric_scenarios.py restart` / `m8` / `m9` (crash after a real commit) | the next worker finds the transaction on the ledger; no second write |
+| Public `UNAVAILABLE` | `fabric_scenarios.py m10` | a genuine certificate reads **UNAVAILABLE** while the ledger is down (never INVALID), **VALID** after |
+| GIS conflict | conflict case from §3 (or seeded case F) | acceptance refused `parcel_conflict` (OVERLAP); approval cannot be forced |
+| Unauthorised actions | citizen approving, surveyor approving a transfer, Ibrahim opening Aminata's application, signed-out access to evidence | 403 / 403 / 403-404 / 401 |
+| Tampered certificate | `m10-demo-tampered.pdf` on the verification page | **MISMATCH**; the genuine file **MATCH** |
+| Superseded certificate | old QR after the transfer | **SUPERSEDED** with the successor number; the replacement **VALID** |
 
 Run in order. Each lists what to show and what it proves.
 
@@ -314,6 +404,8 @@ steps are `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PEN
 **Proves (once gates pass):** S-09 and S-10 as narrowed in `PR1-SCOPE.md` §3b. Real Fabric
 transactions only. Development topology only (single orderer, no production CA/HSM).
 
+### M0 outlines (superseded by Demo M and Demos 0c–0g; kept for traceability)
+
 ### Demo 1 — New registration (the core vertical slice)
 1. Citizen logs in on the mobile app and starts a land application.
 2. Enters property details and uploads two documents.
@@ -389,16 +481,56 @@ file check (`MISMATCH` for an altered file).
 
 ## 5. Closing points
 
-- The complete 28-step lifecycle ran against real services: real PostGIS spatial
-  operations, a real Hyperledger Fabric transaction, and a genuinely offline survey.
-- No personal data was written to the ledger; only hashes and references.
+- The 36-step lifecycle ran against real services: real PostGIS spatial operations, real
+  Hyperledger Fabric transactions, private object storage and real identity tokens.
+- The surveyor's offline capture was exercised through the app's sync contract, **not on a
+  device**: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`.
+- No personal data was written to the ledger; only hashes and opaque references.
 - Ownership history was preserved, not overwritten.
-- What remains for production is listed in `PR1-SCOPE.md` §2, and every legal uncertainty
-  is marked **LEGAL VALIDATION REQUIRED**.
+- PR1 is demo ready, not production ready (`PR1-LIMITATIONS.md` §1). Every legal
+  uncertainty is marked **LEGAL VALIDATION REQUIRED**.
 
 ---
 
-## 6. Troubleshooting
+## 6. Reset and recovery
 
-To be completed in M10 alongside the installation guide: service start-up order, Fabric
-network reset, seed reload, device pairing for the mobile demo, and common failure modes.
+**Before a demo, take a reset point** (non-destructive):
+
+```powershell
+python infrastructure/scripts/db_backup.py backup --out <dir outside the repo> --quiesce
+```
+
+**Reset to that point** (DESTRUCTIVE to the registry database; it replaces its content):
+
+```powershell
+python infrastructure/scripts/db_backup.py restore --dump <file>.dump --target-db sl_dlrbvp `
+  --replace --replace-live-database
+```
+
+It stops api, anchor-worker and web, restores, compares every table with the backup
+manifest and starts them again. Implications:
+
+- The Fabric ledger is **not** reset and should not be. Every anchor in the restored
+  database still verifies `MATCH`, because the ledger is append-only. Records anchored
+  after the reset point stay on the ledger with no database row; that is harmless.
+- Certificate PDFs and evidence in object storage are never deleted, so every restored
+  certificate still has its file.
+- Keycloak users are not affected (separate database).
+- `fabric_network.py reset --destroy-ledger` is **never** part of a demo reset: it makes
+  every existing anchor verify `ANCHOR_NOT_FOUND`.
+
+**Seed only** (non-destructive, idempotent): `docker compose --profile core run --rm db-seed`
+re-adds missing seed fixtures; it never resets changed records.
+
+## 7. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `health_check.py` fails `identity_usable` | `docker compose --profile core run --rm --no-deps keycloak-init`, then re-check |
+| Ledger status stays `PENDING` | Fabric stopped or `FABRIC_ENABLED=false`: `python blockchain/scripts/fabric_network.py status`, then `start`; the worker retries on its own |
+| Public page says **UNAVAILABLE** | the ledger cannot be read right now; it is not a fraud result. Start Fabric and reload |
+| Officer page loops to sign-in | the web session store is in memory: a web restart signs everyone out. Sign in again |
+| QR on a phone opens nothing | the QR was frozen with `PUBLIC_VERIFICATION_BASE_URL`; set it to a LAN address **before** issuing |
+| `parcel_conflict` on acceptance | intended: the boundary overlaps a registered parcel (Demo 0d, conflict case) |
+| Service start order problems | `docker compose --profile core up -d` handles it; Fabric needs `fabric_network.py start` (or `bootstrap` on a fresh machine) before the worker can anchor |
+| Mobile device pairing | not available in PR1-RC1 (no native build) |

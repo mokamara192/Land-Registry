@@ -53,12 +53,27 @@ def _c(code: str, text: str) -> str:
     return f"\033[{code}m{text}\033[0m" if _COLOUR else text
 
 
+#: PR1-M7..M9 Fabric development network plus the anchor worker. Checked when
+#: the API reports fabricEnabled=true (or --fabric is given).
+FABRIC_SERVICES = (
+    "fabric-orderer",
+    "fabric-couchdb-nla",
+    "fabric-couchdb-dla",
+    "fabric-peer-nla",
+    "fabric-peer-dla",
+    "fabric-chaincode",
+    "fabric-gateway",
+    "anchor-worker",
+)
+
+
 @dataclass
 class Probe:
     status: int
     raw: str
     body: Any
     error: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -104,8 +119,10 @@ def probe(url: str, timeout: float) -> Probe:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             status, raw_bytes = response.status, response.read()
+            headers = {k.lower(): v for k, v in response.headers.items()}
     except urllib.error.HTTPError as exc:
         status, raw_bytes = exc.code, exc.read()
+        headers = {k.lower(): v for k, v in exc.headers.items()}
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         return Probe(status=0, raw="", body=None, error=str(reason))
@@ -115,10 +132,10 @@ def probe(url: str, timeout: float) -> Probe:
         body: Any = json.loads(raw) if raw else None
     except json.JSONDecodeError:
         body = None
-    return Probe(status=status, raw=raw, body=body)
+    return Probe(status=status, raw=raw, body=body, headers=headers)
 
 
-def compose_services(project_dir: str) -> dict[str, str] | None:
+def compose_services(project_dir: str, profile: str = "core") -> dict[str, str] | None:
     """Return {service: status} from `docker compose ps`, or None if unreachable."""
     try:
         result = subprocess.run(
@@ -126,7 +143,7 @@ def compose_services(project_dir: str) -> dict[str, str] | None:
                 "docker",
                 "compose",
                 "--profile",
-                "core",
+                profile,
                 "ps",
                 "-a",
                 "--format",
@@ -374,6 +391,58 @@ def run(args: argparse.Namespace) -> int:
     )
 
     # ------------------------------------------------------------------
+    heading("7. Security headers (PR1-M10)")
+    report.check(
+        "API responses carry nosniff, DENY framing and a CSP",
+        live.headers.get("x-content-type-options") == "nosniff"
+        and live.headers.get("x-frame-options") == "DENY"
+        and "default-src 'none'" in live.headers.get("content-security-policy", ""),
+        live.headers.get("content-security-policy", "no CSP"),
+    )
+    home = probe(f"{args.web}/", timeout)
+    web_csp = home.headers.get("content-security-policy", "")
+    report.check(
+        "web pages carry a CSP with frame-ancestors 'none' and nosniff",
+        "frame-ancestors 'none'" in web_csp
+        and "object-src 'none'" in web_csp
+        and home.headers.get("x-content-type-options") == "nosniff",
+        web_csp or "no CSP",
+    )
+
+    # ------------------------------------------------------------------
+    fabric_enabled = isinstance(info.body, dict) and info.body.get("fabricEnabled") is True
+    heading("8. Fabric network and anchor worker (PR1-M7..M9)")
+    if not (fabric_enabled or args.fabric):
+        report.info("Fabric is disabled (FABRIC_ENABLED=false); network checks skipped")
+    else:
+        fabric_state = compose_services(project_dir, profile="fabric")
+        if fabric_state is None:
+            report.check("docker compose (fabric profile) reachable", False)
+        else:
+            for name in FABRIC_SERVICES:
+                state = fabric_state.get(name)
+                up = state is not None and state.startswith("Up") and "unhealthy" not in state
+                report.check(f"service '{name}' is up", up, state or "not found")
+            crypto = fabric_state.get("fabric-crypto-init", "")
+            report.check(
+                "fabric-crypto-init completed", crypto.startswith("Exited (0)"), crypto or "missing"
+            )
+        fabric = next(
+            (
+                c
+                for c in (_get(ready.body, "checks") or [])
+                if isinstance(c, dict) and c.get("name") == "blockchain_fabric"
+            ),
+            None,
+        )
+        detail = str(fabric.get("detail", "")) if isinstance(fabric, dict) else ""
+        report.check(
+            "the gateway adapter reads the deployed landregistry contract",
+            isinstance(fabric, dict) and fabric.get("status") == "up",
+            detail or "no blockchain_fabric check",
+        )
+
+    # ------------------------------------------------------------------
     print()
     print(_c("90", "=" * 60))
     if not report.failures:
@@ -407,6 +476,11 @@ def main(argv: list[str] | None = None) -> int:
         "--objectstore-admin", default="http://localhost:9333", help="object store master URL"
     )
     parser.add_argument("--timeout", default=30, type=float, help="per-request timeout in seconds")
+    parser.add_argument(
+        "--fabric",
+        action="store_true",
+        help="check the Fabric network and anchor worker even if the API reports Fabric disabled",
+    )
     args = parser.parse_args(argv)
     for name in ("api", "web", "keycloak_mgmt", "objectstore_admin"):
         setattr(args, name, getattr(args, name).rstrip("/"))

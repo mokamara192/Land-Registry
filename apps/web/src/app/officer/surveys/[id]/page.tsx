@@ -140,7 +140,7 @@ export default async function SurveyReviewPage({
           <span>{validation.hasConflicts ? 'Conflicts with an active parcel' : 'No parcel conflict'}</span>
         </div>
         {validation.failure !== null ? (
-          <p className="notice notice--error">
+          <p className="notice notice--error" role="note">
             {validation.failure.code}: {validation.failure.message}
           </p>
         ) : null}

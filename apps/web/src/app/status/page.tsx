@@ -39,7 +39,7 @@ export default async function StatusPage() {
         <h2>Readiness</h2>
 
         {!readiness.ok ? (
-          <div className="notice notice--error">
+          <div className="notice notice--error" role="alert">
             <strong>Cannot reach the API.</strong> {readiness.error} Start the stack with{' '}
             <code>docker compose --profile core up -d</code> and reload this page.
           </div>

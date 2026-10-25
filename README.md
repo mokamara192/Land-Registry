@@ -70,7 +70,7 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M7 | Blockchain | **COMPLETE** — real **development** Hyperledger Fabric 2.5 network (two synthetic orgs, single Raft orderer, `landchannel`; not a production topology), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), hash-only registration anchors with a durable worker, reconciliation and verification; evidence in [`PR1-M7-COMPLETION.md`](docs/prototype/PR1-M7-COMPLETION.md). No certificate, QR or transfer |
 | PR1-M8 | Certificates & verification | **PR1-M8 — COMPLETE** — prototype certificates (immutable snapshot, WeasyPrint PDF, SHA-256 of the exact bytes committed to Fabric by `landregistry` 1.1.0, `ISSUED` only after ledger confirmation), QR to a public `/verify` page with masked owner name, PDF file check, administrator-only revocation (ADR-0016, Accepted); workflow in [`PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md), evidence in [`PR1-M8-COMPLETION.md`](docs/prototype/PR1-M8-COMPLETION.md). No transfer |
 | PR1-M9 | Ownership transfer | **PR1-M9 — COMPLETE** — current owner → one transferee (whole `FREEHOLD_SOLE` 1/1), officer review/approve/reject, ownership closed historically and a new interest opened atomically, previous certificate SUPERSEDED, hash-only transfer anchor on Fabric (`landregistry` 1.2.0, seq 3), replacement certificate issued after the transfer verifies MATCH (ADR-0017, Accepted; S-11 narrowed to one sole owner → one transferee, whole share); workflow in [`PR1-M9-WORKFLOW.md`](docs/prototype/PR1-M9-WORKFLOW.md), evidence in [`PR1-M9-COMPLETION.md`](docs/prototype/PR1-M9-COMPLETION.md). Not a legal conveyance (LEGAL VALIDATION REQUIRED) |
-| PR1-M10 | Testing & demo readiness | Not started |
+| PR1-M10 | Testing, security hardening, demo readiness & release preparation | **IMPLEMENTED — awaiting approval** (release candidate **PR1-RC1**). Release checklist [`PR1-M10-RELEASE-CHECKLIST.md`](docs/prototype/PR1-M10-RELEASE-CHECKLIST.md), limitations [`PR1-LIMITATIONS.md`](docs/prototype/PR1-LIMITATIONS.md), manifest [`PR1-RC1-MANIFEST.md`](docs/prototype/PR1-RC1-MANIFEST.md), evidence [`PR1-M10-COMPLETION.md`](docs/prototype/PR1-M10-COMPLETION.md). Demo ready is **not** production ready |
 
 Implemented so far: the development stack and health checks (M1), authentication and
 role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundation, the
@@ -103,9 +103,12 @@ Copy-Item .env.example .env
 #    `db-migrate` and `db-seed` are one-shot compose services; API waits for migration.
 docker compose --profile core up -d --build
 
-# 3. Verify end to end (expects 30 checks passed). Cross-platform: needs Python 3.10+,
-#    not PowerShell. Without pnpm: python3 infrastructure/scripts/health_check.py
+# 3. Verify end to end. Cross-platform: needs Python 3.10+, not PowerShell.
+#    Without pnpm: python3 infrastructure/scripts/health_check.py
 pnpm health
+
+# 4. Release verification (PR1-M10, non-destructive; results outside the repository)
+python infrastructure/scripts/release_verify.py --results <dir outside the repo>
 ```
 
 | URL | What |

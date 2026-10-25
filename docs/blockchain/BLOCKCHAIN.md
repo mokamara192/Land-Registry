@@ -239,3 +239,24 @@ LEGAL VALIDATION REQUIRED: the evidential effect of a certificate ledger record.
 under 1.2.0 (`TestM7M8RegressionAfterUpgrade` in
 `tests/integration/test_m9_fabric_transfers.py`). Real-network scenarios:
 `fabric_scenarios.py m9`.
+
+## 10. Release validation (PR1-M10, PR1-RC1)
+
+No chaincode change: `landregistry` stays 1.2.0, sequence 3. The gateway adapter is
+rebuilt as **0.3.1** for a patch-level dependency fix only (`@grpc/grpc-js` 1.14.0 →
+1.14.6; no code change, its unit tests run in the image build).
+
+| Proof | How |
+|---|---|
+| Every anchored record verifies | `python -m app.ops.ledger_scan`: each registration (`verify_parcel`), certificate (`verify_certificate`, including the stored PDF bytes) and approved transfer (`verify_transfer`) against the live ledger, `record_audit=False`. Totals per type; any `MISMATCH`, `ANCHOR_NOT_FOUND`, unreadable ledger or file fails |
+| Persistence | the scan before and after restarting orderer, peers, adapter, worker and API, and after the CouchDB credential rotation: identical totals, ledger height kept |
+| Bootstrap idempotency | `fabric_network.py bootstrap` re-run on the live network: channel kept, nothing re-approved or re-committed, same package id, height not reset. M10 found that a re-run immediately after Compose re-created the peers failed: the membership check met a peer that was still starting (connection refused), the script then tried to join, and the peer answered "ledger already exists". `create-channel.sh` now waits until each peer answers before deciding and treats an existing channel ledger as joined |
+| Public `UNAVAILABLE` | `fabric_scenarios.py m10`: a genuine ISSUED certificate reads `UNAVAILABLE` (never `INVALID`) while the ledger is down, `VALID` after |
+| Credential rotation | `FABRIC_COUCHDB_PASSWORD` rotated; old value refused by both state databases |
+
+`fabric_network.py` now resolves container ids through Compose instead of fixed names, so
+it also works under another project name or a compose override.
+
+**Not proven, and not claimed:** production Fabric disaster recovery, multi-orderer high
+availability, HSM-backed identity recovery, ledger backup and restore. PR1 runs one
+development network with a single orderer and cryptogen identities.

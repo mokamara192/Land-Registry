@@ -16,7 +16,10 @@ dependencies = [
     "httpx==0.28.1",
     "pyjwt[crypto]==2.15.1",
     "boto3==1.42.7",
-    "python-multipart==0.0.20",
+    # 0.0.31 (PR1-M10): fixes PYSEC-2026-1852/3036/3037/3038/3039/3040 (multipart DoS,
+    # form-field smuggling, path traversal); it parses every upload, including the public
+    # PDF check.
+    "python-multipart==0.0.31",
     # PR1-M8 prototype certificates (ADR-0007, ADR-0016): HTML/CSS -> PDF and QR.
     "weasyprint==70.0",
     "pillow==13.0.0",

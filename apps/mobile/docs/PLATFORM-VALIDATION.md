@@ -9,7 +9,15 @@ in code and configuration, and anything not exercised on iOS is labelled
 > No feature may be represented as validated on a platform until it has actually been
 > built and run there. Nothing in this document claims native validation has occurred.
 
-Last updated: 2026-10-24 (PR1-M9 citizen transfer section — shared-code gates passed; native validation still pending)
+Last updated: 2026-10-25 (PR1-M10 release candidate PR1-RC1 — status unchanged; native validation still pending)
+
+> **PR1-M10:** the validation machine has no Android SDK, emulator, connected device or
+> `adb`, and no macOS/Xcode (a JDK is installed; `ANDROID_HOME` unset). No APK/AAB or iOS
+> build was produced; nothing ran on hardware. Verified in M10: TypeScript, ESLint and
+> Jest (shared code), and the Metro **release** bundles for Android and iOS (JS only; not
+> native validation). The field workflow's server contract (assignment list, idempotent
+> point sync, photo upload, lost-acknowledgement replay, submit) was exercised over HTTP by
+> `tests/integration/test_m10_release_vertical.py`. Both platforms remain PENDING.
 
 ---
 

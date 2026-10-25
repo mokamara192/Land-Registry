@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import html
+import threading
 from typing import Any
 
 import qrcode
@@ -235,12 +236,21 @@ def render_html(snapshot: dict[str, Any]) -> str:
 </html>"""
 
 
+#: WeasyPrint drives Pango/HarfBuzz/cairo-like native code through cffi and is not
+#: safe to run in several threads at once: concurrent issuances (two requests, or a
+#: request and the worker in one process) crashed the interpreter with a segmentation
+#: fault during PR1-M10 regression. Rendering is therefore serialised per process.
+#: It only affects ordering; each render is still off the event loop.
+_RENDER_LOCK = threading.Lock()
+
+
 def render_pdf(snapshot: dict[str, Any]) -> bytes:
     """Render the final PDF bytes. CPU-bound: call through ``asyncio.to_thread``."""
     from weasyprint import HTML  # imported lazily: heavy native dependency
 
     try:
-        pdf = HTML(string=render_html(snapshot)).write_pdf()
+        with _RENDER_LOCK:
+            pdf = HTML(string=render_html(snapshot)).write_pdf()
     except RenderError:
         raise
     except Exception as exc:  # pragma: no cover - native renderer failure

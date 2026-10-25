@@ -2,7 +2,9 @@
 # SL-DLRBVP API — FastAPI
 # PROTOTYPE image. Development configuration; not hardened for production.
 # ---------------------------------------------------------------------------
-FROM python:3.13-slim AS base
+# Pinned by digest (PR1-M10, reproducible builds). Python 3.13.16. Update the tag AND
+# digest together, deliberately, and re-run the API gates.
+FROM python:3.13-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

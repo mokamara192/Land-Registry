@@ -155,7 +155,8 @@ services:
   # infrastructure/docker/keycloak/README.md
   # ---------------------------------------------------------------------------
   keycloak-init:
-    image: python:3.13-slim
+    # Pinned by digest (PR1-M10), same base as the API image.
+    image: python:3.13-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f
     container_name: sl-dlrbvp-keycloak-init
     profiles: ['core']
     restart: 'no'
@@ -187,7 +188,7 @@ services:
   #   docker compose --profile core run --rm keycloak-diagnose
   # ---------------------------------------------------------------------------
   keycloak-diagnose:
-    image: python:3.13-slim
+    image: python:3.13-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f
     profiles: ['tools']
     restart: 'no'
     working_dir: /provision
@@ -631,7 +632,9 @@ services:
     build:
       context: ./blockchain/gateway
       dockerfile: Dockerfile
-    image: sl-dlrbvp/fabric-gateway-adapter:0.3.0
+    # 0.3.1 (PR1-M10): @grpc/grpc-js 1.14.0 -> 1.14.6 (GHSA-5375-pq7m-f5r2,
+    # GHSA-99f4-grh7-6pcq, GHSA-m9gg-hp2v-232j, GHSA-f596-whhp-79r4). No code change.
+    image: sl-dlrbvp/fabric-gateway-adapter:0.3.1
     container_name: sl-dlrbvp-fabric-gateway
     profiles: ['fabric']
     <<: [*restart-policy, *default-logging]

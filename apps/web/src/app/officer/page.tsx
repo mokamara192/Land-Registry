@@ -44,7 +44,7 @@ export default async function OfficerPage() {
             <p className="notice">{scope.data.note}</p>
           </>
         ) : (
-          <div className="notice notice--error">
+          <div className="notice notice--error" role="alert">
             <strong>The API refused or could not be reached.</strong> {scope.error}
           </div>
         )}
