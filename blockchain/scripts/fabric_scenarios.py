@@ -5,6 +5,7 @@
     python blockchain/scripts/fabric_scenarios.py restart
     python blockchain/scripts/fabric_scenarios.py all
     python blockchain/scripts/fabric_scenarios.py m8      # PR1-M8 certificate outage + restart
+    python blockchain/scripts/fabric_scenarios.py m9      # PR1-M9 transfer outage + restart
 
 Requires the core and fabric profiles to be running (`fabric_network.py
 bootstrap`, then `docker compose --profile core up -d`). Each phase runs
@@ -98,11 +99,42 @@ def certificate_restart(results: pathlib.Path) -> bool:
     return phase("cert-crash-after", results, "m8") == 0
 
 
+def transfer_outage(results: pathlib.Path) -> bool:
+    """PR1-M9: an approved transfer survives a ledger outage; a second is approved during it."""
+    if phase("xfer-outage-prep", results, "m9") != 0:
+        print("xfer-outage-prep failed; the ledger is NOT stopped", flush=True)
+        return False
+    sh("docker", "compose", "--profile", "fabric", "stop", *LEDGER)
+    try:
+        ok = phase("xfer-outage-before", results, "m9") == 0
+    finally:
+        sh("docker", "compose", "--profile", "fabric", "start", *LEDGER)
+    time.sleep(10)
+    return phase("xfer-outage-after", results, "m9") == 0 and ok
+
+
+def transfer_restart(results: pathlib.Path) -> bool:
+    """PR1-M9: a worker crash after a real AnchorOwnershipTransfer commit is reconciled."""
+    if phase("xfer-crash-before", results, "m9") != 0:
+        return False
+    return phase("xfer-crash-after", results, "m9") == 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument(
         "scenario",
-        choices=["outage", "restart", "all", "certificate-outage", "certificate-restart", "m8"],
+        choices=[
+            "outage",
+            "restart",
+            "all",
+            "certificate-outage",
+            "certificate-restart",
+            "m8",
+            "transfer-outage",
+            "transfer-restart",
+            "m9",
+        ],
     )
     parser.add_argument("--results", default=str(ROOT / ".m7-results"))
     args = parser.parse_args()
@@ -116,6 +148,10 @@ def main() -> None:
         outcomes["certificate-outage"] = certificate_outage(results)
     if args.scenario in ("certificate-restart", "m8"):
         outcomes["certificate-restart"] = certificate_restart(results)
+    if args.scenario in ("transfer-outage", "m9"):
+        outcomes["transfer-outage"] = transfer_outage(results)
+    if args.scenario in ("transfer-restart", "m9"):
+        outcomes["transfer-restart"] = transfer_restart(results)
     for name, ok in outcomes.items():
         print(f"SCENARIO {name}: {'PASSED' if ok else 'FAILED'}", flush=True)
     sys.exit(0 if all(outcomes.values()) else 1)

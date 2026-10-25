@@ -241,7 +241,30 @@ export default async function CertificatePage({
       {c.status === 'SUPERSEDED' ? (
         <div className="notice notice--error" role="note">
           <strong>This certificate was SUPERSEDED on {formatDateTime(c.supersededAt)}.</strong>{' '}
-          It must not be relied on.
+          It must not be relied on. Its PDF and snapshot are preserved unchanged.{' '}
+          {c.supersededByCertificateId !== null ? (
+            <Link href={`/officer/certificates/${c.supersededByCertificateId}` as Route}>
+              Open the replacement certificate
+            </Link>
+          ) : (
+            'The replacement certificate is not issued yet.'
+          )}
+        </div>
+      ) : null}
+      {c.transferId !== null ? (
+        <div className="notice" role="note">
+          Replacement certificate following ownership transfer{' '}
+          <Link href={`/officer/transfers/${c.transferId}` as Route}>(open the transfer)</Link>
+          {c.supersedesCertificateId !== null ? (
+            <>
+              {' '}
+              · replaces{' '}
+              <Link href={`/officer/certificates/${c.supersedesCertificateId}` as Route}>
+                the superseded certificate
+              </Link>
+            </>
+          ) : null}
+          .
         </div>
       ) : null}
       {c.status === 'FAILED' ? (

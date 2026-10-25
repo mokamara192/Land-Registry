@@ -110,6 +110,7 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "ownership:register",
         "certificate:issue",
         "transfer:approve",
+        "transfer:review",
         "survey:assign",
         "survey:capture",
         "user:manage",
@@ -132,6 +133,8 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "parcel:register",
         "certificate:issue",
         "transfer:approve",
+        "transfer:review",
+        "transfer:request",
         "user:manage",
         "role:manage",
         "audit:view_national",
@@ -169,6 +172,10 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         # PR1-M8: read-only for certificates
         "certificate:issue",
         "certificate:revoke",
+        # PR1-M9: may not review, approve or request ownership transfers
+        "transfer:review",
+        "transfer:approve",
+        "transfer:request",
     },
     "national_admin": {
         # A national administrator configures the system; they do not perform
@@ -177,6 +184,9 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "survey:submit",
         "application:approve",
         "certificate:issue",
+        # PR1-M9: views transfers nationally, never decides one
+        "transfer:review",
+        "transfer:approve",
     },
 }
 

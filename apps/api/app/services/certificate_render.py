@@ -12,8 +12,11 @@ It carries no government name, crest, seal or signature, and states
 diagonal watermark on the page. LEGAL VALIDATION REQUIRED: the format,
 issuing authority, signatures, stamps and evidential effect of any real title.
 
-Template version ``pr1-certificate-v1``. Changing the layout is a new template
-version; old certificates keep their stored bytes and are never re-rendered.
+Template versions ``pr1-certificate-v1`` (M8, unchanged) and
+``pr1-certificate-v2`` (PR1-M9 replacement certificates: adds the transfer
+reference, its effective date and the superseded certificate number). Changing
+the layout is a new template version; old certificates keep their stored bytes
+and are never re-rendered.
 """
 
 from __future__ import annotations
@@ -26,7 +29,15 @@ import qrcode
 import qrcode.constants
 import qrcode.image.svg
 
-from app.blockchain.certificate_canonical import PROTOTYPE_NOTICE, TEMPLATE_VERSION
+from app.blockchain.certificate_canonical import (
+    PROTOTYPE_NOTICE,
+    TEMPLATE_VERSION,
+    TEMPLATE_VERSION_V2,
+)
+
+#: Template versions this renderer can produce. v1 is the M8 layout, unchanged;
+#: v2 (PR1-M9) adds the ownership-transfer block of a replacement certificate.
+SUPPORTED_TEMPLATES = (TEMPLATE_VERSION, TEMPLATE_VERSION_V2)
 
 #: A rendered certificate larger than this is refused (it would also exceed the
 #: public PDF-check upload cap). Real renders are well under 200 KB.
@@ -83,7 +94,7 @@ CSS = """
   size: A4;
   margin: 16mm 16mm 18mm 16mm;
   @bottom-center {
-    content: "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE · Template pr1-certificate-v1";
+    content: "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE · Template __TEMPLATE__";
     font-size: 7.5pt; color: #8a1c1c;
   }
 }
@@ -119,10 +130,34 @@ h2 { font-size: 11pt; margin: 4mm 0 1.5mm 0; color: #3c4a5a; }
 """
 
 
+def _transfer_rows(snapshot: dict[str, Any]) -> str:
+    """Template v2 only: the ownership transfer this replacement certificate follows."""
+    transfer = snapshot.get("transfer")
+    if not isinstance(transfer, dict):
+        return ""
+    previous = transfer.get("previousCertificateNumber")
+    previous_row = (
+        f"<tr><th scope='row'>Replaces certificate</th><td>{_e(previous)} "
+        f"<span class='small'>(now superseded)</span></td></tr>"
+        if previous
+        else ""
+    )
+    return (
+        f"<tr><th scope='row'>Ownership transfer</th><td>{_e(transfer['transferRef'])} "
+        f"<span class='small'>(prototype transfer record)</span></td></tr>"
+        f"<tr><th scope='row'>Transfer effective date</th>"
+        f"<td>{_e(transfer['effectiveDate'])}</td></tr>"
+        f"{previous_row}"
+    )
+
+
 def render_html(snapshot: dict[str, Any]) -> str:
     """HTML for the certificate, from the frozen snapshot only."""
-    if snapshot.get("templateVersion") != TEMPLATE_VERSION:
+    template = snapshot.get("templateVersion")
+    if template not in SUPPORTED_TEMPLATES:
         raise RenderError("snapshot was prepared for a different template version")
+    if (template == TEMPLATE_VERSION_V2) != isinstance(snapshot.get("transfer"), dict):
+        raise RenderError("snapshot transfer block does not match its template version")
     owners = snapshot.get("owners") or []
     owner_rows = "".join(
         f"<tr><th scope='row'>Owner of record</th><td>{_e(o['displayName'])} "
@@ -142,8 +177,8 @@ def render_html(snapshot: dict[str, Any]) -> str:
 <title>Prototype certificate {_e(snapshot["certificateNumber"])}</title>
 <meta name="author" content="{_e(snapshot["issuingAuthority"])}">
 <meta name="description" content="{_e(PROTOTYPE_NOTICE)}">
-<meta name="generator" content="SL-DLRBVP PR1 {TEMPLATE_VERSION}">
-<style>{CSS}</style>
+<meta name="generator" content="SL-DLRBVP PR1 {template}">
+<style>{CSS.replace("__TEMPLATE__", str(template))}</style>
 </head>
 <body>
 <div class="watermark">PROTOTYPE · NOT A TITLE</div>
@@ -163,7 +198,7 @@ def render_html(snapshot: dict[str, Any]) -> str:
           <span class="small">(measured in EPSG:{_e(snapshot["measurementSrid"])})</span></td></tr>
     <tr><th scope="row">Land use / tenure</th>
         <td>{_e(_readable(snapshot.get("landUse")))} / {_e(_readable(snapshot.get("tenureType")))}</td></tr>
-    <tr><th scope="row">Registration date</th><td>{_e(snapshot["registrationDate"])}</td></tr>
+    <tr><th scope="row">Registration date</th><td>{_e(snapshot["registrationDate"])}</td></tr>{_transfer_rows(snapshot)}
     <tr><th scope="row">Certificate date (UTC)</th><td>{_e(generated[:10])}
         <span class="small">generated {_e(generated)}</span></td></tr>
     <tr><th scope="row">Issuing authority</th><td>{_e(snapshot["issuingAuthority"])}</td></tr>

@@ -1,4 +1,5 @@
 import { CERTIFICATE_OUTCOME_TEXT } from '@/lib/certificates/outcomes';
+import { TRANSFER_OUTCOME_TEXT } from '@/lib/transfers/outcomes';
 
 /**
  * Fixed wording for officer action outcome codes (PR1-M6).
@@ -60,6 +61,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   // PR1-M8 certificate codes. Spread last but with no overlapping keys, so the
   // existing M6/M7 wording above is unchanged.
   ...CERTIFICATE_OUTCOME_TEXT,
+  // PR1-M9 transfer codes (no overlapping keys either).
+  ...TRANSFER_OUTCOME_TEXT,
 };
 
 export function outcomeText(code: string): string {

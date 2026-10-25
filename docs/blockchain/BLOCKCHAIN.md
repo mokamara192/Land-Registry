@@ -2,7 +2,8 @@
 
 **Status:** Implemented in PR1-M7 (registration anchoring). Certificate anchoring and
 revocation (PR1-M8, §8): **PR1-M8 — COMPLETE**.
-Transfer anchoring is PR1-M9.
+Transfer anchoring and certificate supersession (PR1-M9, §9): **PR1-M9 — COMPLETE**
+(ADR-0017, Accepted).
 **Platform:** Hyperledger Fabric 2.5 LTS (permissioned) · **Decisions:** ADR-0003,
 ADR-0007, ADR-0015 (gateway adapter — Accepted), ADR-0016 (certificates — Accepted)
 
@@ -52,10 +53,11 @@ Prototype National Land Authority (NLAMSP)     Prototype District Land Authority
 
 OrdererMSP: orderer.sl-dlrbvp.local   single Raft node, channel participation API
 Channel:    landchannel               members NLAMSP, DLAMSP
-Chaincode:  landregistry 1.1.0        chaincode-as-a-service (fabric-chaincode container);
-                                      M7 ran 1.0.0 at sequence 1, M8 upgrades to sequence 2
+Chaincode:  landregistry 1.2.0        chaincode-as-a-service (fabric-chaincode container);
+                                      M7 ran 1.0.0 at sequence 1, M8 1.1.0 at sequence 2,
+                                      M9 upgrades to 1.2.0 at sequence 3
 Endorsement: AND('NLAMSP.peer','DLAMSP.peer')
-Client:     internal adapter 0.2.0 (fabric-gateway, official @hyperledger/fabric-gateway)
+Client:     internal adapter 0.3.0 (fabric-gateway, official @hyperledger/fabric-gateway)
             identity User1@nla (NLAMSP client), used only by the adapter
 ```
 
@@ -161,7 +163,7 @@ never "repaired". Certificate verification (PR1-M8) is in §8.
 | `registerParcel` + `registerOwnership` | One `AnchorRegistration` with geometry + ownership commitments | One registration decision is one atomic fact; avoids partial anchoring |
 | Idempotency on `correlationId` | Idempotency on the business key `anchorId` | Survives retries with new correlation IDs |
 | `hash_version` | `anchorSchema` (`sl-dlrbvp/registration-anchor/v1`) | Same purpose; versioned per document |
-| Certificate / transfer functions | Certificates in 1.1.0 (PR1-M8, §8); transfer not implemented | PR1-M9 scope |
+| Certificate / transfer functions | Certificates in 1.1.0 (PR1-M8, §8); transfers and supersession in 1.2.0 (PR1-M9, §9) | ADR-0016, ADR-0017 (both Accepted) |
 | `parcels.record_hash` anchored by the certificate (ADR-0007) | Certificate commitment references the M7 registration anchor and commits the SHA-256 of the exact PDF bytes | ADR-0016 |
 
 ---
@@ -214,3 +216,26 @@ logic is added (ADR-0015 boundaries hold).
 
 Development topology only: single orderer, cryptogen identities, no production CA or HSM.
 LEGAL VALIDATION REQUIRED: the evidential effect of a certificate ledger record.
+
+## 9. Ownership transfer anchoring (PR1-M9)
+
+> A transfer record is integrity evidence for a prototype transfer approved in PostgreSQL.
+> It is not a conveyance. LEGAL VALIDATION REQUIRED. ADR-0017 (Accepted).
+
+| Item | M9 behaviour |
+|---|---|
+| Chaincode | `landregistry` **1.2.0**, sequence 3, both orgs approved, ledger kept. Adds `AnchorOwnershipTransfer`, `GetOwnershipTransfer`, `VerifyOwnershipTransfer`, `GetParcelOwnershipChain`; `GetCertificate`/`VerifyCertificate` report supersession. M7 and M8 functions unchanged |
+| Business key | `xfer:v1:<transfer_id>`; schema `sl-dlrbvp/transfer-anchor/v1` ([TRANSFER-CANONICAL-PAYLOAD.md](TRANSFER-CANONICAL-PAYLOAD.md)) |
+| Record | Opaque references and SHA-256 commitments only (registration anchor, previous/new ownership state refs, previous certificate key, decision ref, ownership-state hash, payload hash, approval time) |
+| Guards | Write-once; conflict never overwritten; a state has at most one successor (`SL_TRANSFER_STALE`); previous certificate must be active; replacement `IssueCertificate` needs the transfer-created, still-current state ([TRANSFER-FABRIC-CONTRACT.md](TRANSFER-FABRIC-CONTRACT.md)) |
+| Adapter | 0.3.0: allow-lists and argument counts for the new functions; `SL_TRANSFER_CONFLICT`/`SL_TRANSFER_STALE` → `ANCHOR_CONFLICT`, `SL_TRANSFER_CERTIFICATE_INVALID`/`SL_CERTIFICATE_STATE_NOT_CURRENT` → `CHAINCODE_VALIDATION` (non-retryable) |
+| Delivery | Same worker, leases and reconcile-first model; attempts in `blockchain_transactions.transfer_anchor_id` ([TRANSFER-RECONCILIATION.md](TRANSFER-RECONCILIATION.md)) |
+| Verification | `MATCH` / `MISMATCH` / `NOT_ANCHORED` / `ANCHOR_NOT_FOUND` / `LEDGER_UNAVAILABLE` |
+
+### 9.1 Lifecycle upgrade (1.1.0 / seq 2 → 1.2.0 / seq 3)
+
+`python blockchain/scripts/fabric_network.py upgrade` — non-destructive, as §8.1. The
+1.2.0 code is a superset of 1.1.0. Existing registration anchors and certificates verify
+under 1.2.0 (`TestM7M8RegressionAfterUpgrade` in
+`tests/integration/test_m9_fabric_transfers.py`). Real-network scenarios:
+`fabric_scenarios.py m9`.

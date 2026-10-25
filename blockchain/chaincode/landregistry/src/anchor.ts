@@ -79,7 +79,12 @@ export type ChaincodeErrorCode =
   | 'SL_CERTIFICATE_NOT_FOUND'
   | 'SL_PARCEL_CERTIFICATE_ACTIVE'
   | 'SL_REGISTRATION_ANCHOR_MISSING'
-  | 'SL_REGISTRATION_ANCHOR_MISMATCH';
+  | 'SL_REGISTRATION_ANCHOR_MISMATCH'
+  // PR1-M9 ownership transfers (transfer.ts, landregistry 1.2.0).
+  | 'SL_TRANSFER_CONFLICT'
+  | 'SL_TRANSFER_STALE'
+  | 'SL_TRANSFER_CERTIFICATE_INVALID'
+  | 'SL_CERTIFICATE_STATE_NOT_CURRENT';
 
 export class ChaincodeError extends Error {
   constructor(

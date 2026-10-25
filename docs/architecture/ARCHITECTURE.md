@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted), and PR1-M8 prototype certificates, QR, public verification and revocation (PR1-M8 — COMPLETE; ADR-0016, Accepted; see §8). Transfers remain deferred (M9).
+**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted), and PR1-M8 prototype certificates, QR, public verification and revocation (PR1-M8 — COMPLETE; ADR-0016, Accepted; see §8), and the PR1-M9 prototype ownership transfer with preserved history, a hash-only transfer anchor and certificate supersession (PR1-M9 — COMPLETE; ADR-0017, Accepted; see §9).
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -147,7 +147,8 @@ web /officer/parcels/<id> ─POST (Idempotency-Key)─► API POST /api/v1/parce
   4. private S3 bucket, HEAD size + sha256 metadata verified
   5. PENDING_ANCHOR + ISSUE commitment (sl-dlrbvp/certificate-anchor/v1, PENDING)
   6. reconcile-first delivery: inline (processNow) or anchor-worker
-       BlockchainGateway ─► adapter 0.2.0 ─► IssueCertificate (landregistry 1.1.0)
+       BlockchainGateway ─► adapter 0.2.0 ─► IssueCertificate (landregistry 1.1.0;
+       since PR1-M9 adapter 0.3.0 / landregistry 1.2.0, certificate functions unchanged)
   7. commit confirmed → commitment ANCHORED → certificate ISSUED (DB trigger enforces)
 ```
 
@@ -188,3 +189,35 @@ ADR-0010). Public and authenticated responses use separate Pydantic schemas.
   appended to the ledger; issuance records are never modified.
 - The Fabric topology remains development-only: no production HA orderer, no production CA
   or HSM.
+
+## 9. Ownership transfer (PR1-M9)
+
+> PROTOTYPE workflow record, **not** a legal conveyance. LEGAL VALIDATION REQUIRED.
+> Decision: ADR-0017 (Accepted). Detail: `docs/prototype/PR1-M9-WORKFLOW.md`.
+
+```
+citizen mobile ─► POST /api/v1/me/transfers (Idempotency-Key, expectedOwnershipStateRef)
+                    eligibility + stale check + one-active index → SUBMITTED
+web /officer/transfers/<id> ─► start-review ─► approve (Idempotency-Key, processNow)
+  1. ledger checks OUTSIDE any transaction: verify_parcel + previous transfer
+     (MISMATCH / ANCHOR_NOT_FOUND / NOT_ANCHORED block; LEDGER_UNAVAILABLE recorded)
+  2. ONE transaction: lock transfer + parcel, stale check, close old interest,
+     open new interest, decision, APPROVED, previous certificate SUPERSEDED,
+     transfer anchor PENDING (sl-dlrbvp/transfer-anchor/v1), events, audit
+  3. reconcile-first delivery (inline or anchor-worker)
+       BlockchainGateway ─► adapter 0.3.0 ─► AnchorOwnershipTransfer (landregistry 1.2.0)
+  4. after ANCHORED + verify MATCH: replacement certificate through the §8 pipeline
+       (snapshot v2, template pr1-certificate-v2, key xfer-cert-<transfer>)
+  5. replacement ISSUED → successor link on the superseded certificate
+```
+
+- PostgreSQL remains the system of record. A ledger failure never restores the previous
+  owner, deletes the transfer, invents a transaction id or makes the replacement valid.
+- Interests are closed, never overwritten; database triggers bind every transfer-created or
+  transfer-closed interest to a transfer under review (`docs/database/OWNERSHIP-HISTORY.md`).
+- The worker pass is: registration anchors → transfer anchors → replacement preparation →
+  certificate commitments. It now needs S3 credentials.
+- The adapter stays thin (ADR-0015): allow-lists and argument counts for the four transfer
+  functions and classification of the new refusal codes only.
+- No public transfer, owner or parcel search; the public certificate view gains only the
+  successor certificate number on a SUPERSEDED certificate (ADR-0010).

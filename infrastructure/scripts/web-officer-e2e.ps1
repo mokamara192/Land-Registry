@@ -557,6 +557,81 @@ if ($final.Data.registeredParcelId) {
         ($after.pdfSha256 -eq $cert.pdfSha256 -and (@($after.history).eventType -contains 'ISSUED') -and (@($after.history).eventType -contains 'REVOKED'))
         try { $null = Send $admin 'GET' "$WebBaseUrl/api/auth/logout" } catch { }
     }
+
+    # -------------------------------------------------------------------------
+    Write-Heading '2c. PR1-M9 ownership transfer, supersession and replacement (real Fabric)'
+    # A fresh ISSUED certificate for the same parcel (the 2b one is revoked).
+    $reissue = Api $officerToken 'POST' "/api/v1/parcels/$parcelId/certificates" @{ processNow = $true } @{ 'Idempotency-Key' = "web-e2e-m9-cert-$([guid]::NewGuid())" }
+    Assert-Condition 'a current certificate is issued for the parcel before the transfer' ($reissue.Status -in 200, 201) "status=$($reissue.Status)"
+    $oldCertId = $reissue.Data.certificate.id
+    $oldIssued = $false
+    for ($i = 0; $i -lt 30 -and -not $oldIssued; $i++) {
+        $c = Api $officerToken 'GET' "/api/v1/certificates/$oldCertId"
+        if ($c.Status -eq 200 -and $c.Data.status -eq 'ISSUED') { $oldIssued = $true } else { Start-Sleep -Seconds 2 }
+    }
+    Assert-Condition 'that certificate is ISSUED' $oldIssued
+    $oldCert = (Api $officerToken 'GET' "/api/v1/certificates/$oldCertId").Data
+    $recipientCode = (Api $otherToken 'GET' '/api/v1/me/transfer-recipient-code').Data.recipientCode
+    Assert-Condition 'the recipient has an opaque recipient code' ($recipientCode -match '^RCP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$') "code=$recipientCode"
+    $holdings = Api $citizenToken 'GET' '/api/v1/me/parcels'
+    $held = @($holdings.Data.items) | Where-Object { $_.parcelId -eq $parcelId } | Select-Object -First 1
+    Assert-Condition 'the owner holds the parcel and may request a transfer' ($null -ne $held -and $held.canRequestTransfer -eq $true)
+    $requested = Api $citizenToken 'POST' '/api/v1/me/transfers' @{ parcelId = $parcelId; recipientCode = $recipientCode; expectedOwnershipStateRef = $held.ownershipStateRef; notes = 'Synthetic e2e transfer.' } @{ 'Idempotency-Key' = "web-e2e-m9-req-$([guid]::NewGuid())" }
+    Assert-Condition 'the owner submits a transfer request (201)' ($requested.Status -eq 201) "status=$($requested.Status)"
+    $transferId = $requested.Data.id
+    $transferRef = $requested.Data.transferRef
+    $stolen = Api $otherToken 'POST' '/api/v1/me/transfers' @{ parcelId = $parcelId; recipientCode = $recipientCode; expectedOwnershipStateRef = $held.ownershipStateRef } @{ 'Idempotency-Key' = "web-e2e-m9-bola-$([guid]::NewGuid())" }
+    Assert-Condition 'another citizen cannot transfer this parcel (403)' ($stolen.Status -eq 403) "status=$($stolen.Status)"
+    $tQueue = Send $officer 'GET' "$WebBaseUrl/officer/transfers"
+    Assert-Condition 'the officer transfer queue lists the request' ($tQueue.Status -eq 200 -and $tQueue.Body -like "*$transferRef*") "status=$($tQueue.Status)"
+    $tPath = "/officer/transfers/$transferId"
+    $tPage = Send $officer 'GET' "$WebBaseUrl$tPath"
+    $startT = Get-FormFields $tPage.Body 'START_REVIEW'
+    Assert-Condition 'the transfer workspace offers start-review' ($null -ne $startT)
+    $crossT = Post-Form $officer "$tPath/actions" $startT 'https://attacker.example'
+    Assert-Condition 'cross-site transfer form POST is refused (CSRF)' ($crossT.Status -eq 403) "status=$($crossT.Status)"
+    $startedT = Post-Form $officer "$tPath/actions" $startT
+    Assert-Condition 'start review through the portal' ((Get-Outcome $startedT) -eq 'result=transfer_review_started') (Get-Outcome $startedT)
+    $approveT = Get-FormFields (Send $officer 'GET' "$WebBaseUrl$tPath").Body 'APPROVE_TRANSFER'
+    Assert-Condition 'the approve form is offered under review' ($null -ne $approveT)
+    $approvedT = Post-Form $officer "$tPath/actions" $approveT
+    Assert-Condition 'approve the transfer through the portal' ((Get-Outcome $approvedT) -eq 'result=transfer_approved') (Get-Outcome $approvedT)
+    $done = $false
+    for ($i = 0; $i -lt 45 -and -not $done; $i++) {
+        $td = Api $officerToken 'GET' "/api/v1/officer/transfers/$transferId"
+        $live = @($td.Data.replacementCertificates) | Where-Object { $_.status -eq 'ISSUED' }
+        if ($td.Data.ledgerStatus -eq 'ANCHORED' -and $null -ne $live) { $done = $true }
+        elseif ($td.Data.allowedActions -contains 'ISSUE_REPLACEMENT') { $null = Post-Form $officer "$tPath/actions" @{ action = 'ISSUE_REPLACEMENT' }; Start-Sleep -Seconds 2 }
+        else { Start-Sleep -Seconds 2 }
+    }
+    Assert-Condition 'the transfer is ANCHORED and the replacement certificate ISSUED' $done
+    $td = (Api $officerToken 'GET' "/api/v1/officer/transfers/$transferId").Data
+    $newCert = @($td.replacementCertificates) | Where-Object { $_.status -eq 'ISSUED' } | Select-Object -First 1
+    Assert-Condition 'the transfer anchor has a real 64-hex Fabric tx ID and a block' `
+    ($td.anchor.fabricTxId -match '^[0-9a-f]{64}$' -and $null -ne $td.anchor.blockNumber) "tx=$($td.anchor.fabricTxId) block=$($td.anchor.blockNumber)"
+    Assert-Condition 'history kept: previous interest closed, new one current' `
+    (@(@($td.ownershipHistory) | Where-Object { -not $_.isCurrent }).Count -ge 1 -and @($td.currentOwnership).Count -eq 1 -and @($td.currentOwnership)[0].sourceEvent -eq 'TRANSFER') "closed=$(@(@($td.ownershipHistory) | Where-Object { -not $_.isCurrent }).Count) current=$(@($td.currentOwnership).Count) source=$(@($td.currentOwnership)[0].sourceEvent)"
+    $tHtml = Send $officer 'GET' "$WebBaseUrl$tPath"
+    Assert-Condition 'the workspace shows the tx ID, the history and the prototype notice, no JWT' `
+    ($tHtml.Body -like "*$($td.anchor.fabricTxId)*" -and $tHtml.Body -like '*Full ownership history*' -and $tHtml.Body -like '*NOT a legally binding*' -and -not (Has-Jwt $tHtml.Body))
+    $oldAfter = (Api $officerToken 'GET' "/api/v1/certificates/$oldCertId").Data
+    Assert-Condition 'the previous certificate is SUPERSEDED, linked, its PDF hash unchanged' `
+    ($oldAfter.status -eq 'SUPERSEDED' -and $oldAfter.supersededByCertificateId -eq $newCert.id -and $oldAfter.pdfSha256 -eq $oldCert.pdfSha256)
+    $oldPublic = Send (New-Session) 'GET' "$WebBaseUrl/verify/$($oldCert.publicVerificationId)"
+    Assert-Condition 'public page: old certificate SUPERSEDED, names the replacement number' `
+    ($oldPublic.Body -like '*SUPERSEDED*' -and $oldPublic.Body -like "*$($newCert.certificateNumber)*" -and $oldPublic.Body -notlike '*VALID prototype certificate*')
+    $newFull = (Api $officerToken 'GET' "/api/v1/certificates/$($newCert.id)").Data
+    $newPublic = Send (New-Session) 'GET' "$WebBaseUrl/verify/$($newFull.publicVerificationId)"
+    $newOwner = @($newFull.snapshot.owners)[0].displayName
+    Assert-Condition 'public page: replacement VALID with the new owner masked' `
+    ($newPublic.Body -like '*VALID prototype certificate*' -and $newPublic.Body -notlike "*$newOwner*")
+    $ownerAfter = @((Api $citizenToken 'GET' '/api/v1/me/parcels').Data.items) | Where-Object { $_.parcelId -eq $parcelId }
+    $recipientAfter = @((Api $otherToken 'GET' '/api/v1/me/parcels').Data.items) | Where-Object { $_.parcelId -eq $parcelId }
+    Assert-Condition 'the previous owner no longer holds the parcel; the new owner does' ($null -eq $ownerAfter -and $null -ne $recipientAfter)
+    $citizenTransfer = Api $otherToken 'GET' "/api/v1/me/transfers/$transferId"
+    Assert-Condition 'the new owner sees the approved transfer without ledger diagnostics' `
+    ($citizenTransfer.Status -eq 200 -and $citizenTransfer.Data.direction -eq 'INCOMING' -and $citizenTransfer.Raw -notlike "*$($td.anchor.fabricTxId)*")
+    Write-Host "        M9 evidence: transfer=$transferRef tx=$($td.anchor.fabricTxId) block=$($td.anchor.blockNumber) superseded=$($oldCert.certificateNumber) replacement=$($newCert.certificateNumber)" -ForegroundColor DarkGray
 }
 
 # -----------------------------------------------------------------------------

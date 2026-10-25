@@ -141,6 +141,12 @@ export interface CertificateDetail extends CertificateSummary {
   readonly revocationReason: string | null;
   readonly revokedBySubject: string | null;
   readonly supersededAt: string | null;
+  /** PR1-M9: the replacement certificate, once ISSUED (null while it is pending). */
+  readonly supersededByCertificateId: string | null;
+  /** PR1-M9: the certificate this replacement supersedes (null for an initial certificate). */
+  readonly supersedesCertificateId: string | null;
+  /** PR1-M9: the ownership transfer a replacement certificate follows. */
+  readonly transferId: string | null;
   readonly failedAt: string | null;
   readonly failureClass: string | null;
   readonly requestedBySubject: string;

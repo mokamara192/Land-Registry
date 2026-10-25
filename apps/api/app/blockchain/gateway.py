@@ -204,15 +204,79 @@ class LedgerCertificateRecord:
 
 @dataclass(frozen=True, slots=True)
 class LedgerCertificate:
-    """`GetCertificate`: the issuance record and, if any, the revocation record."""
+    """`GetCertificate`: the issuance record and, if any, the revocation record.
+
+    From landregistry 1.2.0 (PR1-M9) the ledger also reports the transfer that
+    superseded the certificate (``supersession``), written by
+    ``AnchorOwnershipTransfer``; earlier records simply have none.
+    """
 
     certificate_key: str
     issuance: LedgerCertificateRecord
     revocation: LedgerCertificateRecord | None
+    supersession: dict[str, Any] | None = None
 
     @property
     def revoked(self) -> bool:
         return self.revocation is not None
+
+    @property
+    def superseded_by_transfer_key(self) -> str | None:
+        if not self.supersession:
+            return None
+        value = self.supersession.get("transferKey")
+        return str(value) if value else None
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerTransfer:
+    """An ownership-transfer record as stored on the ledger (landregistry 1.2.0, PR1-M9)."""
+
+    transfer_key: str
+    tx_id: str
+    tx_timestamp: str
+    submitter_msp_id: str
+    raw: dict[str, Any]
+
+    @classmethod
+    def from_record(cls, record: Any) -> LedgerTransfer:
+        if not isinstance(record, dict):
+            raise GatewayError(
+                "INTERNAL_ERROR",
+                retryable=True,
+                submitted="NO",
+                detail="ledger returned a transfer record of unexpected shape",
+            )
+        try:
+            return cls(
+                transfer_key=str(record["transferKey"]),
+                tx_id=str(record["txId"]),
+                tx_timestamp=str(record["txTimestamp"]),
+                submitter_msp_id=str(record["submitterMspId"]),
+                raw=record,
+            )
+        except KeyError as exc:
+            raise GatewayError(
+                "INTERNAL_ERROR",
+                retryable=True,
+                submitted="NO",
+                detail="ledger returned a transfer record of unexpected shape",
+            ) from exc
+
+    def input_fields(self, fields: tuple[str, ...]) -> dict[str, str]:
+        return _record_fields(self.raw, fields)
+
+
+@dataclass(frozen=True, slots=True)
+class TransferSubmitResult:
+    """A committed, VALID AnchorOwnershipTransfer transaction."""
+
+    transaction_id: str
+    block_number: int | None
+    validation_code: str
+    #: ANCHORED | ALREADY_ANCHORED
+    outcome: str
+    record: LedgerTransfer
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +333,13 @@ class BlockchainGateway(Protocol):
     async def list_certificates(
         self, page_size: int, bookmark: str = ""
     ) -> tuple[list[dict[str, Any]], str]: ...
+
+    # -- PR1-M9 ownership transfers -------------------------------------------
+    async def get_transfer(self, transfer_key: str) -> LedgerTransfer | None: ...
+
+    async def submit_transfer(self, ledger_input_json: str) -> TransferSubmitResult: ...
+
+    async def ownership_chain(self, parcel_id: str) -> dict[str, Any]: ...
 
 
 def _to_int(value: Any) -> int | None:
@@ -335,6 +406,15 @@ class DisabledGateway:
     async def list_certificates(
         self, page_size: int, bookmark: str = ""
     ) -> tuple[list[dict[str, Any]], str]:
+        raise self._error()
+
+    async def get_transfer(self, transfer_key: str) -> LedgerTransfer | None:
+        raise self._error()
+
+    async def submit_transfer(self, ledger_input_json: str) -> TransferSubmitResult:
+        raise self._error()
+
+    async def ownership_chain(self, parcel_id: str) -> dict[str, Any]:
         raise self._error()
 
 
@@ -551,12 +631,14 @@ class FabricAdapterGateway:
         if not result.get("found"):
             return None
         revocation = result.get("revocation")
+        supersession = result.get("supersession")
         return LedgerCertificate(
             certificate_key=certificate_key,
             issuance=LedgerCertificateRecord.from_record(result.get("certificate")),
             revocation=(
                 LedgerCertificateRecord.from_record(revocation) if revocation is not None else None
             ),
+            supersession=supersession if isinstance(supersession, dict) else None,
         )
 
     async def submit_certificate(
@@ -613,6 +695,54 @@ class FabricAdapterGateway:
         result = await self._evaluate("ListCertificates", str(page_size), bookmark)
         records = [r for r in result.get("certificates") or [] if isinstance(r, dict)]
         return records, str(result.get("bookmark") or "")
+
+    # -- PR1-M9 ownership transfers -------------------------------------------
+    async def get_transfer(self, transfer_key: str) -> LedgerTransfer | None:
+        result = await self._evaluate("GetOwnershipTransfer", transfer_key)
+        if not result.get("found"):
+            return None
+        return LedgerTransfer.from_record(result.get("transfer"))
+
+    async def submit_transfer(self, ledger_input_json: str) -> TransferSubmitResult:
+        data = await self._request(
+            "POST",
+            "/v1/submit",
+            body={"function": "AnchorOwnershipTransfer", "args": [ledger_input_json]},
+            deadline_seconds=self.SUBMIT_TIMEOUT_SECONDS,
+            is_submit=True,
+        )
+        tx_id = str(data.get("transactionId") or "")
+        try:
+            result = json.loads(data["result"])
+            outcome = str(result["status"])
+            record = LedgerTransfer.from_record(result["transfer"])
+        except (KeyError, TypeError, ValueError, GatewayError) as exc:
+            # Committed VALID but unreadable result: reconcile, never guess.
+            raise GatewayError(
+                "UNKNOWN_OUTCOME",
+                retryable=True,
+                submitted="YES",
+                detail="committed transaction returned an unreadable result",
+                transaction_id=tx_id or None,
+            ) from exc
+        if outcome not in ("ANCHORED", "ALREADY_ANCHORED"):
+            raise GatewayError(
+                "UNKNOWN_OUTCOME",
+                retryable=True,
+                submitted="YES",
+                detail=f"unexpected chaincode status {outcome!r}",
+                transaction_id=tx_id or None,
+            )
+        return TransferSubmitResult(
+            transaction_id=tx_id,
+            block_number=_to_int(data.get("blockNumber")),
+            validation_code=str(data.get("validationCode") or ""),
+            outcome=outcome,
+            record=record,
+        )
+
+    async def ownership_chain(self, parcel_id: str) -> dict[str, Any]:
+        return await self._evaluate("GetParcelOwnershipChain", parcel_id)
 
 
 _gateway: BlockchainGateway | None = None

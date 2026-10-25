@@ -2,6 +2,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { OwnershipTable } from '@/components/officer/OwnershipTable';
 import {
   ApiRefusal,
   OutcomeNotice,
@@ -15,6 +16,7 @@ import { eligibilityProblemText } from '@/lib/certificates/outcomes';
 import type { ParcelCertificates } from '@/lib/certificates/types';
 import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
 import type { ParcelLedger, ParcelOwnership } from '@/lib/officer/types';
+import type { ParcelTransfers } from '@/lib/transfers/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -221,10 +223,11 @@ export default async function ParcelOwnershipPage({
   }
   await requireAnyRole(['land_officer', 'district_admin', 'national_admin'], `/officer/parcels/${id}`);
   const query = await searchParams;
-  const [result, ledger, certificates] = await Promise.all([
+  const [result, ledger, certificates, transfers] = await Promise.all([
     authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),
     authenticatedFetch<ParcelLedger>(`/api/v1/parcels/${id}/ledger`),
     authenticatedFetch<ParcelCertificates>(`/api/v1/parcels/${id}/certificates`),
+    authenticatedFetch<ParcelTransfers>(`/api/v1/parcels/${id}/transfers`),
   ]);
   if (!result.ok || result.data === null) {
     return (
@@ -301,6 +304,52 @@ export default async function ParcelOwnershipPage({
           <ApiRefusal status={certificates.status} message={certificates.error} />
         </div>
       )}
+
+      <div className="card" aria-labelledby="transfers-heading">
+        <h2 id="transfers-heading">Ownership transfers (PR1-M9)</h2>
+        {!transfers.ok || transfers.data === null ? (
+          <ApiRefusal status={transfers.status} message={transfers.error} />
+        ) : transfers.data.transfers.length === 0 ? (
+          <p className="muted">No ownership transfer has been requested for this parcel.</p>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Transfer</th>
+                <th scope="col">Status</th>
+                <th scope="col">From</th>
+                <th scope="col">To</th>
+                <th scope="col">Effective</th>
+                <th scope="col">Ledger</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transfers.data.transfers.map((tr) => (
+                <tr key={tr.id}>
+                  <td>
+                    <Link href={`/officer/transfers/${tr.id}` as Route}>{tr.transferRef}</Link>
+                  </td>
+                  <td>
+                    <StatusBadge status={tr.status} />
+                  </td>
+                  <td>{tr.transferorName}</td>
+                  <td>{tr.transfereeName}</td>
+                  <td className="numeric">{tr.effectiveDate ?? '—'}</td>
+                  <td>
+                    <StatusBadge status={tr.ledgerStatus} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {transfers.ok && transfers.data !== null ? (
+          <OwnershipTable
+            caption="Ownership chronology (oldest first; closed interests are kept)"
+            rows={transfers.data.ownershipHistory}
+          />
+        ) : null}
+      </div>
 
       <div className="card">
         <h2>Ownership interests</h2>

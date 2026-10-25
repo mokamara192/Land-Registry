@@ -32,6 +32,7 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 | [0014](ADR-0014-review-workflow-history-and-audit.md) | Review workflow history in `application_events`, domain audit in `audit_events` | Accepted (with the PR1-M6 registration boundaries) |
 | [0015](ADR-0015-fabric-gateway-adapter.md) | Internal Fabric Gateway adapter, chaincode-as-a-service and pinned Fabric stack | Accepted (Option A, with the PR1-M7 adapter boundaries) |
 | [0016](ADR-0016-prototype-certificates.md) | Prototype certificates: lifecycle, numbering, QR reference, ledger commitment and public verification | Accepted (PR1-M8, with the approved S-10 amendment) |
+| [0017](ADR-0017-ownership-transfer.md) | Prototype ownership transfer, history preservation and certificate supersession | Accepted (PR1-M9, with the approved S-11 narrowing) |
 
 ### Recorded limitations (not ADRs)
 

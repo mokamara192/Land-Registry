@@ -30,6 +30,15 @@ import {
   sameFields,
   validateCertificateKey,
 } from './certificate';
+import {
+  TRANSFER_EVENT_TYPES,
+  TRANSFER_INPUT_FIELDS,
+  TRANSFER_SCHEMA,
+  TransferInput,
+  TransferRecord,
+  parseTransferInput,
+  validateTransferKey,
+} from './transfer';
 
 /** Only the Prototype National Land Authority application identity may anchor. */
 export const ANCHOR_WRITER_MSPS = ['NLAMSP'] as const;
@@ -37,17 +46,32 @@ export const ANCHOR_WRITER_MSPS = ['NLAMSP'] as const;
 export const ANCHOR_READER_MSPS = ['NLAMSP', 'DLAMSP'] as const;
 
 export const CONTRACT_NAME = 'landregistry';
-export const CONTRACT_VERSION = '1.1.0';
+export const CONTRACT_VERSION = '1.2.0';
 export const REGISTRATION_ANCHORED_EVENT = 'RegistrationAnchored';
 export const CERTIFICATE_ISSUED_EVENT = 'CertificateIssued';
 export const CERTIFICATE_REVOKED_EVENT = 'CertificateRevoked';
+export const OWNERSHIP_TRANSFERRED_EVENT = 'OwnershipTransferred';
 
 const ANCHOR_KEY_TYPE = 'anchor';
 const PARCEL_INDEX_TYPE = 'parcelAnchor';
 const CERTIFICATE_KEY_TYPE = 'certificate';
 const CERTIFICATE_REVOCATION_KEY_TYPE = 'certificateRevocation';
 const PARCEL_CERTIFICATE_INDEX_TYPE = 'parcelCertificate';
+// PR1-M9 (1.2.0). All write-once; nothing is ever updated or deleted.
+const TRANSFER_KEY_TYPE = 'transfer';
+const PARCEL_TRANSFER_INDEX_TYPE = 'parcelTransfer';
+const OWNERSHIP_STATE_INDEX_TYPE = 'parcelOwnershipState';
+const OWNERSHIP_SUCCESSOR_TYPE = 'ownershipSuccessor';
+const CERTIFICATE_SUPERSESSION_KEY_TYPE = 'certificateSupersession';
 const MAX_PAGE_SIZE = 100;
+
+interface SupersessionRecord {
+  readonly docType: 'certificateSupersession';
+  readonly certificateKey: string;
+  readonly transferKey: string;
+  readonly txId: string;
+  readonly txTimestamp: string;
+}
 
 interface HistoryEntry {
   readonly txId: string;
@@ -64,6 +88,16 @@ function requireMsp(ctx: Context, allowed: readonly string[], action: string): v
 
 function decode(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('utf8');
+}
+
+function certificateStatus(
+  revocation: CertificateRevocationRecord | null,
+  supersession: SupersessionRecord | null,
+): 'REVOKED' | 'SUPERSEDED' | 'ISSUED' {
+  if (revocation) {
+    return 'REVOKED';
+  }
+  return supersession ? 'SUPERSEDED' : 'ISSUED';
 }
 
 function timestampToIso(ts: { seconds: unknown; nanos?: unknown } | undefined): string {
@@ -83,8 +117,9 @@ function timestampToIso(ts: { seconds: unknown; nanos?: unknown } | undefined): 
  * certificates against those registration anchors and records revocations.
  * Certificates are "PROTOTYPE - NOT A LEGALLY BINDING LAND TITLE"; an issuance
  * record proves only that the NLA application identity committed these hashes.
- * Transfers (M9) are not implemented; `eventType`, `issuanceContext` and the
- * parcel indexes are shaped so they can be added without redesigning the state.
+ * 1.2.0 (PR1-M9) anchors prototype ownership transfers as hash-only evidence of
+ * a transfer approved in PostgreSQL. A transfer record is not a conveyance and
+ * the ledger is not the ownership authority.
  *
  * State (composite keys):
  *   anchor[anchorId]                          registration anchor (M7)
@@ -92,7 +127,14 @@ function timestampToIso(ts: { seconds: unknown; nanos?: unknown } | undefined): 
  *   certificate[certificateKey]               certificate issuance record (M8)
  *   certificateRevocation[certificateKey]     certificate revocation record (M8)
  *   parcelCertificate[parcelId, certificateKey]  parcel -> certificates index (M8)
- * No record is ever updated or deleted.
+ *   transfer[transferKey]                     ownership transfer record (M9)
+ *   parcelTransfer[parcelId, transferKey]     parcel -> transfers index (M9)
+ *   parcelOwnershipState[parcelId, stateRef]  state created by a transfer (M9)
+ *   ownershipSuccessor[parcelId, stateRef]    the transfer that consumed a state (M9)
+ *   certificateSupersession[certificateKey]   transfer that superseded a certificate (M9)
+ * No record is ever updated or deleted. The current ledger ownership state of a
+ * parcel is the registration anchor's state followed along the successor
+ * chain; a state has at most one successor (one logical transfer).
  */
 @Info({
   title: 'SL-DLRBVP landregistry (prototype)',
@@ -111,8 +153,12 @@ export class LandRegistryContract extends Contract {
     return stableStringify({
       contract: CONTRACT_NAME,
       version: CONTRACT_VERSION,
-      supportedSchemas: [...SUPPORTED_ANCHOR_SCHEMAS, CERTIFICATE_SCHEMA],
-      supportedEventTypes: [...SUPPORTED_EVENT_TYPES, ...CERTIFICATE_EVENT_TYPES],
+      supportedSchemas: [...SUPPORTED_ANCHOR_SCHEMAS, CERTIFICATE_SCHEMA, TRANSFER_SCHEMA],
+      supportedEventTypes: [
+        ...SUPPORTED_EVENT_TYPES,
+        ...CERTIFICATE_EVENT_TYPES,
+        ...TRANSFER_EVENT_TYPES,
+      ],
       prototype: true,
     });
   }
@@ -332,11 +378,34 @@ export class LandRegistryContract extends Contract {
       );
     }
 
+    // PR1-M9: the certificate must describe the CURRENT ledger ownership state.
+    // A TRANSFER certificate names a state an anchored transfer created; an
+    // INITIAL_REGISTRATION certificate may not name a state already transferred.
+    if (input.issuanceContext === 'TRANSFER') {
+      const source = await this.ownershipStateSource(ctx, input.parcelId, input.ownershipStateRef);
+      if (!source) {
+        throw new ChaincodeError(
+          'SL_CERTIFICATE_STATE_NOT_CURRENT',
+          `ownership state ${input.ownershipStateRef} was not created by an anchored transfer`,
+        );
+      }
+    }
+    if (await this.successorOf(ctx, input.parcelId, input.ownershipStateRef)) {
+      throw new ChaincodeError(
+        'SL_CERTIFICATE_STATE_NOT_CURRENT',
+        `ownership state ${input.ownershipStateRef} has already been transferred`,
+      );
+    }
+
     for (const other of await this.parcelCertificateKeys(ctx, input.parcelId)) {
       if (other === input.certificateKey) {
         continue;
       }
-      if (!(await this.readRevocation(ctx, other))) {
+      // Inactive: revoked (M8) or superseded by an anchored transfer (M9).
+      if (
+        !(await this.readRevocation(ctx, other)) &&
+        !(await this.readSupersession(ctx, other))
+      ) {
         throw new ChaincodeError(
           'SL_PARCEL_CERTIFICATE_ACTIVE',
           `parcel ${input.parcelId} already has active certificate ${other}`,
@@ -440,12 +509,14 @@ export class LandRegistryContract extends Contract {
       return stableStringify({ found: false, certificateKey });
     }
     const revocation = await this.readRevocation(ctx, certificateKey);
+    const supersession = await this.readSupersession(ctx, certificateKey);
     return stableStringify({
       found: true,
       certificateKey,
       certificate,
       revocation,
-      status: revocation ? 'REVOKED' : 'ISSUED',
+      supersession,
+      status: certificateStatus(revocation, supersession),
     });
   }
 
@@ -472,13 +543,15 @@ export class LandRegistryContract extends Contract {
       });
     }
     const revocation = await this.readRevocation(ctx, certificateKey);
+    const supersession = await this.readSupersession(ctx, certificateKey);
     return stableStringify({
       certificateKey,
       found: true,
       match: certificate.pdfSha256 === pdfSha256,
-      status: revocation ? 'REVOKED' : 'ISSUED',
+      status: certificateStatus(revocation, supersession),
       issuedTxId: certificate.txId,
       revoked: revocation !== null,
+      superseded: supersession !== null,
     });
   }
 
@@ -549,6 +622,303 @@ export class LandRegistryContract extends Contract {
       fetched: metadata.fetchedRecordsCount,
       bookmark: metadata.bookmark,
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // PR1-M9 ownership transfers (1.2.0)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Record one prototype ownership transfer.
+   *
+   * Idempotent on `transferKey` (`xfer:v1:<transferId>`):
+   *  - same key, identical fields -> ALREADY_ANCHORED, writes nothing;
+   *  - same key, different fields -> SL_TRANSFER_CONFLICT (never overwritten).
+   * Ownership guard (in addition to the PostgreSQL transaction guard):
+   *  - the registration anchor must exist and agree on parcel, reference and hash;
+   *  - `previousOwnershipStateRef` must be a state known for the parcel (its
+   *    registration state, or a state an earlier transfer created) and must
+   *    still be CURRENT, i.e. not yet consumed by another transfer; otherwise
+   *    SL_TRANSFER_STALE. A state has at most one successor, so two different
+   *    transfers of the same ownership state can never both be recorded.
+   *  - a `previousCertificateKey` must be an issued, unrevoked, unsuperseded
+   *    certificate of the parcel; it is recorded as superseded by this transfer.
+   * Earlier records are never modified: the transfer appends write-once keys.
+   */
+  @Transaction()
+  @Returns('string')
+  public async AnchorOwnershipTransfer(ctx: Context, transferJson: string): Promise<string> {
+    requireMsp(ctx, ANCHOR_WRITER_MSPS, 'anchor an ownership transfer');
+    const input = parseTransferInput(transferJson);
+
+    const existing = await this.readTransfer(ctx, input.transferKey);
+    if (existing) {
+      if (sameFields<TransferInput>(existing, input, TRANSFER_INPUT_FIELDS)) {
+        return stableStringify({ status: 'ALREADY_ANCHORED', transfer: existing });
+      }
+      throw new ChaincodeError(
+        'SL_TRANSFER_CONFLICT',
+        `transfer ${input.transferKey} exists with different content`,
+      );
+    }
+
+    const anchor = await this.readAnchor(ctx, input.registrationAnchorKey);
+    if (!anchor || anchor.eventType !== 'INITIAL_REGISTRATION') {
+      throw new ChaincodeError(
+        'SL_REGISTRATION_ANCHOR_MISSING',
+        `registration anchor ${input.registrationAnchorKey} is not on the ledger`,
+      );
+    }
+    if (
+      anchor.parcelId !== input.parcelId ||
+      anchor.parcelRef !== input.parcelRef ||
+      anchor.payloadHash !== input.registrationPayloadHash
+    ) {
+      throw new ChaincodeError(
+        'SL_REGISTRATION_ANCHOR_MISMATCH',
+        `transfer ${input.transferKey} does not match registration anchor ${input.registrationAnchorKey}`,
+      );
+    }
+
+    const knownState =
+      anchor.ownershipStateRef === input.previousOwnershipStateRef ||
+      (await this.ownershipStateSource(ctx, input.parcelId, input.previousOwnershipStateRef)) !==
+        null;
+    if (!knownState) {
+      throw new ChaincodeError(
+        'SL_TRANSFER_STALE',
+        `ownership state ${input.previousOwnershipStateRef} is not a state of parcel ${input.parcelId}`,
+      );
+    }
+    const successor = await this.successorOf(ctx, input.parcelId, input.previousOwnershipStateRef);
+    if (successor) {
+      throw new ChaincodeError(
+        'SL_TRANSFER_STALE',
+        `ownership state ${input.previousOwnershipStateRef} was already transferred by ${successor}`,
+      );
+    }
+    if (await this.ownershipStateSource(ctx, input.parcelId, input.newOwnershipStateRef)) {
+      throw new ChaincodeError(
+        'SL_TRANSFER_CONFLICT',
+        `ownership state ${input.newOwnershipStateRef} already exists`,
+      );
+    }
+
+    if (input.previousCertificateKey !== '') {
+      const certificate = await this.readCertificate(ctx, input.previousCertificateKey);
+      if (
+        !certificate ||
+        certificate.parcelId !== input.parcelId ||
+        (await this.readRevocation(ctx, input.previousCertificateKey)) ||
+        (await this.readSupersession(ctx, input.previousCertificateKey))
+      ) {
+        throw new ChaincodeError(
+          'SL_TRANSFER_CERTIFICATE_INVALID',
+          `certificate ${input.previousCertificateKey} is not an active certificate of the parcel`,
+        );
+      }
+    }
+
+    const txId = ctx.stub.getTxID();
+    const txTimestamp = isoTimestamp(ctx.stub.getDateTimestamp());
+    const record: TransferRecord = {
+      ...pickFields(input, TRANSFER_INPUT_FIELDS),
+      docType: 'ownershipTransfer',
+      txId,
+      txTimestamp,
+      submitterMspId: ctx.clientIdentity.getMSPID(),
+    };
+    const pointer = Buffer.from(stableStringify({ transferKey: input.transferKey }), 'utf8');
+    await ctx.stub.putState(
+      ctx.stub.createCompositeKey(TRANSFER_KEY_TYPE, [input.transferKey]),
+      Buffer.from(stableStringify(record), 'utf8'),
+    );
+    await ctx.stub.putState(
+      ctx.stub.createCompositeKey(PARCEL_TRANSFER_INDEX_TYPE, [input.parcelId, input.transferKey]),
+      pointer,
+    );
+    await ctx.stub.putState(
+      ctx.stub.createCompositeKey(OWNERSHIP_STATE_INDEX_TYPE, [
+        input.parcelId,
+        input.newOwnershipStateRef,
+      ]),
+      pointer,
+    );
+    await ctx.stub.putState(
+      ctx.stub.createCompositeKey(OWNERSHIP_SUCCESSOR_TYPE, [
+        input.parcelId,
+        input.previousOwnershipStateRef,
+      ]),
+      pointer,
+    );
+    if (input.previousCertificateKey !== '') {
+      const supersession: SupersessionRecord = {
+        docType: 'certificateSupersession',
+        certificateKey: input.previousCertificateKey,
+        transferKey: input.transferKey,
+        txId,
+        txTimestamp,
+      };
+      await ctx.stub.putState(
+        ctx.stub.createCompositeKey(CERTIFICATE_SUPERSESSION_KEY_TYPE, [
+          input.previousCertificateKey,
+        ]),
+        Buffer.from(stableStringify(supersession), 'utf8'),
+      );
+    }
+    // Privacy-safe event: opaque references and commitments only. Correctness
+    // never depends on its delivery; the backend reconciles by key.
+    ctx.stub.setEvent(
+      OWNERSHIP_TRANSFERRED_EVENT,
+      Buffer.from(
+        stableStringify({
+          transferKey: input.transferKey,
+          transferSchema: input.transferSchema,
+          parcelRef: input.parcelRef,
+          previousOwnershipStateRef: input.previousOwnershipStateRef,
+          newOwnershipStateRef: input.newOwnershipStateRef,
+          payloadHash: input.payloadHash,
+        }),
+        'utf8',
+      ),
+    );
+    return stableStringify({ status: 'ANCHORED', transfer: record });
+  }
+
+  @Transaction(false)
+  @Returns('string')
+  public async GetOwnershipTransfer(ctx: Context, transferKey: string): Promise<string> {
+    requireMsp(ctx, ANCHOR_READER_MSPS, 'read transfers');
+    validateTransferKey(transferKey);
+    const transfer = await this.readTransfer(ctx, transferKey);
+    if (!transfer) {
+      return stableStringify({ found: false, transferKey });
+    }
+    const keyHistory = await this.keyHistory(
+      ctx,
+      ctx.stub.createCompositeKey(TRANSFER_KEY_TYPE, [transferKey]),
+    );
+    return stableStringify({ found: true, transferKey, transfer, keyHistory });
+  }
+
+  /** Compare an expected transfer commitment with the ledger. Read-only; never rewrites. */
+  @Transaction(false)
+  @Returns('string')
+  public async VerifyOwnershipTransfer(
+    ctx: Context,
+    transferKey: string,
+    expectedPayloadHash: string,
+  ): Promise<string> {
+    requireMsp(ctx, ANCHOR_READER_MSPS, 'verify transfers');
+    validateTransferKey(transferKey);
+    validateHash(expectedPayloadHash, 'expectedPayloadHash');
+    const transfer = await this.readTransfer(ctx, transferKey);
+    if (!transfer) {
+      return stableStringify({ transferKey, found: false, match: false });
+    }
+    return stableStringify({
+      transferKey,
+      found: true,
+      match: transfer.payloadHash === expectedPayloadHash,
+      anchoredPayloadHash: transfer.payloadHash,
+      txId: transfer.txId,
+      txTimestamp: transfer.txTimestamp,
+    });
+  }
+
+  /**
+   * The parcel's ledger ownership chain: the registration state, then every
+   * transfer in chain order, and the current state. Read-only.
+   */
+  @Transaction(false)
+  @Returns('string')
+  public async GetParcelOwnershipChain(ctx: Context, parcelId: string): Promise<string> {
+    requireMsp(ctx, ANCHOR_READER_MSPS, 'read the ownership chain');
+    validateParcelId(parcelId);
+    let registration: AnchorRecord | null = null;
+    for (const anchorId of await this.parcelAnchorIds(ctx, parcelId)) {
+      const record = await this.readAnchor(ctx, anchorId);
+      if (record && record.eventType === 'INITIAL_REGISTRATION') {
+        registration = record;
+      }
+    }
+    const transfers: TransferRecord[] = [];
+    let current: string | null = registration ? registration.ownershipStateRef : null;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const next = await this.successorOf(ctx, parcelId, current);
+      if (!next) {
+        break;
+      }
+      const transfer = await this.readTransfer(ctx, next);
+      if (!transfer) {
+        break;
+      }
+      transfers.push(transfer);
+      current = transfer.newOwnershipStateRef;
+    }
+    return stableStringify({
+      parcelId,
+      registrationAnchorId: registration ? registration.anchorId : null,
+      registrationOwnershipStateRef: registration ? registration.ownershipStateRef : null,
+      transfers,
+      currentOwnershipStateRef: current,
+    });
+  }
+
+  private async readTransfer(ctx: Context, transferKey: string): Promise<TransferRecord | null> {
+    const bytes = await ctx.stub.getState(
+      ctx.stub.createCompositeKey(TRANSFER_KEY_TYPE, [transferKey]),
+    );
+    if (!bytes || bytes.length === 0) {
+      return null;
+    }
+    return JSON.parse(decode(bytes)) as TransferRecord;
+  }
+
+  private async readSupersession(
+    ctx: Context,
+    certificateKey: string,
+  ): Promise<SupersessionRecord | null> {
+    const bytes = await ctx.stub.getState(
+      ctx.stub.createCompositeKey(CERTIFICATE_SUPERSESSION_KEY_TYPE, [certificateKey]),
+    );
+    if (!bytes || bytes.length === 0) {
+      return null;
+    }
+    return JSON.parse(decode(bytes)) as SupersessionRecord;
+  }
+
+  /** The transfer key that created `stateRef` for the parcel, if a transfer did. */
+  private async ownershipStateSource(
+    ctx: Context,
+    parcelId: string,
+    stateRef: string,
+  ): Promise<string | null> {
+    return this.readPointer(ctx, OWNERSHIP_STATE_INDEX_TYPE, [parcelId, stateRef]);
+  }
+
+  /** The transfer key that consumed `stateRef` for the parcel, if any. */
+  private async successorOf(
+    ctx: Context,
+    parcelId: string,
+    stateRef: string,
+  ): Promise<string | null> {
+    return this.readPointer(ctx, OWNERSHIP_SUCCESSOR_TYPE, [parcelId, stateRef]);
+  }
+
+  private async readPointer(
+    ctx: Context,
+    type: string,
+    attributes: string[],
+  ): Promise<string | null> {
+    const bytes = await ctx.stub.getState(ctx.stub.createCompositeKey(type, attributes));
+    if (!bytes || bytes.length === 0) {
+      return null;
+    }
+    const value = JSON.parse(decode(bytes)) as { transferKey?: unknown };
+    return typeof value.transferKey === 'string' ? value.transferKey : null;
   }
 
   private async keyHistory(ctx: Context, key: string): Promise<HistoryEntry[]> {

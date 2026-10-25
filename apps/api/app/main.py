@@ -4,12 +4,14 @@ PROTOTYPE: backs a demonstration land registry on synthetic data. It does not
 legally register land and does not issue legally binding Sierra Leone land
 titles.
 
-Scope to PR1-M8: configuration, logging, error handling, bearer authentication,
+Scope to PR1-M9: configuration, logging, error handling, bearer authentication,
 M3 GIS foundations, M4 citizen applications, the M5 surveyor capture workflow,
 M6 officer review and prototype registration, M7 hash-only Hyperledger Fabric
-anchoring of registrations (through the internal gateway adapter), and M8
+anchoring of registrations (through the internal gateway adapter), M8
 prototype certificates (PDF, QR, ledger commitment, public verification,
-revocation). No ownership transfer (M9).
+revocation), and M9 prototype ownership transfer (atomic close-and-open of
+ownership, asynchronous ledger transfer anchor, certificate supersession and
+the replacement certificate).
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from app.api.v1.routers import health as health_router
 from app.api.v1.routers import officer as officer_router
 from app.api.v1.routers import public as public_router
 from app.api.v1.routers import surveys as surveys_router
+from app.api.v1.routers import transfers as transfers_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
@@ -51,8 +54,13 @@ registration on a development Fabric network as hash-only integrity evidence.
 Milestone **PR1-M8 (prototype certificates)** issues an immutable prototype
 certificate PDF for an anchored registration, anchors the SHA-256 of the exact
 PDF bytes on the ledger, embeds a QR code to a public verification page, and
-supports revocation. PostgreSQL remains the system of record. Ownership
-transfer is not implemented (M9).
+supports revocation. Milestone **PR1-M9 (ownership transfer)** lets a current
+owner request a prototype transfer, which an officer approves in one database
+transaction (previous ownership closed and preserved, new ownership current,
+previous certificate SUPERSEDED); the transfer is then anchored on Fabric
+asynchronously and a replacement certificate is issued once it verifies.
+PostgreSQL remains the system of record. A prototype transfer is not a legal
+conveyance: LEGAL VALIDATION REQUIRED.
 """
 
 
@@ -152,6 +160,9 @@ def create_app() -> FastAPI:
     # and the public, unauthenticated /public/* verification routes.
     app.include_router(certificates_router.router)
     app.include_router(public_router.router)
+    # M9 ownership transfers: /me/transfer*, /me/parcels, /officer/transfers*,
+    # /parcels/{id}/transfers. No public transfer route exists.
+    app.include_router(transfers_router.router)
     app.include_router(gis_router.router)
 
     return app

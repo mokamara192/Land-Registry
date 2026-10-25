@@ -143,6 +143,10 @@ class CertificateDetail(CertificateSummary):
     revocation_reason: str | None
     revoked_by_subject: str | None
     superseded_at: datetime | None
+    #: PR1-M9 supersession chain (officer view).
+    superseded_by_certificate_id: UUID | None = None
+    supersedes_certificate_id: UUID | None = None
+    transfer_id: UUID | None = None
     failed_at: datetime | None
     failure_class: str | None
     requested_by_subject: str

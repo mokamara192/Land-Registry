@@ -70,6 +70,12 @@ const CHAINCODE_CODES: Record<string, { classification: Classification; retryabl
   SL_CERTIFICATE_NOT_FOUND: { classification: 'CHAINCODE_VALIDATION', retryable: false },
   SL_REGISTRATION_ANCHOR_MISSING: { classification: 'CHAINCODE_VALIDATION', retryable: false },
   SL_REGISTRATION_ANCHOR_MISMATCH: { classification: 'CHAINCODE_VALIDATION', retryable: false },
+  // PR1-M9 ownership transfers (landregistry 1.2.0). A stale or conflicting
+  // transfer needs investigation; it is never retried automatically.
+  SL_TRANSFER_CONFLICT: { classification: 'ANCHOR_CONFLICT', retryable: false },
+  SL_TRANSFER_STALE: { classification: 'ANCHOR_CONFLICT', retryable: false },
+  SL_TRANSFER_CERTIFICATE_INVALID: { classification: 'CHAINCODE_VALIDATION', retryable: false },
+  SL_CERTIFICATE_STATE_NOT_CURRENT: { classification: 'CHAINCODE_VALIDATION', retryable: false },
 };
 
 const MAX_DETAIL = 300;

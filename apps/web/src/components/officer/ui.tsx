@@ -27,6 +27,9 @@ const STATUS_TONE: Record<string, string> = {
   REVOKED: 'badge--down',
   SUPERSEDED: 'badge--down',
   FAILED: 'badge--down',
+  // PR1-M9 transfer states (SUBMITTED, UNDER_REVIEW, REJECTED above are shared)
+  APPROVED: 'badge--up',
+  CANCELLED: 'badge--skipped',
   UP: 'badge--up',
   DOWN: 'badge--down',
 };

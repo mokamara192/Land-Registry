@@ -1,6 +1,6 @@
 # SECURITY — SL-DLRBVP PR1
 
-**Status:** Baseline set at PR1-M0. Updated at every milestone (latest: PR1-M8 — COMPLETE).
+**Status:** Baseline set at PR1-M0. Updated at every milestone (latest: PR1-M9 ownership transfer — COMPLETE; controls in "Ownership transfer controls (PR1-M9)" at the end).
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md` §17 · **Decisions:** ADR-0005, ADR-0004
 
 > PROTOTYPE. Synthetic data only. This baseline is prototype-grade. A formal threat model,
@@ -376,3 +376,28 @@ boundaries, which are not authoritative administrative geometry.
   stay server-side.
 - **District scoping is not enforced in PR1** (no officer–district assignment exists).
   Any `land_officer` can review any district. Must change before production.
+
+### Ownership transfer controls (PR1-M9)
+
+> A transfer is a prototype workflow record, not a legal conveyance. LEGAL VALIDATION
+> REQUIRED. ADR-0017 (Accepted).
+
+| Threat / requirement | Control | Evidence |
+|---|---|---|
+| BOLA: transferring someone else's parcel | Server derives the owner from the token's citizen profile; only the sole current owner may request (`transfer_not_current_owner`, 403, audited `DENIED`). Citizen transfer reads/cancels are scoped to the caller; others get 404 | `TestRequest`, `TestReviewDecisions`, `test_m9_transfer_api.py` |
+| Wrong roles | `transfer:request` citizen only; `transfer:review`/`transfer:approve` land officer only; district admin and surveyor refused; national admin read-only (`record:view_national`) | authorisation matrix + `TestTransferRoutesAuthorisation` |
+| Self-dealing | The deciding officer may not be the requester or the recipient (`officer_forbidden`) | `test_parties_cannot_decide` |
+| Stale / concurrent decisions | `expectedOwnershipStateRef` and `expectedVersion`; row locks; partial unique index (one active per parcel); exactly one of concurrent approvals wins; replays by Idempotency-Key | `TestApproval` |
+| Client-supplied ownership facts | Request bodies forbid extra fields (owner, share, status, ledger result, certificate) | `test_request_bodies_forbid_extra_fields` |
+| Bypassing the service layer | DB triggers: immutable request snapshot, state machine, APPROVED preconditions, interest close/open bound to the transfer, certificate supersession bound to the transfer, append-only decisions/events, no deletes | `TestDatabaseGuards` |
+| Recipient enumeration | Opaque 60-bit recipient code; lookups rate-limited (10/min/subject, in-process — **single-instance limitation**) and audited; answer is a masked name only; unknown and malformed codes give the same `recipient_not_found` | `test_recipient_lookups_are_rate_limited` |
+| Personal data on the ledger | Ledger input: opaque references and hashes only; party ids appear only inside the hashed ownership state | `test_ledger_input_holds_no_personal_data`, `test_ledger_privacy` (real Fabric) |
+| Disclosure to the other party | Citizen views show the counterpart as a masked name; an incoming transfer is visible to the recipient only once APPROVED; no ledger ids, hashes or officer notes | `transferApi.test.ts`, HTTP flow test |
+| Faked ledger outcomes | Transaction ids recorded only from the ledger; lost replies reconciled by key; conflicts never overwritten; MISMATCH recorded, never repaired | `TestAnchoring`, real-Fabric slice and scenarios |
+| Certificate after transfer | Previous certificate SUPERSEDED atomically; replacement only after transfer + registration verify MATCH; citizen sees only certificates of their own interest | `TestReplacementCertificate` |
+| CSRF on officer forms | Same-origin check on `/officer/transfers/{id}/actions`; outcome codes only | officer e2e §2c |
+
+Carried-forward limitations (unchanged by M9): screenshot suppression on mobile NOT
+IMPLEMENTED; rate limiters single-instance; production Fabric (HA orderer, CA, HSM) out of
+scope; rotate `FABRIC_COUCHDB_PASSWORD` before any shared use; native Android/iOS
+validation pending (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`).

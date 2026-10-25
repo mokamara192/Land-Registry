@@ -14,7 +14,13 @@ import { IncomingMessage, ServerResponse, createServer } from 'node:http';
 import { classify } from './classify';
 import { ClassifiedFailure, FabricClient } from './fabric';
 
-export const SUBMIT_FUNCTIONS = new Set(['AnchorRegistration', 'IssueCertificate', 'RevokeCertificate']);
+export const SUBMIT_FUNCTIONS = new Set([
+  'AnchorRegistration',
+  'IssueCertificate',
+  'RevokeCertificate',
+  // PR1-M9 (landregistry 1.2.0)
+  'AnchorOwnershipTransfer',
+]);
 export const EVALUATE_FUNCTIONS = new Set([
   'GetContractInfo',
   'GetRegistrationAnchor',
@@ -25,10 +31,14 @@ export const EVALUATE_FUNCTIONS = new Set([
   'VerifyCertificate',
   'GetCertificateHistory',
   'ListCertificates',
+  // PR1-M9 (landregistry 1.2.0)
+  'GetOwnershipTransfer',
+  'VerifyOwnershipTransfer',
+  'GetParcelOwnershipChain',
 ]);
 
 /**
- * Exact argument count of every allow-listed function (landregistry 1.1.0).
+ * Exact argument count of every allow-listed function (landregistry 1.2.0).
  * Arguments stay opaque strings; only their number is checked here, so a
  * malformed call is refused before it costs an endorsement round trip.
  */
@@ -45,6 +55,10 @@ export const FUNCTION_ARG_COUNTS: Readonly<Record<string, number>> = {
   VerifyCertificate: 2,
   GetCertificateHistory: 1,
   ListCertificates: 2,
+  AnchorOwnershipTransfer: 1,
+  GetOwnershipTransfer: 1,
+  VerifyOwnershipTransfer: 2,
+  GetParcelOwnershipChain: 1,
 };
 
 const MAX_BODY_BYTES = 16 * 1024;

@@ -128,6 +128,10 @@ describe('adapter request guards', () => {
         VerifyCertificate: 2,
         GetCertificateHistory: 1,
         ListCertificates: 2,
+        AnchorOwnershipTransfer: 1,
+        GetOwnershipTransfer: 1,
+        VerifyOwnershipTransfer: 2,
+        GetParcelOwnershipChain: 1,
       },
     );
     assert.equal(typeof validateCall({ function: 'IssueCertificate', args: [] }, SUBMIT_FUNCTIONS), 'string');
@@ -171,5 +175,52 @@ describe('classify (PR1-M8 certificate codes)', () => {
     const c = classify({ phase: 'ENDORSE', grpcCode: GRPC.UNAVAILABLE, messages: ['SL_SOMETHING_NEW: x'] });
     assert.equal(c.chaincodeCode, null);
     assert.equal(c.classification, 'PEER_UNAVAILABLE');
+  });
+});
+
+describe('PR1-M9 ownership transfer functions (landregistry 1.2.0)', () => {
+  it('allows the transfer functions on the right endpoint only', () => {
+    assert.deepEqual(
+      validateCall({ function: 'AnchorOwnershipTransfer', args: ['{}'] }, SUBMIT_FUNCTIONS),
+      { fn: 'AnchorOwnershipTransfer', args: ['{}'] },
+    );
+    assert.equal(
+      typeof validateCall({ function: 'AnchorOwnershipTransfer', args: ['{}'] }, EVALUATE_FUNCTIONS),
+      'string',
+    );
+    for (const [fn, args] of [
+      ['GetOwnershipTransfer', ['xfer:v1:x']],
+      ['VerifyOwnershipTransfer', ['xfer:v1:x', 'a'.repeat(64)]],
+      ['GetParcelOwnershipChain', ['p']],
+    ] as const) {
+      assert.deepEqual(validateCall({ function: fn, args: [...args] }, EVALUATE_FUNCTIONS), {
+        fn,
+        args: [...args],
+      });
+      assert.equal(typeof validateCall({ function: fn, args: [...args] }, SUBMIT_FUNCTIONS), 'string');
+    }
+    // No update/delete of a transfer is ever allowed.
+    for (const fn of ['UpdateOwnershipTransfer', 'DeleteOwnershipTransfer', 'TransferOwnership']) {
+      assert.equal(typeof validateCall({ function: fn, args: ['{}'] }, SUBMIT_FUNCTIONS), 'string');
+    }
+  });
+
+  it('maps transfer chaincode codes to permanent, not-submitted failures', () => {
+    for (const [code, expected] of [
+      ['SL_TRANSFER_CONFLICT', 'ANCHOR_CONFLICT'],
+      ['SL_TRANSFER_STALE', 'ANCHOR_CONFLICT'],
+      ['SL_TRANSFER_CERTIFICATE_INVALID', 'CHAINCODE_VALIDATION'],
+      ['SL_CERTIFICATE_STATE_NOT_CURRENT', 'CHAINCODE_VALIDATION'],
+    ] as const) {
+      const c = classify({
+        phase: 'ENDORSE',
+        grpcCode: GRPC.ABORTED,
+        messages: ['failed to endorse', `NLAMSP@peer0: chaincode response 500, ${code}: detail`],
+      });
+      assert.equal(c.classification, expected, code);
+      assert.equal(c.retryable, false, code);
+      assert.equal(c.submitted, 'NO', code);
+      assert.equal(c.chaincodeCode, code);
+    }
   });
 });

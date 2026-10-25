@@ -13,7 +13,16 @@ anchor nor write it twice.
 Each pass:
   1. discovery - REGISTERED parcels with no anchoring snapshot get one (PENDING);
   2. drain     - claim due anchors one at a time and run one attempt each;
-  3. PR1-M8    - claim due certificate commitments (ISSUE / REVOKE) the same way.
+  3. PR1-M9    - claim due ownership-transfer anchors the same way;
+  4. PR1-M9    - for APPROVED transfers whose anchor is ANCHORED and verifies
+                 MATCH, prepare the replacement certificate (the M8 pipeline,
+                 context TRANSFER: snapshot, PDF, private storage, ISSUE commitment);
+  5. PR1-M8    - claim due certificate commitments (ISSUE / REVOKE) the same way.
+
+Since M9 the worker therefore renders PDFs and writes to the private
+certificates bucket (S3 credentials in its environment), but only for a
+replacement certificate whose preconditions are re-checked here; it never
+decides a transfer and never changes ownership.
 """
 
 from __future__ import annotations
@@ -36,7 +45,9 @@ from app.db import session as db
 from app.db.schema import EXPECTED_SCHEMA_REVISION
 from app.repositories import anchoring as repo
 from app.repositories import certificates as cert_repo
-from app.services import anchoring, certificates
+from app.repositories import transfers as transfer_repo
+from app.services import anchoring, certificates, transfers
+from app.services.storage import ObjectStorageService, init_object_storage
 
 logger = get_logger(__name__)
 
@@ -149,12 +160,91 @@ async def drain_certificates(settings: Settings, gateway: BlockchainGateway, wid
     return processed
 
 
+async def drain_transfers(settings: Settings, gateway: BlockchainGateway, wid: str) -> int:
+    """PR1-M9: deliver ownership-transfer anchors (reconcile first, never a second submit)."""
+    processed = 0
+    async with db.session_factory()() as session:
+        for _ in range(MAX_PER_PASS):
+            async with session.begin():
+                claimed = await transfer_repo.claim_anchor(
+                    session, worker_id=wid, lease_seconds=settings.anchor_lease_seconds
+                )
+            if claimed is None:
+                break
+            token = correlation_id_var.set(f"xfer-{claimed.id}-{claimed.attempt_count + 1}")
+            try:
+                outcome = await transfers.process_claimed_anchor(
+                    session, settings, gateway, claimed, wid
+                )
+                logger.info(
+                    "transfer_attempt_processed",
+                    anchor_id=str(outcome.anchor_id),
+                    status=outcome.status,
+                    detail=outcome.detail,
+                )
+            except Exception as exc:
+                logger.error("transfer_attempt_crashed", exception_type=type(exc).__name__)
+                if session.in_transaction():
+                    await session.rollback()
+            finally:
+                correlation_id_var.reset(token)
+            processed += 1
+    return processed
+
+
+async def complete_transfers(
+    settings: Settings, gateway: BlockchainGateway, storage: ObjectStorageService | None
+) -> int:
+    """PR1-M9: prepare replacement certificates for anchored, verified transfers.
+
+    The ISSUE commitment is then delivered by `drain_certificates`. A transfer
+    that does not verify MATCH (or whose ledger is unavailable) is left for a
+    later pass; nothing is issued for it.
+    """
+    if storage is None:
+        return 0
+    prepared = 0
+    async with db.session_factory()() as session:
+        async with session.begin():
+            due = await transfer_repo.transfers_awaiting_replacement(session, MAX_PER_PASS)
+        for transfer_id in due:
+            token = correlation_id_var.set(f"xfer-cert-{transfer_id}")
+            try:
+                result = await transfers.complete_transfer(
+                    session, settings, gateway, storage, anchoring.SYSTEM_WORKER, transfer_id
+                )
+                prepared += int(result.certificate is not None)
+                logger.info(
+                    "transfer_completion_processed",
+                    transfer_id=str(transfer_id),
+                    status=result.status,
+                )
+            except DomainError as exc:
+                logger.warning(
+                    "transfer_completion_skipped", transfer_id=str(transfer_id), code=exc.code
+                )
+                if session.in_transaction():
+                    await session.rollback()
+            except Exception as exc:
+                logger.error("transfer_completion_crashed", exception_type=type(exc).__name__)
+                if session.in_transaction():
+                    await session.rollback()
+            finally:
+                correlation_id_var.reset(token)
+    return prepared
+
+
 async def run_once(
-    settings: Settings, gateway: BlockchainGateway, wid: str
-) -> tuple[int, int, int]:
+    settings: Settings,
+    gateway: BlockchainGateway,
+    wid: str,
+    storage: ObjectStorageService | None = None,
+) -> tuple[int, int, int, int, int]:
     return (
         await discover(settings),
         await drain(settings, gateway, wid),
+        await drain_transfers(settings, gateway, wid),
+        await complete_transfers(settings, gateway, storage),
         await drain_certificates(settings, gateway, wid),
     )
 
@@ -166,6 +256,12 @@ async def main(once: bool) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     db.init_engine(settings)
     gateway = get_gateway(settings)
+    storage: ObjectStorageService | None
+    try:
+        storage = init_object_storage(settings)
+    except Exception as exc:  # replacement certificates wait; nothing else depends on it
+        logger.warning("anchor_worker_storage_unavailable", exception_type=type(exc).__name__)
+        storage = None
     wid = worker_id()
     logger.info(
         "anchor_worker_started",
@@ -189,7 +285,7 @@ async def main(once: bool) -> None:
                     # submitted, and the ledger is honestly reported unavailable.
                     await discover(settings)
                 else:
-                    await run_once(settings, gateway, wid)
+                    await run_once(settings, gateway, wid, storage)
             if once:
                 break
             with contextlib.suppress(TimeoutError):
@@ -200,6 +296,6 @@ async def main(once: bool) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="SL-DLRBVP anchoring worker (PR1-M7)")
+    parser = argparse.ArgumentParser(description="SL-DLRBVP anchoring worker (PR1-M7..M9)")
     parser.add_argument("--once", action="store_true", help="run one pass and exit")
     asyncio.run(main(parser.parse_args().once))

@@ -2,7 +2,8 @@
 
 Runs inside the API container on the compose network: certificates are rendered
 by WeasyPrint, stored in the private S3 bucket, and committed through the
-internal adapter (ADR-0015) to the deployed landregistry 1.1.0 chaincode.
+internal adapter (ADR-0015) to the deployed landregistry chaincode (1.1.0 in
+PR1-M8; 1.2.0 since PR1-M9, which keeps the certificate functions unchanged).
 Nothing is simulated; the only wrapper (`LosingCertGateway`) forwards to the
 real gateway and discards one reply after a real commit.
 
@@ -235,7 +236,7 @@ class LosingCertGateway:
 class TestRealCertificateLedger:
     async def test_contract_is_upgraded(self, gateway: FabricAdapterGateway) -> None:
         health = await gateway.health()
-        assert health.ok and health.contract_version == "1.1.0"
+        assert health.ok and health.contract_version == "1.2.0"  # PR1-M9 upgrade
 
     async def test_vertical_slice_to_public_valid(self, factory, gateway, storage) -> None:  # type: ignore[no-untyped-def]
         case = await anchored_case(factory, gateway)

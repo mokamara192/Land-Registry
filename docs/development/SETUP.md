@@ -410,7 +410,7 @@ Status: **PR1-M8 — COMPLETE**. Workflow:
 | Variable | Default | Note |
 |---|---|---|
 | `PUBLIC_VERIFICATION_BASE_URL` | `http://localhost:3000` | Base of the public web verification page. The QR on each certificate encodes `<this>/verify/<id>` and is frozen into the PDF at issuance. Use an address a phone can reach (LAN IP or host name) before issuing certificates you intend to scan; `localhost` on a phone is the phone itself. http(s) only, no credentials, query or fragment |
-| `FABRIC_CHAINCODE_VERSION` | `1.1.0` | Chaincode definition version committed by `fabric_network.py deploy` / `upgrade` |
+| `FABRIC_CHAINCODE_VERSION` | `1.1.0` (M8; `1.2.0` since M9, §5c) | Chaincode definition version committed by `fabric_network.py deploy` / `upgrade` |
 
 Optional API settings (defaults in `app/core/config.py`): `PUBLIC_VERIFY_RATE_PER_MINUTE`
 (120), `PUBLIC_VERIFY_LOOKUP_RATE_PER_MINUTE` (30), `PUBLIC_PDF_CHECK_RATE_PER_MINUTE`
@@ -472,6 +472,66 @@ powershell -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
 separately; results go to `./.m7-results` (git-ignored). Mobile:
 `pnpm --filter @sl-dlrbvp/mobile test` runs the `certificateApi` suite; native runs remain
 `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`.
+
+## 5c. PR1-M9 ownership transfer
+
+Status: **PR1-M9 — COMPLETE** (ADR-0017, Accepted). Workflow:
+`docs/prototype/PR1-M9-WORKFLOW.md`. A transfer is a prototype record, not a legal
+conveyance.
+
+No new required variables. `FABRIC_CHAINCODE_VERSION` now defaults to `1.2.0`; if your
+`.env` pins `1.1.0`, change it (or remove the line). The anchor worker now also receives the
+`S3_*` settings, `PUBLIC_VERIFICATION_BASE_URL` and `CERTIFICATE_ISSUING_AUTHORITY` from
+compose: it prepares replacement certificates.
+
+### Upgrading an existing M8 environment
+
+Migration `0012_m9_ownership_transfers` is forward-only (downgrade refuses). Fabric is
+upgraded in place; the ledger is kept.
+
+```powershell
+# 1. Back up the database (write the dump OUTSIDE the repository)
+docker compose --profile core exec postgis pg_dump -U sl_dlrbvp_app -d sl_dlrbvp -Fc -f /tmp/pre-m9.dump
+docker compose --profile core cp postgis:/tmp/pre-m9.dump <path-outside-repo>\pre-m9.dump
+
+# 2. Build the API and web images from the current tree
+docker compose --profile core build api web
+
+# 3. Migrate 0011 -> 0012 (backfills a unique recipient code for every citizen profile)
+docker compose --profile core run --rm db-migrate
+
+# 4. Chaincode 1.1.0/seq 2 -> 1.2.0/seq 3 and adapter 0.3.0, ledger volumes kept
+python blockchain/scripts/fabric_network.py upgrade
+
+# 5. Recreate the API, web portal and anchor worker on the new images
+docker compose --profile core --profile fabric up -d --force-recreate api web anchor-worker
+```
+
+`upgrade` ends with `status` (expect `landregistry` version 1.2.0, sequence 3, approvals
+NLAMSP and DLAMSP true). A fresh `bootstrap` commits 1.2.0 at sequence 1.
+
+### M9 tests
+
+```powershell
+# unit: canonical documents, v2 snapshot/template, adapter client, labels
+docker compose --profile core exec api python -m pytest tests/test_m9_transfer_unit.py -q
+# real PostGIS + test-only ledger double (FakeTransferLedger): eligibility, BOLA, atomic
+# approval, concurrency, history, supersession, outage, crash, conflict, tamper, guards,
+# migration policy (populated 0011 -> 0012)
+docker compose --profile core exec api python -m pytest tests/db/test_m9_transfers.py -q
+# real Fabric 1.2.0: vertical slice to a VALID replacement, unknown outcome, ledger
+# conflict/stale refusal, privacy, M7/M8 regression on the live database
+docker compose --profile core exec api python -m pytest tests/integration/test_m9_fabric_transfers.py -q
+# HTTP with real Keycloak users (aminata.citizen -> ibrahim.citizen): authorisation + flow
+docker compose --profile core exec api python -m pytest tests/integration/test_m9_transfer_api.py -q
+# real outage (approval during the outage) + worker crash after a real commit
+python blockchain/scripts/fabric_scenarios.py m9
+# portal end to end, section 2c: transfer, approval, tx id, SUPERSEDED + VALID replacement
+powershell -NoProfile -File ./infrastructure/scripts/web-officer-e2e.ps1
+```
+
+Mobile: `pnpm --filter @sl-dlrbvp/mobile test` includes the `transferApi` suite. Native
+runs remain `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`.
 
 ---
 

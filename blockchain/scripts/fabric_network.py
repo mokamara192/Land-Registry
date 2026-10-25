@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lifecycle of the SL-DLRBVP DEVELOPMENT Hyperledger Fabric network (PR1-M7, PR1-M8).
+"""Lifecycle of the SL-DLRBVP DEVELOPMENT Hyperledger Fabric network (PR1-M7..M9).
 
 PROTOTYPE ONLY. Synthetic organisations, development identities, synthetic data.
 Cross-platform: Python standard library + Docker Compose; no PowerShell or bash
@@ -10,7 +10,7 @@ needed on the host (the Fabric CLI runs inside the pinned fabric-tools image).
     python blockchain/scripts/fabric_network.py deploy      package/install/approve/commit landregistry
     python blockchain/scripts/fabric_network.py self-test   prove the contract answers and refuses a DLA writer
     python blockchain/scripts/fabric_network.py bootstrap   up + channel + deploy + self-test (fresh ledger:
-                                                            landregistry 1.1.0 at sequence 1)
+                                                            the tree's landregistry version at sequence 1)
     python blockchain/scripts/fabric_network.py upgrade     rebuild chaincode + adapter images, commit the new
                                                             definition (committed sequence + 1), run both new
                                                             images, wait for adapter health, then status.
@@ -175,10 +175,11 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
         "Upgrading the development Fabric network in place (ledger volumes are KEPT).",
         flush=True,
     )
-    # Order matters: run the NEW chaincode image first (1.1.0 code is a superset
-    # of 1.0.0, so it can serve the still-committed old definition), then commit
-    # the new definition. cmd_deploy restarts the container so it picks up the
-    # new package ID. Old code never serves the new definition.
+    # Order matters: run the NEW chaincode image first (each version is a superset
+    # of the previous one - 1.1.0 of 1.0.0, 1.2.0 of 1.1.0 - so it can serve the
+    # still-committed old definition), then commit the new definition.
+    # cmd_deploy restarts the container so it picks up the new package ID. Old
+    # code never serves the new definition.
     compose("build", "fabric-chaincode", "fabric-gateway")
     compose("up", "-d", "--no-deps", "fabric-chaincode", "fabric-gateway")
     cmd_deploy(args)

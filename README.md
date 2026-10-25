@@ -69,7 +69,7 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M6 | Officer review, survey acceptance & prototype registration | **COMPLETE** — officer review queue and web portal, survey accept / correct / reject, atomic registration (decision, `REGISTERED` parcel, initial ownership, history) with a registration-time PostGIS conflict check, `NOT_ANCHORED` until M7; workflow in [`PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md), evidence in [`PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md). No Fabric, certificate, QR or transfer |
 | PR1-M7 | Blockchain | **COMPLETE** — real **development** Hyperledger Fabric 2.5 network (two synthetic orgs, single Raft orderer, `landchannel`; not a production topology), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), hash-only registration anchors with a durable worker, reconciliation and verification; evidence in [`PR1-M7-COMPLETION.md`](docs/prototype/PR1-M7-COMPLETION.md). No certificate, QR or transfer |
 | PR1-M8 | Certificates & verification | **PR1-M8 — COMPLETE** — prototype certificates (immutable snapshot, WeasyPrint PDF, SHA-256 of the exact bytes committed to Fabric by `landregistry` 1.1.0, `ISSUED` only after ledger confirmation), QR to a public `/verify` page with masked owner name, PDF file check, administrator-only revocation (ADR-0016, Accepted); workflow in [`PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md), evidence in [`PR1-M8-COMPLETION.md`](docs/prototype/PR1-M8-COMPLETION.md). No transfer |
-| PR1-M9 | Ownership transfer | Not started |
+| PR1-M9 | Ownership transfer | **PR1-M9 — COMPLETE** — current owner → one transferee (whole `FREEHOLD_SOLE` 1/1), officer review/approve/reject, ownership closed historically and a new interest opened atomically, previous certificate SUPERSEDED, hash-only transfer anchor on Fabric (`landregistry` 1.2.0, seq 3), replacement certificate issued after the transfer verifies MATCH (ADR-0017, Accepted; S-11 narrowed to one sole owner → one transferee, whole share); workflow in [`PR1-M9-WORKFLOW.md`](docs/prototype/PR1-M9-WORKFLOW.md), evidence in [`PR1-M9-COMPLETION.md`](docs/prototype/PR1-M9-COMPLETION.md). Not a legal conveyance (LEGAL VALIDATION REQUIRED) |
 | PR1-M10 | Testing & demo readiness | Not started |
 
 Implemented so far: the development stack and health checks (M1), authentication and
@@ -77,9 +77,12 @@ role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundati
 M4 citizen application/document workflow, the M5 offline surveyor workflow, M6 officer
 review and prototype registration, and M7 hash-only anchoring of registrations on a
 development Hyperledger Fabric network. Anchoring is integrity evidence for synthetic
-records; it does not register land. M8 (PR1-M8 — IMPLEMENTED and verified, awaiting
-approval) adds prototype certificates marked "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE", QR and
-public verification, and revocation. No ownership transfer exists yet (M9).
+records; it does not register land. M8 (PR1-M8 — COMPLETE) added prototype certificates
+marked "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE", QR and public verification, and
+revocation. M9 (PR1-M9 — COMPLETE) adds the prototype ownership
+transfer: request, officer decision, preserved ownership history, a hash-only transfer
+anchor, certificate supersession and a replacement certificate. A transfer is a prototype
+record, not a legal conveyance (LEGAL VALIDATION REQUIRED).
 
 **PR1 limitation:** the web session store is process-local memory and is valid only for
 the single-process prototype deployment. It is not production-ready
@@ -133,7 +136,8 @@ See [`docs/blockchain/FABRIC-NETWORK.md`](docs/blockchain/FABRIC-NETWORK.md).
 
 An existing M7 network (chaincode 1.0.0, sequence 1) moves to the M8 chaincode (1.1.0,
 sequence 2) and adapter (0.2.0) in place, keeping the ledger:
-`python blockchain/scripts/fabric_network.py upgrade`. Full M8 upgrade steps:
+`python blockchain/scripts/fabric_network.py upgrade`. The same command moves an M8
+network to the M9 chaincode (1.2.0, sequence 3) and adapter (0.3.0). Full upgrade steps:
 [`SETUP.md`](docs/development/SETUP.md).
 
 For workspace development (`pnpm install`, typecheck, lint, test, mobile bundling) see the
@@ -153,6 +157,13 @@ setup guide.
 | [`docs/prototype/PR1-M6-WORKFLOW.md`](docs/prototype/PR1-M6-WORKFLOW.md) | M6 review state machine, geometry promotion, registration transaction, idempotency, limitations |
 | [`docs/prototype/PR1-M6-COMPLETION.md`](docs/prototype/PR1-M6-COMPLETION.md) | M6 verification evidence, live migration record and outstanding items |
 | [`docs/prototype/PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md) | M8 certificate lifecycle, eligibility, idempotency, delivery, outage, revocation, M9 boundary |
+| [`docs/prototype/PR1-M9-WORKFLOW.md`](docs/prototype/PR1-M9-WORKFLOW.md) | M9 ownership transfer flow, eligibility, failure behaviour and user interfaces |
+| [`docs/prototype/TRANSFER-STATE-MACHINE.md`](docs/prototype/TRANSFER-STATE-MACHINE.md) | Transfer workflow and ledger states, events and audit actions |
+| [`docs/prototype/CERTIFICATE-SUPERSESSION.md`](docs/prototype/CERTIFICATE-SUPERSESSION.md) | Supersession, replacement certificate, successor link, public view |
+| [`docs/database/OWNERSHIP-HISTORY.md`](docs/database/OWNERSHIP-HISTORY.md) | How ownership history is preserved across transfers |
+| [`docs/blockchain/TRANSFER-CANONICAL-PAYLOAD.md`](docs/blockchain/TRANSFER-CANONICAL-PAYLOAD.md) | Transfer request, ownership state, payload and ledger input |
+| [`docs/blockchain/TRANSFER-FABRIC-CONTRACT.md`](docs/blockchain/TRANSFER-FABRIC-CONTRACT.md) | `landregistry` 1.2.0 transfer functions and guards |
+| [`docs/blockchain/TRANSFER-RECONCILIATION.md`](docs/blockchain/TRANSFER-RECONCILIATION.md) | Transfer anchoring retry, reconciliation and recovery |
 | [`docs/prototype/CERTIFICATE-SPECIFICATION.md`](docs/prototype/CERTIFICATE-SPECIFICATION.md) | Certificate snapshot, PDF content, numbering, time semantics, ledger commitments, hashing |
 | [`docs/prototype/PUBLIC-VERIFICATION.md`](docs/prototype/PUBLIC-VERIFICATION.md) | Public verification endpoints, projection, masking, status mapping, PDF check, rate limits |
 | [`docs/prototype/QR-DESIGN.md`](docs/prototype/QR-DESIGN.md) | QR content, encoding and decoding test |

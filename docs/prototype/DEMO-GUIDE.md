@@ -267,9 +267,49 @@ title, and the ledger holds only its fingerprint.*
     (`registration_verification_ledger_unavailable`), registrations untouched, and after
     restart the certificate reconciled to `ISSUED` / `VALID`. Ends with
     `SCENARIO certificate-outage: PASSED` or `FAILED`.
-27. Close: nothing here transfers ownership (M9); `SUPERSEDED` is modelled but not
-    reachable in M8. LEGAL VALIDATION REQUIRED on the certificate format, authority,
+27. Close: nothing here transfers ownership; `SUPERSEDED` is reached only through an M9
+    transfer (Demo 0g). LEGAL VALIDATION REQUIRED on the certificate format, authority,
     signatures, disclosure level and the evidential meaning of a verification result.
+
+### Demo 0g — Prototype ownership transfer, supersession and replacement (PR1-M9)
+
+Status: **PR1-M9 — COMPLETE** (ADR-0017, Accepted). Needs migration `0012`,
+the upgraded Fabric network (`landregistry` 1.2.0, adapter 0.3.0; SETUP.md §5c),
+`FABRIC_ENABLED=true` and the anchor worker running. **A transfer here is a prototype
+workflow record, not a legally binding conveyance; it does not transfer land.**
+
+1. Start from a parcel registered for `aminata.citizen` with an ISSUED certificate
+   (Demos 0c, 0e, 0f). Note its public verification page: `VALID`.
+2. As `ibrahim.citizen` on the mobile app, open **My parcels and transfers** and read the
+   recipient code `RCP-XXXX-XXXX-XXXX`. It reveals no contact details.
+3. As `aminata.citizen`, open the same section: the parcel is listed with
+   **Request a transfer**. Enter Ibrahim's code → the app shows only a **masked** name →
+   review → **Submit transfer request**. Status: *Submitted - waiting for an officer*.
+   Nothing about ownership, certificates or the ledger has changed.
+4. Optional refusals: Ibrahim trying to transfer Aminata's parcel (API) → 403; a second
+   request for the same parcel → `transfer_already_pending`; Aminata can cancel only now.
+5. As `fatmata.officer`, open **Ownership transfers** (`/officer/transfers`), open the
+   request: parties, request snapshot hash, full ownership history, warnings, and only the
+   actions the server allows. **Start review**, then **Approve ownership transfer**.
+6. The workspace now shows: previous interest **CLOSED · TRANSFER**, new interest
+   **CURRENT** (source `TRANSFER`), the previous certificate **SUPERSEDED**, and the ledger
+   record with a real 64-hex transaction id and block number. Within seconds the
+   **replacement certificate** appears as ISSUED (or use **Issue replacement certificate**).
+7. Public verification of the **old** certificate: **SUPERSEDED — do not rely on this
+   certificate**, "Replaced by certificate SLP-…". The **new** certificate: **VALID**, owner
+   masked. The old PDF still checks as the original file, but superseded.
+8. Aminata's app: the parcel is no longer listed; her old certificate remains visible as
+   superseded. Ibrahim's app: the parcel is listed; the incoming transfer shows *Approved*.
+9. **Verify transfer against the ledger** on the workspace → MATCH.
+10. Failure behaviour (optional, from the host): `python blockchain/scripts/fabric_scenarios.py m9`
+    — approvals while the ledger is down keep the new owner and record the registration
+    check as `LEDGER_UNAVAILABLE`; the ledger record and the replacement follow after
+    recovery. A worker crash after a real commit is reconciled without a second write.
+
+**Proves:** S-11 in its PR1 form (§3c of PR1-SCOPE) end to end on real Fabric.
+**Does not prove:** any legal effect, consent, multi-party or partial transfers. Mobile
+steps are `ANDROID NATIVE FIELD VALIDATION PENDING` / `IOS DEVICE VALIDATION PENDING`
+(shared code is tested with Jest only). LEGAL VALIDATION REQUIRED.
 
 **Proves (once gates pass):** S-09 and S-10 as narrowed in `PR1-SCOPE.md` §3b. Real Fabric
 transactions only. Development topology only (single orderer, no production CA/HSM).

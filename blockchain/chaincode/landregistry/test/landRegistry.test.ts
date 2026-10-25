@@ -323,10 +323,11 @@ describe('determinism helpers', () => {
     const ledger = new FakeLedger();
     const info = JSON.parse(await ledger.invoke('DLAMSP', (ctx) => contract.GetContractInfo(ctx)));
     assert.equal(info.contract, 'landregistry');
-    // 1.1.0 (PR1-M8) adds the certificate anchor schema after the M7 schema.
+    // 1.1.0 (PR1-M8) added the certificate schema; 1.2.0 (PR1-M9) the transfer schema.
     assert.deepEqual(info.supportedSchemas, [
       'sl-dlrbvp/registration-anchor/v1',
       'sl-dlrbvp/certificate-anchor/v1',
+      'sl-dlrbvp/transfer-anchor/v1',
     ]);
   });
 });
@@ -654,7 +655,8 @@ describe('IssueCertificate', () => {
     ['templateVersion', 'X'],
     ['templateVersion', '-bad-template'],
     ['templateVersion', 'a'.repeat(65)],
-    ['issuanceContext', 'TRANSFER'],
+    // TRANSFER is a valid context since 1.2.0 (PR1-M9); see the transfer tests.
+    ['issuanceContext', 'SUBDIVISION'],
     ['issuanceContext', ''],
     ['generatedAt', '2026-10-24 08:30:00'],
     ['generatedAt', '2026-10-24T08:30:00.123Z'],
@@ -900,6 +902,8 @@ describe('VerifyCertificate', () => {
       status: 'ISSUED',
       issuedTxId: 'tx0002',
       revoked: false,
+      // 1.2.0 (PR1-M9): supersession by an anchored ownership transfer.
+      superseded: false,
     });
     assert.equal(mismatch.match, false);
     assert.equal(mismatch.found, true);
@@ -1056,17 +1060,19 @@ describe('certificate helpers and contract info', () => {
     assert.equal(sameFields(a, b, ['certificateKey', 'parcelId']), true);
   });
 
-  it('reports version 1.1.0 with the certificate schema and event types', async () => {
+  it('reports version 1.2.0 with the certificate and transfer schemas and event types', async () => {
     const ledger = new FakeLedger();
     const info = JSON.parse(await ledger.invoke('NLAMSP', (ctx) => contract.GetContractInfo(ctx)));
-    assert.equal(info.version, '1.1.0');
+    assert.equal(info.version, '1.2.0');
     assert.equal(info.prototype, true);
     assert.ok(info.supportedSchemas.includes('sl-dlrbvp/certificate-anchor/v1'));
     assert.ok(info.supportedSchemas.includes('sl-dlrbvp/registration-anchor/v1'));
+    assert.ok(info.supportedSchemas.includes('sl-dlrbvp/transfer-anchor/v1'));
     assert.deepEqual(info.supportedEventTypes, [
       'INITIAL_REGISTRATION',
       'CERTIFICATE_ISSUED',
       'CERTIFICATE_REVOKED',
+      'OWNERSHIP_TRANSFER',
     ]);
   });
 });

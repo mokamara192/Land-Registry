@@ -46,6 +46,12 @@ SNAPSHOT_SCHEMA = "sl-dlrbvp/certificate-snapshot/v1"
 #: certificates keep the version (and the exact bytes) they were issued with.
 TEMPLATE_VERSION = "pr1-certificate-v1"
 ISSUANCE_INITIAL_REGISTRATION = "INITIAL_REGISTRATION"
+#: PR1-M9 replacement certificates after an ownership transfer. Snapshot v2 is
+#: v1 plus a ``transfer`` block; template v2 prints it. INITIAL_REGISTRATION
+#: certificates keep snapshot v1 / template v1 exactly as in M8.
+ISSUANCE_TRANSFER = "TRANSFER"
+SNAPSHOT_SCHEMA_V2 = "sl-dlrbvp/certificate-snapshot/v2"
+TEMPLATE_VERSION_V2 = "pr1-certificate-v2"
 EVENT_CERTIFICATE_ISSUED = "CERTIFICATE_ISSUED"
 EVENT_CERTIFICATE_REVOKED = "CERTIFICATE_REVOKED"
 PROTOTYPE_NOTICE = "PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE"
@@ -123,6 +129,18 @@ class OwnerFacts:
 
 
 @dataclass(frozen=True, slots=True)
+class TransferCertificateFacts:
+    """PR1-M9: the approved transfer a replacement certificate follows."""
+
+    transfer_id: UUID
+    transfer_ref: str
+    transfer_anchor_key: str
+    effective_date: date
+    approved_at: datetime
+    previous_certificate_number: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class CertificateFacts:
     """Authoritative state a certificate snapshot is built from."""
 
@@ -151,6 +169,7 @@ class CertificateFacts:
     ownership_state_ref: str
     owners: tuple[OwnerFacts, ...]
     generated_at: datetime
+    transfer: TransferCertificateFacts | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,9 +192,12 @@ def build_snapshot(facts: CertificateFacts) -> SnapshotDocument:
         }
         for owner in facts.owners
     ]
+    transfer_context = facts.issuance_context == ISSUANCE_TRANSFER
+    if transfer_context != (facts.transfer is not None):
+        raise CanonicalizationError("a TRANSFER certificate needs its transfer, and only it")
     snapshot: dict[str, Any] = {
-        "snapshotSchema": SNAPSHOT_SCHEMA,
-        "templateVersion": TEMPLATE_VERSION,
+        "snapshotSchema": SNAPSHOT_SCHEMA_V2 if transfer_context else SNAPSHOT_SCHEMA,
+        "templateVersion": TEMPLATE_VERSION_V2 if transfer_context else TEMPLATE_VERSION,
         "prototypeNotice": PROTOTYPE_NOTICE,
         "issuingAuthority": facts.issuing_authority,
         "certificateId": str(facts.certificate_id),
@@ -203,6 +225,15 @@ def build_snapshot(facts: CertificateFacts) -> SnapshotDocument:
         "owners": owners,
         "generatedAt": canonical_timestamp(facts.generated_at),
     }
+    if facts.transfer is not None:
+        snapshot["transfer"] = {
+            "transferId": str(facts.transfer.transfer_id),
+            "transferRef": facts.transfer.transfer_ref,
+            "transferAnchorKey": facts.transfer.transfer_anchor_key,
+            "effectiveDate": canonical_date(facts.transfer.effective_date),
+            "approvedAt": canonical_timestamp(facts.transfer.approved_at),
+            "previousCertificateNumber": facts.transfer.previous_certificate_number,
+        }
     canonical = canonical_json(snapshot)
     return SnapshotDocument(snapshot=snapshot, canonical=canonical, sha256=sha256_hex(canonical))
 
@@ -264,15 +295,19 @@ __all__ = [
     "EVENT_CERTIFICATE_ISSUED",
     "EVENT_CERTIFICATE_REVOKED",
     "ISSUANCE_INITIAL_REGISTRATION",
+    "ISSUANCE_TRANSFER",
     "ISSUE_INPUT_FIELDS",
     "PROTOTYPE_NOTICE",
     "REVOCATION_REASON_CODES",
     "REVOKE_INPUT_FIELDS",
     "SNAPSHOT_SCHEMA",
+    "SNAPSHOT_SCHEMA_V2",
     "TEMPLATE_VERSION",
+    "TEMPLATE_VERSION_V2",
     "CertificateFacts",
     "OwnerFacts",
     "SnapshotDocument",
+    "TransferCertificateFacts",
     "build_snapshot",
     "canonical_json",
     "certificate_key_for",

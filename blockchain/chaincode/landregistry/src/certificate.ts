@@ -19,8 +19,12 @@ export const CERTIFICATE_ISSUED = 'CERTIFICATE_ISSUED';
 export const CERTIFICATE_REVOKED = 'CERTIFICATE_REVOKED';
 export const CERTIFICATE_EVENT_TYPES = [CERTIFICATE_ISSUED, CERTIFICATE_REVOKED] as const;
 
-/** 1.1.0 issues certificates for initial registrations only; M9 adds transfers. */
-export const SUPPORTED_ISSUANCE_CONTEXTS = ['INITIAL_REGISTRATION'] as const;
+/**
+ * 1.1.0 issued certificates for initial registrations only. 1.2.0 (PR1-M9) adds
+ * TRANSFER: a replacement certificate for the ownership state an anchored
+ * transfer created; the contract checks that state is current.
+ */
+export const SUPPORTED_ISSUANCE_CONTEXTS = ['INITIAL_REGISTRATION', 'TRANSFER'] as const;
 
 export const REVOCATION_REASON_CODES = [
   'ISSUED_IN_ERROR',

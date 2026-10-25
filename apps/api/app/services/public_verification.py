@@ -129,8 +129,8 @@ _MESSAGES = {
     "VALID": "This prototype certificate is currently valid in the prototype registry, and its "
     "ledger integrity record matches.",
     "REVOKED": "This prototype certificate has been REVOKED. Do not rely on it.",
-    "SUPERSEDED": "This prototype certificate has been SUPERSEDED by a newer certificate. Do not "
-    "rely on it.",
+    "SUPERSEDED": "This prototype certificate has been SUPERSEDED by a newer certificate after a "
+    "change of the prototype ownership record. Do not rely on it.",
     "UNAVAILABLE": "The integrity of this certificate cannot be confirmed right now. Please try "
     "again later. Do not treat it as valid until it is confirmed.",
     "INVALID": "No valid prototype certificate matches this reference.",
@@ -204,7 +204,10 @@ async def _find(
 
 
 def _projection(
-    settings: Settings, verification: service.CertificateVerification, checked_at: datetime
+    settings: Settings,
+    verification: service.CertificateVerification,
+    checked_at: datetime,
+    successor_number: str | None = None,
 ) -> PublicCertificateView:
     certificate = verification.certificate
     public = verification.public_status
@@ -238,7 +241,9 @@ def _projection(
         certificate_date=date.fromisoformat(snapshot["generatedAt"][:10]),
         valid_from=_date_of(certificate.issued_at),
         revoked_on=_date_of(certificate.revoked_at),
-        superseded_by=None,
+        # ADR-0010: the successor certificate NUMBER (only) lets a holder follow the
+        # chain; it is null until the replacement certificate is ISSUED (PR1-M9).
+        superseded_by=successor_number if public == "SUPERSEDED" else None,
         issuing_authority=snapshot.get("issuingAuthority"),
         integrity=integrity,
         message=_MESSAGES[public],
@@ -276,7 +281,12 @@ async def verify_public(
     verification = await service.verify_certificate(
         session, settings, gateway, storage, certificate, principal=None, record_audit=False
     )
-    view = _projection(settings, verification, checked_at)
+    successor_number: str | None = None
+    if verification.public_status == "SUPERSEDED":
+        async with session.begin():
+            successor = await repo.find_successor(session, certificate.id)
+        successor_number = successor.certificate_number if successor is not None else None
+    view = _projection(settings, verification, checked_at, successor_number)
     await _log(
         session,
         lookup_type=lookup_type,

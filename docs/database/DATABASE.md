@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. Head: `0011_m8_certificates` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). Head: `0012_m9_ownership_transfers` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -296,3 +296,27 @@ concurrency, verification and tamper detection, revocation, database guards, no 
 effects, populated `0010 → 0011` upgrade preserving anchors). Results will be recorded in
 `PR1-M8-COMPLETION.md`; take a `pg_dump` backup before upgrading a live development
 database (`docs/development/SETUP.md`).
+
+## M9. Ownership transfers — migration `0012_m9_ownership_transfers`
+
+> PROTOTYPE records; a transfer is not a legal conveyance (LEGAL VALIDATION REQUIRED).
+> ADR-0017 (Accepted). Downgrade is refused, as for 0009–0011.
+
+| Table / change | Purpose / principal constraints |
+|---|---|
+| `citizen_profiles.transfer_recipient_ref` | `NOT NULL DEFAULT sl_new_recipient_ref()` (pgcrypto, 60 random bits, Crockford `RCP-XXXX-XXXX-XXXX`); UNIQUE; shape CHECK; immutable (`citizen_profiles_recipient_ref_guard`). Backfilled for existing profiles |
+| `ownership_transfers` | One request: `transfer_ref` `TRF-YYYY-XXXX-XXXX`, `from_interest_id`/`from_person_id`, `expected_ownership_state_ref`, `to_person_id`/`to_recipient_ref`, `to_ownership_state_ref = 'osr:v1:'‖id`, `interest_type = FREEHOLD_SOLE`, share 1/1, `notes` ≤ 1000, immutable `request_canonical` + `request_sha256`, idempotency key + fingerprint, `status`, review/cancel/approval facts, `to_interest_id`, `superseded_certificate_id`, `version`. Partial unique indexes: one SUBMITTED/UNDER_REVIEW per parcel; one APPROVED per source interest; `to_interest_id` unique. Insert guard (SUBMITTED only, from the current sole interest of a REGISTERED parcel) and update guard (state machine, frozen terminal states, APPROVED/REJECTED preconditions, `version` + 1) |
+| `ownership_transfer_decisions` | Append-only, one per transfer; `registration_check`, `previous_transfer_check`; APPROVED cannot carry MISMATCH / ANCHOR_NOT_FOUND / NOT_ANCHORED |
+| `ownership_transfer_events` | Append-only workflow history (see `docs/prototype/TRANSFER-STATE-MACHINE.md`) |
+| `ownership_interests` | + `transfer_id`, `closed_by_transfer_id`, `end_reason` (`TRANSFER`/`CORRECTION`/`SEED`); CHECKs `transfer_source`, `closed_by_transfer_shape`; unique per transfer; `ownership_interests_transfer_guard` (the M3/M6 guard is unchanged). See `OWNERSHIP-HISTORY.md` |
+| `transfer_anchors` | Hash-only anchoring snapshot: key `xfer:v1:<transfer_id>` (derived CHECK), schema `sl-dlrbvp/transfer-anchor/v1`, function `AnchorOwnershipTransfer`, payload / ownership-state / ledger-input hash CHECKs, delivery state machine as `registration_anchors`; insert requires an APPROVED transfer; never deleted |
+| `blockchain_transactions` | + `transfer_anchor_id`; `one_subject` now covers registration anchor, certificate ledger event or transfer anchor; guard redefined |
+| `certificates` | + `transfer_id`, `supersedes_certificate_id`; `issuance_context IN (INITIAL_REGISTRATION, TRANSFER)`; snapshot schema v1 for INITIAL, v2 for TRANSFER; `certificates_one_successor`; insert guard: a TRANSFER certificate needs an APPROVED transfer whose anchor is ANCHORED, the current transfer-created interest and the matching state ref; update guard: `ISSUED → SUPERSEDED` only for an APPROVED transfer naming the certificate, and one successor-link write to an ISSUED replacement that names it |
+| `certificate_events` / `audit_events` | + `SUCCESSOR_LINKED`; resource type `OWNERSHIP_TRANSFER` |
+
+Validated on scratch databases before the live upgrade (`tests/db/test_m9_transfers.py`):
+fresh → head; 0012 downgrade refused; populated 0011 → head preserving counts and the rows
+of `ownership_interests`, `ownership_history` and `registration_anchors`, with every profile
+given a unique, well-formed recipient ref. Live development upgrade 0011 → 0012
+(2026-10-24): `pg_dump -Fc` backup first; every pre-existing count unchanged; 4/4 profiles
+received distinct refs (record in `PR1-M9-COMPLETION.md`).

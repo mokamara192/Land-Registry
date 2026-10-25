@@ -1028,11 +1028,13 @@ class TestNoM9SideEffects:
             before_counts[0],
             0,
         )
-        for table in ("transfers", "ownership_transfers"):
-            async with factory() as s, s.begin():
-                assert (
-                    await s.execute(text("SELECT to_regclass(:t)"), {"t": table})
-                ).scalar() is None
+        async with factory() as s, s.begin():
+            assert (
+                await s.execute(text("SELECT to_regclass(:t)"), {"t": "transfers"})
+            ).scalar() is None
+            # PR1-M9 adds ownership_transfers; certificate issuance and revocation never
+            # create a transfer.
+            assert (await s.execute(text("SELECT count(*) FROM ownership_transfers"))).scalar() == 0
         events = {r["eventType"] for r in ledger.certificates.values()} | {
             r["eventType"] for r in ledger.revocations.values()
         }

@@ -434,7 +434,7 @@ services:
     environment: &fabric-tools-env
       FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
       FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
-      FABRIC_CHAINCODE_VERSION: ${FABRIC_CHAINCODE_VERSION:-1.1.0}
+      FABRIC_CHAINCODE_VERSION: ${FABRIC_CHAINCODE_VERSION:-1.2.0}
       FABRIC_LOGGING_SPEC: WARNING
     volumes: &fabric-tools-volumes
       - fabric-crypto:/fabric
@@ -612,7 +612,7 @@ services:
     build:
       context: ./blockchain/chaincode/landregistry
       dockerfile: Dockerfile
-    image: sl-dlrbvp/landregistry-chaincode:1.1.0
+    image: sl-dlrbvp/landregistry-chaincode:1.2.0
     container_name: sl-dlrbvp-fabric-chaincode
     profiles: ['fabric']
     <<: [*restart-policy, *default-logging]
@@ -631,7 +631,7 @@ services:
     build:
       context: ./blockchain/gateway
       dockerfile: Dockerfile
-    image: sl-dlrbvp/fabric-gateway-adapter:0.2.0
+    image: sl-dlrbvp/fabric-gateway-adapter:0.3.0
     container_name: sl-dlrbvp-fabric-gateway
     profiles: ['fabric']
     <<: [*restart-policy, *default-logging]
@@ -654,7 +654,10 @@ services:
 
   # Durable anchoring worker (PR1-M7). Same image as the API. Discovers
   # REGISTERED parcels that are not anchored, claims work from PostgreSQL with
-  # a lease, reconciles against the ledger before every submit.
+  # a lease, reconciles against the ledger before every submit. Since PR1-M9 it
+  # also delivers ownership-transfer anchors and prepares the replacement
+  # certificate of an anchored, verified transfer, so it needs the private
+  # certificates bucket (S3_*) and the public verification base URL.
   anchor-worker:
     image: sl-dlrbvp/api:0.1.0
     container_name: sl-dlrbvp-anchor-worker
@@ -675,6 +678,16 @@ services:
       FABRIC_CHANNEL: ${FABRIC_CHANNEL:-landchannel}
       FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-landregistry}
       ANCHOR_WORKER_POLL_SECONDS: ${ANCHOR_WORKER_POLL_SECONDS:-5}
+      S3_INTERNAL_ENDPOINT: http://objectstore:8333
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_BUCKET_DOCUMENTS: ${S3_BUCKET_DOCUMENTS:-sl-dlrbvp-documents}
+      S3_BUCKET_PHOTOS: ${S3_BUCKET_PHOTOS:-sl-dlrbvp-survey-photos}
+      S3_BUCKET_CERTIFICATES: ${S3_BUCKET_CERTIFICATES:-sl-dlrbvp-certificates}
+      PUBLIC_VERIFICATION_BASE_URL: ${PUBLIC_VERIFICATION_BASE_URL:-http://localhost:3000}
+      CERTIFICATE_ISSUING_AUTHORITY: ${CERTIFICATE_ISSUING_AUTHORITY:-SL-DLRBVP Prototype Registry Authority}
     # No depends_on postgis: that service is in the `core` profile, and a
     # cross-profile dependency makes `--profile fabric` alone invalid. The
     # worker waits for the database and the schema revision itself.

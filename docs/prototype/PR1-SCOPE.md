@@ -24,7 +24,7 @@ PR1 delivers one complete vertical slice of the land registration lifecycle.
 | S-08 | Blockchain anchoring | Fabric dev network, chaincode, hash-only anchors, persisted tx references |
 | S-09 | Certificates | Watermarked PDF with QR and mandatory disclaimer |
 | S-10 | Public verification | QR (opaque reference) / certificate number lookup returning VALID, INVALID, REVOKED, SUPERSEDED or UNAVAILABLE, with a minimised projection and the owner's name masked by default. **Amended at PR1-M8 (approved 2026-10-24, §3b, §4):** public parcel-reference lookup removed; `SUSPENDED` deferred; `UNAVAILABLE` added |
-| S-11 | Ownership transfer | Request, checks, officer approval, close-and-open ownership, ledger event, new certificate, supersession |
+| S-11 | Ownership transfer | Request, checks, officer approval, close-and-open ownership, ledger event, new certificate, supersession. **Narrowed at PR1-M9 (approved 2026-10-24, §3c, §4; ADR-0017, Accepted):** PR1 supports only one sole current owner transferring the whole ownership share to one transferee. Partial-share transfers, multiple sellers or buyers, subdivision, inheritance/succession, mortgages, leases, easements, trusts, corporate ownership workflows and other complex conveyancing structures are out of PR1 (LEGAL VALIDATION REQUIRED) |
 | S-12 | Administration | User/role/district management, system records, ledger browser |
 | S-13 | Audit trail | Append-only log of all required events |
 | S-14 | Lightweight reporting | Counters only |
@@ -70,6 +70,7 @@ clean environment.
 | PR1-M6 Officer review & registration | **COMPLETE.** Covers S-03 (review queue, server-side assignment guard), S-06 (map review, overlap report, accept / request correction / reject) and the registration part of S-07 (atomic decision, `REGISTERED` parcel, initial ownership, history, audit for the officer surface). Prototype records only, `NOT_ANCHORED`; no Fabric, certificate, QR or transfer. See `PR1-M6-WORKFLOW.md` and `PR1-M6-COMPLETION.md` |
 | PR1-M7 Blockchain anchoring | **COMPLETE.** Covers S-08 for registrations: real **development** Fabric network (two synthetic orgs, single Raft orderer, `landchannel`; no production HA/CA/HSM), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), immutable canonical snapshot, hash-only anchors, durable worker with reconciliation, verification (`MATCH` / `MISMATCH` / `NOT_ANCHORED` / `LEDGER_UNAVAILABLE` / `ANCHOR_NOT_FOUND`). Certificate (M8) and transfer (M9) anchoring not started. See `docs/blockchain/M7-WORKFLOW.md` and `PR1-M7-COMPLETION.md` |
 | PR1-M8 Certificates & public verification | **COMPLETE.** Covers S-09 and S-10 as amended in §3b (approved; ADR-0016, Accepted). See `PR1-M8-WORKFLOW.md` and `PR1-M8-COMPLETION.md` |
+| PR1-M9 Ownership transfer | **COMPLETE.** Covers S-11 as narrowed in §3c (approved; ADR-0017, Accepted). See `PR1-M9-WORKFLOW.md` and `PR1-M9-COMPLETION.md` |
 
 ## 3b. PR1-M8 scope
 
@@ -111,6 +112,28 @@ LEGAL VALIDATION REQUIRED: certificate format, issuing authority, signature and 
 requirements, the public disclosure level and the evidential effect of a registry or
 ledger record.
 
+## 3c. PR1-M9 scope — approved S-11 narrowing
+
+**Approved S-11 narrowing (PR1-M9 closure, 2026-10-24; ADR-0017, Accepted).** PR1 supports
+only one sole current owner transferring the whole ownership share to one transferee.
+Explicitly out of PR1: partial-share transfers; multiple sellers or buyers; subdivision;
+inheritance/succession; mortgages; leases; easements; trusts; corporate ownership
+workflows; other complex conveyancing structures. Where such workflows depend on legal
+requirements: **LEGAL VALIDATION REQUIRED**.
+
+| In scope (implemented) | Out of scope / not exercised (LEGAL VALIDATION REQUIRED) |
+|---|---|
+| One sole current owner → one transferee, whole `FREEHOLD_SOLE` 1/1, REGISTERED and anchored parcel | Partial-share transfers, multiple sellers or buyers, co-ownership, subdivision, inheritance/succession, mortgages, leases, easements, trusts, corporate ownership workflows, other complex conveyancing structures |
+| Opaque recipient code; masked-name confirmation only; rate-limited lookups | People search, contact details, public transfer or ownership browser |
+| Citizen request with review step, cancel before review; officer start-review / approve / reject with separation of duties | Transferee consent or acceptance capture; instruments, signatures, witnesses, taxes, stamp duty, fees |
+| One active transfer per parcel; stale-owner protection; atomic approval closing the old interest and opening a new one; full history preserved | Ownership correction workflow (only the `CORRECTION` end reason exists) |
+| Hash-only transfer anchor on `landregistry` 1.2.0 with idempotency, conflict refusal and a one-successor ownership-state guard | Personal data on the ledger; a mutable on-chain "current owner" |
+| Previous certificate SUPERSEDED; replacement certificate (snapshot v2, template v2) after the transfer verifies MATCH; successor number on public verification | Re-rendering the superseded certificate |
+| Officer web workspace; citizen mobile section (`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`) | Multi-instance rate limiting |
+
+A transfer is a prototype workflow record. It is **not** a legally binding Sierra Leone
+conveyance and does not transfer land.
+
 ### PR1-M1 corrective note
 
 The Git foundation was a stated M1 deliverable. `.gitignore` and `.gitattributes` were
@@ -133,6 +156,7 @@ Corrected in PR1-M2 by initialising the repository and adding
 | 2026-10-08 | Baseline established at PR1-M0 | approver | Initial planning |
 | 2026-10-08 | Object store changed from MinIO to **SeaweedFS** (S3-compatible). **Flagged for confirmation** | implementation decision at M1 | MinIO's community edition was archived and its public images withdrawn from Docker Hub and Quay, so it cannot be pulled. The requirement permits "another S3-compatible object storage solution". Access is confined to the S3 API (ADR-0012) |
 | 2026-10-08 | Seed geography fixed to **Western Area Urban** and **Western Area Rural** (synthetic boundaries, synthetic parcels) | approver | Keeps PR1 concentrated on the residential lifecycle; avoids nationwide tenure and multi-UTM-zone complexity |
+| 2026-10-24 | S-11 narrowed: PR1 supports only one sole current owner transferring the whole ownership share to one transferee; partial shares, multiple sellers/buyers, subdivision, inheritance/succession, mortgages, leases, easements, trusts, corporate ownership and other complex conveyancing are out of PR1 (§1, §3c) | approver (PR1-M9 closure, with ADR-0017 Accepted) | Every wider transfer type depends on legal requirements not yet validated (LEGAL VALIDATION REQUIRED) |
 | 2026-10-08 | Public owner-name **masked by default**; configuration flag retained | approver | Privacy-preserving default pending legal/privacy validation (ADR-0010) |
 | 2026-10-08 | Certificate issuing authority fixed to **SL-DLRBVP Prototype Registry Authority**; no real-authority branding | approver | Prevents a prototype certificate appearing officially issued (ADR-0007) |
 | 2026-10-08 | M5 hands-on device validation is **Android**; iOS parity maintained in code and config, labelled `IOS DEVICE VALIDATION PENDING` until a real iOS build and smoke test | approver | Unblocks the highest-risk milestone without making the app Android-only (ADR-0011) |

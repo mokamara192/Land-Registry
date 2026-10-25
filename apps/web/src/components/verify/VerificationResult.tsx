@@ -111,6 +111,21 @@ function Fields({ data }: { readonly data: PublicVerification }) {
           <dd>{data.revokedOn}</dd>
         </>
       ) : null}
+      {data.result === 'SUPERSEDED' ? (
+        <>
+          <dt>Replaced by</dt>
+          <dd>
+            {present(data.supersededBy) ? (
+              <>
+                Certificate {data.supersededBy}{' '}
+                <span className="muted">(verify it by its certificate number)</span>
+              </>
+            ) : (
+              'A replacement certificate has not been issued yet.'
+            )}
+          </dd>
+        </>
+      ) : null}
       {present(data.issuingAuthority) ? (
         <>
           <dt>Issuing authority</dt>

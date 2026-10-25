@@ -1,9 +1,10 @@
 """PR1-M8 prototype certificate routes (officer, administrator and citizen).
 
 Every route has a server-side capability guard; officer guards audit denials.
-Citizens see only certificates of parcels in which they currently hold an
+Citizens see only certificates that represent their own current or past
 interest (object-level check), and never ledger diagnostics. Public
-verification lives in `public.py`. Nothing here transfers ownership (M9).
+verification lives in `public.py`. Ownership transfer (M9) lives in
+`transfers.py`; nothing here transfers ownership.
 """
 
 from __future__ import annotations
@@ -214,6 +215,9 @@ async def _detail(
         revocation_reason=c.revocation_reason,
         revoked_by_subject=c.revoked_by_subject,
         superseded_at=c.superseded_at,
+        superseded_by_certificate_id=c.superseded_by_certificate_id,
+        supersedes_certificate_id=c.supersedes_certificate_id,
+        transfer_id=c.transfer_id,
         failed_at=c.failed_at,
         failure_class=c.failure_class,
         requested_by_subject=c.requested_by_subject,
@@ -573,10 +577,12 @@ async def _owned(
 ) -> repo.CertificateRow:
     async with session.begin():
         c = await repo.get_certificate(session, certificate_id)
+        # PR1-M9: the certificate must represent the caller's OWN (current or past)
+        # interest, so a new owner never reads the previous owner's certificate.
         owned = (
             c is not None
             and c.status in ("ISSUED", "REVOKED", "SUPERSEDED")
-            and await repo.subject_owns_parcel(session, principal.subject, c.parcel_id)
+            and await repo.subject_holds_certificate(session, principal.subject, c.id)
         )
     if not owned or c is None:
         # 404, not 403: another citizen's certificate id is not confirmed to exist.
@@ -599,7 +605,7 @@ async def _owned(
 @router.get(
     "/me/certificates",
     response_model=CitizenCertificateList,
-    summary="Prototype certificates of parcels the caller currently holds",
+    summary="Prototype certificates of the caller's own current or past interests",
     responses=_RESPONSES,
 )
 async def my_certificates(

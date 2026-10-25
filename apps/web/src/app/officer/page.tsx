@@ -76,10 +76,13 @@ export default async function OfficerPage() {
       </div>
 
       <div className="card">
-        <h2>Coming in later milestones</h2>
-        <ul>
-          <li>Prototype certificates and QR verification — PR1-M8</li>
-        </ul>
+        <h2>Ownership transfers (PR1-M9)</h2>
+        <p>
+          <Link href="/officer/transfers">Open the transfer queue</Link> to review prototype
+          ownership transfer requests from current owners: approve or reject, follow the ledger
+          record and the replacement certificate. A transfer is a prototype workflow record, not
+          a legally binding conveyance (LEGAL VALIDATION REQUIRED).
+        </p>
       </div>
 
       <p>

@@ -19,8 +19,13 @@ ledger first, and no database transaction is held across a ledger call. A lost
 response or a crash after commit is resolved by reconciliation, never by a
 second logical submission.
 
-Nothing here transfers ownership, closes or creates an ownership interest, or
-supersedes a certificate (PR1-M9).
+Nothing here transfers ownership or closes or creates an ownership interest.
+PR1-M9 (``app.services.transfers``) reuses this pipeline unchanged for the
+replacement certificate after an approved, anchored, verified transfer: the
+same snapshot -> PDF -> SHA-256 -> private storage -> ISSUE commitment ->
+ISSUED sequence, with issuance context ``TRANSFER`` (``ReplacementContext``).
+When a replacement becomes ISSUED, the superseded certificate gains its
+successor link here, in the same transaction.
 """
 
 from __future__ import annotations
@@ -33,8 +38,8 @@ import json
 import secrets
 import time
 import uuid
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -55,6 +60,7 @@ from app.core.logging import correlation_id_var, get_logger
 from app.core.security import Principal
 from app.repositories import anchoring as anchor_repo
 from app.repositories import certificates as repo
+from app.repositories import transfers as transfer_repo
 from app.services import anchoring, audit
 from app.services.certificate_render import RenderError, render_pdf
 from app.services.storage import (
@@ -132,6 +138,20 @@ def _actor_for(worker_id: str) -> Principal:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ReplacementContext:
+    """PR1-M9: the approved, anchored transfer a replacement certificate follows."""
+
+    transfer_id: UUID
+    transfer_ref: str
+    transfer_anchor_key: str
+    ownership_state_ref: str
+    effective_date: date
+    approved_at: datetime
+    supersedes_certificate_id: UUID | None
+    previous_certificate_number: str | None
+
+
 # ---------------------------------------------------------------------------
 # Eligibility
 # ---------------------------------------------------------------------------
@@ -149,6 +169,12 @@ class Eligibility:
 def _static_problems(
     source: repo.CertificateSource, live: repo.CertificateRow | None, revocation_pending: bool
 ) -> list[str]:
+    """Preconditions that need no ledger call.
+
+    For a replacement certificate (PR1-M9) the caller passes a source whose
+    ``owners`` are the interest the transfer opened, so ``ownership_changed``
+    then means "the transferee is no longer the current owner".
+    """
     problems: list[str] = []
     if source.parcel_status != "REGISTERED" or source.registered_at is None:
         problems.append("parcel_not_registered")
@@ -223,6 +249,7 @@ def _facts(
     number: str,
     public_id: str,
     generated_at: datetime,
+    replacement: ReplacementContext | None = None,
 ) -> cc.CertificateFacts:
     assert source.registered_at is not None and source.registration_date is not None
     assert source.registration_decision_id is not None and source.anchor_key is not None
@@ -234,7 +261,9 @@ def _facts(
         public_verification_id=public_id,
         verification_url=verification_url(settings, public_id),
         issuing_authority=settings.certificate_issuing_authority,
-        issuance_context=cc.ISSUANCE_INITIAL_REGISTRATION,
+        issuance_context=(
+            cc.ISSUANCE_TRANSFER if replacement is not None else cc.ISSUANCE_INITIAL_REGISTRATION
+        ),
         parcel_id=source.parcel_id,
         parcel_ref=source.parcel_ref,
         district_code=source.district_code,
@@ -251,7 +280,11 @@ def _facts(
         registration_anchor_key=source.anchor_key,
         registration_payload_hash=source.anchor_payload_sha256,
         registration_anchor_tx_id=source.anchor_tx_id,
-        ownership_state_ref=source.ownership_state_ref,
+        ownership_state_ref=(
+            replacement.ownership_state_ref
+            if replacement is not None
+            else source.ownership_state_ref
+        ),
         owners=tuple(
             cc.OwnerFacts(
                 display_name=o.display_name,
@@ -263,7 +296,31 @@ def _facts(
             for o in source.owners
         ),
         generated_at=generated_at,
+        transfer=(
+            cc.TransferCertificateFacts(
+                transfer_id=replacement.transfer_id,
+                transfer_ref=replacement.transfer_ref,
+                transfer_anchor_key=replacement.transfer_anchor_key,
+                effective_date=replacement.effective_date,
+                approved_at=replacement.approved_at,
+                previous_certificate_number=replacement.previous_certificate_number,
+            )
+            if replacement is not None
+            else None
+        ),
     )
+
+
+async def replacement_problems(session: AsyncSession, replacement: ReplacementContext) -> list[str]:
+    """PR1-M9 preconditions re-read under the caller's transaction (no ledger call)."""
+    problems: list[str] = []
+    transfer = await transfer_repo.get_transfer(session, replacement.transfer_id)
+    anchor = await transfer_repo.find_anchor(session, replacement.transfer_id)
+    if transfer is None or transfer.status != "APPROVED":
+        problems.append("transfer_not_approved")
+    if anchor is None or anchor.status != "ANCHORED":
+        problems.append("transfer_not_anchored")
+    return problems
 
 
 async def _prepare(
@@ -273,6 +330,7 @@ async def _prepare(
     parcel_id: UUID,
     key: str,
     fingerprint: str,
+    replacement: ReplacementContext | None = None,
 ) -> tuple[repo.CertificateRow, bool]:
     """Create the PREPARING snapshot under the parcel lock. Returns (row, created)."""
     async with session.begin():
@@ -286,9 +344,15 @@ async def _prepare(
             return live, False
         source = await repo.certificate_source(session, parcel_id)
         assert source is not None
+        if replacement is not None:
+            source = replace(
+                source, owners=await repo.transfer_owners(session, replacement.transfer_id)
+            )
         problems = _static_problems(
             source, None, await repo.pending_revocation_for_parcel(session, parcel_id)
         )
+        if replacement is not None:
+            problems += await replacement_problems(session, replacement)
         if problems:
             raise CertificateError(
                 "certificate_not_eligible",
@@ -310,6 +374,7 @@ async def _prepare(
                         number=number,
                         public_id=public_id,
                         generated_at=generated_at,
+                        replacement=replacement,
                     )
                 )
             except CanonicalizationError as exc:
@@ -324,14 +389,14 @@ async def _prepare(
                 number=number,
                 public_id=public_id,
                 certificate_schema=cc.CERTIFICATE_SCHEMA,
-                snapshot_schema=cc.SNAPSHOT_SCHEMA,
-                template_version=cc.TEMPLATE_VERSION,
-                issuance_context=cc.ISSUANCE_INITIAL_REGISTRATION,
+                snapshot_schema=document.snapshot["snapshotSchema"],
+                template_version=document.snapshot["templateVersion"],
+                issuance_context=document.snapshot["issuanceContext"],
                 parcel_id=parcel_id,
                 decision_id=source.registration_decision_id,
                 application_id=source.registration_application_id,
                 anchor_id=source.anchor_id,
-                ownership_state_ref=source.ownership_state_ref,
+                ownership_state_ref=document.snapshot["ownershipStateRef"],
                 snapshot_canonical=document.canonical,
                 snapshot_sha256=document.sha256,
                 generated_at=generated_at,
@@ -339,6 +404,8 @@ async def _prepare(
                 key=key,
                 request_sha256=fingerprint,
                 correlation_id=correlation_id_var.get(),
+                transfer_id=replacement.transfer_id if replacement else None,
+                supersedes_id=replacement.supersedes_certificate_id if replacement else None,
             )
             if inserted is not None:
                 break
@@ -360,6 +427,8 @@ async def _prepare(
                 "certificateNumber": row.certificate_number,
                 "snapshotSha256": row.snapshot_sha256,
                 "templateVersion": row.template_version,
+                "issuanceContext": row.issuance_context,
+                **({"transferId": str(replacement.transfer_id)} if replacement is not None else {}),
             },
         )
         await audit.record(
@@ -374,6 +443,7 @@ async def _prepare(
                 "parcelId": str(parcel_id),
                 "certificateNumber": row.certificate_number,
                 "snapshotSha256": row.snapshot_sha256,
+                "issuanceContext": row.issuance_context,
             },
         )
     return row, True
@@ -630,6 +700,7 @@ async def _mark_delivered(
                 correlation_id_var.get(),
                 facts,
             )
+            await _link_replacement(session, actor, event.certificate_id)
             action = "CERTIFICATE_ISSUED"
         else:
             await repo.add_history(
@@ -653,6 +724,54 @@ async def _mark_delivered(
         )
     logger.info(
         "certificate_commitment_confirmed", event_id=str(event.id), kind=event.event_kind, via=via
+    )
+
+
+async def _link_replacement(session: AsyncSession, actor: Principal, certificate_id: UUID) -> None:
+    """PR1-M9: an ISSUED replacement links the certificate it supersedes, in the same transaction."""
+    certificate = await repo.get_certificate(session, certificate_id)
+    if certificate is None or certificate.transfer_id is None:
+        return
+    if certificate.supersedes_certificate_id is not None and await repo.link_successor(
+        session, certificate.supersedes_certificate_id, certificate.id
+    ):
+        await repo.add_history(
+            session,
+            certificate.supersedes_certificate_id,
+            "SUCCESSOR_LINKED",
+            actor.subject,
+            correlation_id_var.get(),
+            {
+                "successorCertificateId": str(certificate.id),
+                "successorCertificateNumber": certificate.certificate_number,
+                "transferId": str(certificate.transfer_id),
+            },
+        )
+    await transfer_repo.add_event(
+        session,
+        certificate.transfer_id,
+        "REPLACEMENT_ISSUED",
+        actor.subject,
+        correlation_id_var.get(),
+        {
+            "certificateId": str(certificate.id),
+            "certificateNumber": certificate.certificate_number,
+            "supersedesCertificateId": (
+                str(certificate.supersedes_certificate_id)
+                if certificate.supersedes_certificate_id
+                else None
+            ),
+        },
+    )
+    await audit.record(
+        session,
+        actor,
+        "TRANSFER_REPLACEMENT_CERTIFICATE_ISSUED",
+        "SUCCESS",
+        "OWNERSHIP_TRANSFER",
+        certificate.transfer_id,
+        None,
+        {"certificateId": str(certificate.id), "certificateNumber": certificate.certificate_number},
     )
 
 
@@ -1215,6 +1334,23 @@ async def verify_certificate(
             )
             registration_result = report.result
             checks["registrationVerified"] = report.result == "MATCH"
+            if certificate.transfer_id is not None:
+                # PR1-M9: a replacement certificate is only as good as the transfer it follows.
+                # Imported here: transfers builds on this module (no import cycle at load).
+                from app.services import transfers as transfer_service
+
+                transfer_report = await transfer_service.verify_transfer(
+                    session,
+                    settings,
+                    gateway,
+                    principal or anchoring.SYSTEM_WORKER,
+                    certificate.transfer_id,
+                    record_audit=False,
+                )
+                checks["transferVerified"] = transfer_report.result == "MATCH"
+                if transfer_report.result == "LEDGER_UNAVAILABLE":
+                    registration_result = registration_result or "LEDGER_UNAVAILABLE"
+                    ledger_error = ledger_error or "LEDGER_UNAVAILABLE"
         if certificate.status == "REVOKED":
             result, detail = "REVOKED", "The certificate was revoked."
         elif certificate.status == "SUPERSEDED":

@@ -201,8 +201,9 @@ class LosingGateway:
 class TestRealLedger:
     async def test_adapter_health_and_contract(self, gateway: FabricAdapterGateway) -> None:
         health = await gateway.health()
-        # 1.1.0 since PR1-M8 (certificate functions added; M7 behaviour unchanged).
-        assert health.ok and health.contract_version == "1.1.0"
+        # 1.2.0 since PR1-M9 (1.1.0 added certificates in M8, 1.2.0 ownership transfers;
+        # M7 behaviour unchanged).
+        assert health.ok and health.contract_version == "1.2.0"
 
     async def test_adapter_refuses_a_wrong_token(self, gateway_settings: Settings) -> None:
         async with httpx.AsyncClient(timeout=10) as client:

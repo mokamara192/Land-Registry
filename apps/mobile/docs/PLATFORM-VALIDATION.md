@@ -9,7 +9,7 @@ in code and configuration, and anything not exercised on iOS is labelled
 > No feature may be represented as validated on a platform until it has actually been
 > built and run there. Nothing in this document claims native validation has occurred.
 
-Last updated: 2026-10-24 (PR1-M8 citizen certificate view — shared-code gates passed; native validation still pending)
+Last updated: 2026-10-24 (PR1-M9 citizen transfer section — shared-code gates passed; native validation still pending)
 
 ---
 
@@ -19,9 +19,26 @@ Last updated: 2026-10-24 (PR1-M8 citizen certificate view — shared-code gates 
 |---|---|
 | **Android physical/native build validation** | **PENDING — `ANDROID NATIVE FIELD VALIDATION PENDING`** — no Gradle build, no device or emulator run. Blocker: no Android SDK in the environment (`ANDROID_HOME`/`ANDROID_SDK_ROOT` unset, no `%LOCALAPPDATA%\Android\Sdk`, `adb`/`sdkmanager`/`emulator` not found, `JAVA_HOME` unset) |
 | **iOS physical/native build validation** | **PENDING** — `IOS DEVICE VALIDATION PENDING`, no Xcode build, no device or simulator run (no macOS host) |
-| **Shared React Native TypeScript tests** | **PASSING** — 105 tests in 10 suites (PR1-M8 sweep, includes the new `certificateApi` suite) |
-| **Android Metro bundle** | **PASSING** — release, `--reset-cache`, 1,527,135 B (PR1-M8) |
-| **iOS Metro bundle** | **PASSING** — release, `--reset-cache`, 1,520,920 B (PR1-M8) |
+| **Shared React Native TypeScript tests** | **PASSING** — 116 tests in 11 suites (PR1-M9 sweep, includes the new `transferApi` suite) |
+| **Android Metro bundle** | **PASSING** — release, `--reset-cache`, 1,544,455 B (PR1-M9) |
+| **iOS Metro bundle** | **PASSING** — release, `--reset-cache`, 1,538,240 B (PR1-M9) |
+
+### PR1-M9 citizen ownership transfer section
+
+Shared code only (`src/features/transfers/transferApi.ts`,
+`src/screens/citizen/TransferSection.tsx`); no new dependency, no native module, no
+`Platform` branching. "My parcels and transfers" on the citizen home screen: current
+holdings, the citizen's own recipient code, a transfer request with an explicit review
+step (masked recipient name only; the Idempotency-Key is generated once per reviewed draft
+and reused on retry), transfer status and history (outgoing; incoming once approved),
+cancel while SUBMITTED. Responses are mapped field by field and fail closed; no ledger id,
+hash, officer note or counterpart identifier reaches the UI. Not a legal conveyance.
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Holding / transfer mapping, recipient-code shape, request body and Idempotency-Key reuse, cancel, refusal pass-through, labels | ✅ Unit-tested | ✅ Unit-tested | `transferApi` Jest suite (injected fetch mocks), part of the 116/116 run |
+| Transfer section on the citizen home screen | ⚠️ **Bundled, not run** | ⚠️ **Bundled, not run** | Resolves in both release bundles; `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+| Screenshot suppression for the recipient code | ⛔ **Not implemented** | ⛔ **Not implemented** | Carried-forward limitation |
 
 ### PR1-M8 citizen prototype certificate view
 
@@ -207,5 +224,6 @@ platform-validation activity, not reopened M5 implementation.
 | 2026-10-23 | Both | Windows, PR1-M5 completion sweep | Typecheck/lint, Jest 74/74 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including surveyor screens and GNSS/NetInfo/OP-SQLite adapters | Pass — no native/device status change |
 | 2026-10-24 | Both | Windows, PR1-M6 completion sweep | Typecheck/lint, Jest 75/75 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including the M6 citizen review-state display | Pass — no native/device status change |
 | 2026-10-24 | Both | Windows, PR1-M8 citizen certificate view | Typecheck/lint, Jest 105/105 in 10 suites (new `certificateApi` suite), Metro release bundle Android (1,527,135 B) + iOS (1,520,920 B) (`--reset-cache`) including the citizen certificate section | Pass — no native/device status change |
+| 2026-10-24 | Both | Windows, PR1-M9 citizen transfer section | Typecheck/lint, Jest 116/116 in 11 suites (new `transferApi` suite), Metro release bundle Android (1,544,455 B) + iOS (1,538,240 B) (`--reset-cache`) including the transfer section | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no Android SDK) |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

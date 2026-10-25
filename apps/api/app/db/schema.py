@@ -8,4 +8,4 @@ the two cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_REVISION = "0011_m8_certificates"
+EXPECTED_SCHEMA_REVISION = "0012_m9_ownership_transfers"

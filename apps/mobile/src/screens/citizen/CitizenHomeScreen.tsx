@@ -33,6 +33,7 @@ import {
   type CitizenCertificate,
 } from '../../features/certificates/certificateApi';
 import { theme } from '../../theme';
+import { TransferSection } from './TransferSection';
 
 type Screen = 'list' | 'edit' | 'review';
 
@@ -451,6 +452,7 @@ export function CitizenHomeScreen() {
           <Text style={styles.primaryText}>{saving ? 'Starting…' : 'Start new application'}</Text>
         </Pressable>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+        <TransferSection getToken={token} />
         {applications.length === 0 ? <Text style={styles.empty}>No applications yet.</Text> : null}
         {applications.length < total ? (
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={loadMore}>

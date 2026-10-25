@@ -63,6 +63,9 @@ class CertificateRow:
     created_at: datetime
     updated_at: datetime
     version: int
+    #: PR1-M9: the transfer a replacement certificate follows, and the certificate it replaces.
+    transfer_id: UUID | None = None
+    supersedes_certificate_id: UUID | None = None
 
     @property
     def snapshot(self) -> dict[str, Any]:
@@ -177,7 +180,7 @@ SELECT c.id, c.certificate_number, c.public_verification_id, c.certificate_schem
        c.issued_at, c.revoked_at, c.revoked_by_subject, c.revocation_reason_code,
        c.revocation_reason, c.superseded_at, c.superseded_by_certificate_id, c.failed_at,
        c.failure_class, c.requested_by_subject, c.idempotency_key, c.request_sha256,
-       c.created_at, c.updated_at, c.version
+       c.created_at, c.updated_at, c.version, c.transfer_id, c.supersedes_certificate_id
   FROM certificates c
   JOIN parcels p ON p.id = c.parcel_id
 """
@@ -194,15 +197,32 @@ SELECT e.id, e.certificate_id, c.certificate_number, c.parcel_id, c.registration
 """
 
 
-_OWNED_BY_SUBJECT = """
- WHERE c.status IN ('ISSUED', 'REVOKED', 'SUPERSEDED')
-   AND EXISTS (
+#: PR1-M9: a citizen sees the certificates that represent THEIR OWN interest -
+#: current or historical - and never another owner's certificate of the same
+#: parcel (which carries that owner's name). An initial-registration
+#: certificate represents the interest opened by its registration decision; a
+#: replacement certificate represents the interest opened by its transfer.
+_HELD_BY_SUBJECT = """
+   EXISTS (
         SELECT 1 FROM ownership_interests oi
           JOIN citizen_profiles cp ON cp.person_id = oi.person_id
-         WHERE oi.parcel_id = c.parcel_id AND oi.is_current
-           AND cp.keycloak_subject = :s)
- ORDER BY c.created_at DESC, c.id
+         WHERE oi.parcel_id = c.parcel_id AND cp.keycloak_subject = :s
+           AND ((c.issuance_context = 'INITIAL_REGISTRATION'
+                 AND oi.registration_decision_id = c.registration_decision_id)
+             OR (c.issuance_context = 'TRANSFER' AND oi.transfer_id = c.transfer_id)))
 """
+
+_OWNED_BY_SUBJECT = (
+    " WHERE c.status IN ('ISSUED', 'REVOKED', 'SUPERSEDED') AND"
+    + _HELD_BY_SUBJECT
+    + " ORDER BY c.created_at DESC, c.id"
+)
+# Constant fragments only; the subject and certificate id are bound parameters.
+_HELD_CERTIFICATE_EXISTS = (
+    "SELECT EXISTS (SELECT 1 FROM certificates c WHERE c.id = CAST(:c AS uuid) AND"  # noqa: S608
+    + _HELD_BY_SUBJECT
+    + ")"
+)
 
 
 def _cert(r: Any) -> CertificateRow:
@@ -379,13 +399,113 @@ async def list_for_parcel(session: AsyncSession, parcel_id: UUID) -> list[Certif
 
 
 async def list_owned_by_subject(session: AsyncSession, subject: str) -> list[CertificateRow]:
-    """Certificates of parcels in which the caller currently holds an interest.
+    """Certificates that represent an interest the caller holds or held.
 
     Ownership is resolved through the citizen's linked person record, not the
-    applicant field, so it stays correct after a future transfer (M9).
+    applicant field. After a PR1-M9 transfer the previous owner still sees
+    their own (now SUPERSEDED) certificate and the new owner sees only the
+    replacement - never the previous owner's certificate.
     """
     rows = await session.execute(text(_CERT_SELECT + _OWNED_BY_SUBJECT), {"s": subject})
     return [_cert(r) for r in rows]
+
+
+async def subject_holds_certificate(
+    session: AsyncSession, subject: str, certificate_id: UUID
+) -> bool:
+    """Object-level check: the certificate represents the caller's own (current or past) interest."""
+    return bool(
+        (
+            await session.execute(
+                text(_HELD_CERTIFICATE_EXISTS),
+                {"c": str(certificate_id), "s": subject},
+            )
+        ).scalar()
+    )
+
+
+async def transfer_owners(session: AsyncSession, transfer_id: UUID) -> tuple[OwnerSource, ...]:
+    """The owner of record a replacement certificate shows: the interest the transfer opened."""
+    rows = await session.execute(
+        text(
+            """
+            SELECT COALESCE(pe.display_name, i.name) AS display_name,
+                   CASE WHEN oi.person_id IS NOT NULL THEN 'PERSON' ELSE 'INSTITUTION' END
+                       AS party_type,
+                   oi.interest_type, oi.share_numerator, oi.share_denominator, oi.is_current
+              FROM ownership_interests oi
+              LEFT JOIN persons pe ON pe.id = oi.person_id
+              LEFT JOIN institutions i ON i.id = oi.institution_id
+             WHERE oi.transfer_id = CAST(:t AS uuid)
+             ORDER BY oi.id
+            """
+        ),
+        {"t": str(transfer_id)},
+    )
+    return tuple(
+        OwnerSource(
+            display_name=o.display_name,
+            party_type=o.party_type,
+            interest_type=o.interest_type,
+            share_numerator=o.share_numerator,
+            share_denominator=o.share_denominator,
+            is_current=o.is_current,
+        )
+        for o in rows
+    )
+
+
+async def find_for_transfer(session: AsyncSession, transfer_id: UUID) -> list[CertificateRow]:
+    rows = await session.execute(
+        text(_CERT_SELECT + " WHERE c.transfer_id = CAST(:t AS uuid) ORDER BY c.created_at, c.id"),
+        {"t": str(transfer_id)},
+    )
+    return [_cert(r) for r in rows]
+
+
+async def find_successor(session: AsyncSession, certificate_id: UUID) -> CertificateRow | None:
+    """The ISSUED replacement of a superseded certificate, if it exists yet."""
+    r = (
+        await session.execute(
+            text(
+                _CERT_SELECT
+                + " WHERE c.supersedes_certificate_id = CAST(:c AS uuid) AND c.status = 'ISSUED'"
+            ),
+            {"c": str(certificate_id)},
+        )
+    ).one_or_none()
+    return _cert(r) if r else None
+
+
+async def mark_superseded(
+    session: AsyncSession, certificate_id: UUID, *, superseded_at: datetime
+) -> bool:
+    """ISSUED -> SUPERSEDED (PR1-M9). The database requires an approved transfer naming it."""
+    result = await session.execute(
+        text(
+            """
+            UPDATE certificates SET status = 'SUPERSEDED', superseded_at = :at
+             WHERE id = CAST(:id AS uuid) AND status = 'ISSUED'
+            """
+        ),
+        {"id": str(certificate_id), "at": superseded_at},
+    )
+    return (result.rowcount or 0) == 1  # type: ignore[attr-defined]
+
+
+async def link_successor(session: AsyncSession, superseded_id: UUID, successor_id: UUID) -> bool:
+    """Write the successor link once the replacement is ISSUED (the only change to a SUPERSEDED row)."""
+    result = await session.execute(
+        text(
+            """
+            UPDATE certificates SET superseded_by_certificate_id = CAST(:s AS uuid)
+             WHERE id = CAST(:id AS uuid) AND status = 'SUPERSEDED'
+               AND superseded_by_certificate_id IS NULL
+            """
+        ),
+        {"id": str(superseded_id), "s": str(successor_id)},
+    )
+    return (result.rowcount or 0) == 1  # type: ignore[attr-defined]
 
 
 async def subject_owns_parcel(session: AsyncSession, subject: str, parcel_id: UUID) -> bool:
@@ -419,18 +539,22 @@ async def insert_certificate(session: AsyncSession, **values: Any) -> UUID | Non
                      registration_decision_id, registration_application_id,
                      registration_anchor_id, ownership_state_ref, snapshot_canonical,
                      snapshot_sha256, generated_at, requested_by_subject, idempotency_key,
-                     request_sha256, correlation_id)
+                     request_sha256, correlation_id, transfer_id, supersedes_certificate_id)
                 VALUES (CAST(:id AS uuid), :number, :public_id, :certificate_schema,
                         :snapshot_schema, :template_version, :issuance_context,
                         CAST(:parcel_id AS uuid), CAST(:decision_id AS uuid),
                         CAST(:application_id AS uuid), CAST(:anchor_id AS uuid),
                         :ownership_state_ref, :snapshot_canonical, :snapshot_sha256,
-                        :generated_at, :subject, :key, :request_sha256, :correlation_id)
+                        :generated_at, :subject, :key, :request_sha256, :correlation_id,
+                        CAST(:transfer_id AS uuid), CAST(:supersedes_id AS uuid))
                 ON CONFLICT DO NOTHING
                 RETURNING id
                 """
             ),
-            {k: (str(v) if isinstance(v, UUID) else v) for k, v in values.items()},
+            {
+                k: (str(v) if isinstance(v, UUID) else v)
+                for k, v in {"transfer_id": None, "supersedes_id": None, **values}.items()
+            },
         )
     ).scalar_one_or_none()
 
