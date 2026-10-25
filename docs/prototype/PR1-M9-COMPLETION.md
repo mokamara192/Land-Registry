@@ -20,7 +20,7 @@
 
 ## Baseline commit
 
-The verified M9 baseline commit SHA is **`PENDING-M9-BASELINE-SHA`**
+The verified M9 baseline commit SHA is **`9d36830dbecbf10e9edbc6350ed4cf55c1809b72`**
 (`feat: complete PR1 M9 ownership transfer workflow`, on `main`). This completion record
 is committed immediately after the baseline because a Git commit cannot contain its own
 SHA. It does not begin PR1-M10.
