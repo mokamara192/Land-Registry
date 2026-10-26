@@ -30,9 +30,14 @@
 
 ## Baseline commit
 
-M10 baseline: **`PENDING-M10-BASELINE-SHA`** (to be recorded after approval of
-`chore: complete PR1 M10 release validation`). This record is committed after the baseline
-because a commit cannot contain its own SHA.
+M10 baseline: **`a8d25db0c5661858b4d73b14bf8564eea1f7764d`** ("PR1 M10").
+
+Recorded at PR2-M1 start (2026-10-26) under the approved PR2-M0 decision D-08. The planned
+closure commit `chore: complete PR1 M10 release validation` was never created: the M10 code,
+tests and release documents were committed directly as `a8d25db`, and the post-release web
+redesign, Keycloak login theme and documentation followed as `c6cfc052434628987529ca34719a8f29ecd83b00`
+("Final Prototype 1"). `c6cfc05` is the frozen **PR1 final baseline**. It passed a
+targeted regression recorded in `PR2-M0-COMPLETION.md` §3b. No history was rewritten.
 
 ## 1. Starting point
 
