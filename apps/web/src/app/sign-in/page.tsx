@@ -1,6 +1,14 @@
-import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
+import { BrandMark } from '@/components/BrandMark';
+import { Icon } from '@/components/landing/Icon';
 import { optionalSession } from '@/lib/auth/guard';
+import {
+  ROLE_DESCRIPTORS,
+  STAFF_SIGN_IN_HREF,
+  roleLabel,
+  workspaceForRoles,
+} from '@/lib/auth/roles';
 
 const ERROR_MESSAGES: Record<string, string> = {
   provider: 'The identity provider refused the sign-in request.',
@@ -10,7 +18,20 @@ const ERROR_MESSAGES: Record<string, string> = {
   identity_unavailable: 'Signed in, but the service could not confirm your identity.',
 };
 
+const WORKSPACE_NAMES: Record<string, string> = {
+  '/officer': 'Officer workspace',
+  '/admin': 'National administration',
+};
+
 export const dynamic = 'force-dynamic';
+
+/** Only same-origin relative paths are forwarded (the login route re-checks this). */
+function safeTarget(requested: string | undefined): string {
+  if (requested !== undefined && requested.startsWith('/') && !requested.startsWith('//')) {
+    return requested;
+  }
+  return '/portal';
+}
 
 export default async function SignInPage({
   searchParams,
@@ -19,56 +40,115 @@ export default async function SignInPage({
 }) {
   const params = await searchParams;
   const session = await optionalSession();
-  const target = params.redirectTo ?? '/officer';
-  const errorMessage = params.error ? ERROR_MESSAGES[params.error] : null;
+  const target = safeTarget(params.redirectTo);
+
+  // A protected page sent an anonymous visitor here with somewhere to return to:
+  // go straight on to the identity provider's sign-in form rather than showing an
+  // extra "continue" step. Without redirectTo, or with an error to report, the page
+  // renders, so a failed sign-in can never loop back into another attempt.
+  if (session === null && params.error === undefined && params.redirectTo !== undefined) {
+    redirect(`${STAFF_SIGN_IN_HREF}?redirectTo=${encodeURIComponent(target)}`);
+  }
+  const errorMessage = params.error ? (ERROR_MESSAGES[params.error] ?? null) : null;
+  const staffRoles = ROLE_DESCRIPTORS.filter((d) => d.workspace !== null);
+  const workspace = session === null ? null : workspaceForRoles(session.roles);
 
   return (
-    <>
-      <h1 className="page-title">Sign in</h1>
-      <p className="page-intro">
-        Officers and administrators sign in with their SL-DLRBVP account. Citizens and
-        surveyors use the mobile application.
-      </p>
-
-      {errorMessage !== null && (
-        <div className="notice notice--error" role="alert">
-          <strong>Sign-in failed.</strong> {errorMessage}
+    <div className="auth-layout">
+      {/* The sign-in card comes first in the document so it holds the page's h1
+          before any h2; CSS places the explanatory panel on its left on wide screens. */}
+      <section className="auth-card" aria-labelledby="auth-title">
+        <div className="auth-card__brand">
+          <BrandMark size={52} />
         </div>
-      )}
+        <h1 id="auth-title" className="auth-card__title">
+          Sign in
+        </h1>
+        <p className="auth-card__subtitle">SL-DLRBVP registry portal</p>
 
-      {session !== null ? (
-        <div className="card">
-          <h2>Already signed in</h2>
-          <p>
-            You are signed in as <strong>{session.username}</strong>
-            {session.primaryRole !== null && <> ({session.primaryRole.replace('_', ' ')})</>}.
-          </p>
-          <p>
-            <Link href="/officer">Continue to the officer portal</Link> ·{' '}
-            <a href="/api/auth/logout">Sign out</a>
-          </p>
-        </div>
-      ) : (
-        <div className="card">
-          <h2>SL-DLRBVP account</h2>
-          <p>
-            You will be redirected to the identity provider. This prototype uses OpenID
-            Connect with PKCE; the portal exchanges the authorisation code on the server, so
-            your session token is never exposed to the browser.
-          </p>
-          <p>
-            <a className="button" href={`/api/auth/login?redirectTo=${encodeURIComponent(target)}`}>
-              Sign in
+        {errorMessage !== null && (
+          <div className="notice notice--error" role="alert">
+            <strong>Sign-in failed.</strong> {errorMessage}
+          </div>
+        )}
+
+        {session !== null ? (
+          <div className="auth-card__body">
+            <p>
+              You are signed in as <strong>{session.fullName ?? session.username}</strong>
+              {' '}({roleLabel(session.primaryRole)}).
+            </p>
+            {workspace !== null ? (
+              <a className="button button--lg button--block" href={workspace}>
+                Continue to {WORKSPACE_NAMES[workspace]}
+              </a>
+            ) : (
+              <p className="notice" role="note">
+                Your account has no registry-staff role, so the portal has no workspace for it.
+              </p>
+            )}
+            <a className="button button--secondary button--block" href="/api/auth/logout">
+              Sign out
             </a>
-          </p>
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="auth-card__body">
+            <p>
+              You will continue to the SL-DLRBVP identity provider to enter your username and
+              password, then return here.
+            </p>
+            <a
+              className="button button--lg button--block"
+              href={`${STAFF_SIGN_IN_HREF}?redirectTo=${encodeURIComponent(target)}`}
+            >
+              Sign in with SL-DLRBVP account
+              <Icon name="arrow" size={20} />
+            </a>
+            <ul className="auth-card__assurances">
+              <li>
+                <Icon name="key" size={18} /> OpenID Connect with PKCE
+              </li>
+              <li>
+                <Icon name="shield" size={18} /> Tokens never reach the browser
+              </li>
+            </ul>
+          </div>
+        )}
 
-      <div className="notice">
-        <strong>Prototype accounts.</strong> All accounts in this system are synthetic. See{' '}
-        <code>infrastructure/docker/keycloak/README.md</code> for the test users created for
-        this milestone and <code>.env</code> for their shared password.
-      </div>
-    </>
+        <div className="notice auth-card__demo" role="note">
+          <strong>Prototype accounts.</strong> All accounts are synthetic, for example{' '}
+          <code>fatmata.officer</code>, <code>saidu.district</code> and{' '}
+          <code>admin.national</code>. They share the password set in{' '}
+          <code>KEYCLOAK_DEMO_USER_PASSWORD</code> in <code>.env</code>.
+        </div>
+      </section>
+
+      <section className="auth-intro" aria-labelledby="auth-intro-title">
+        <p className="section__eyebrow section__eyebrow--light">Registry staff</p>
+        <h2 id="auth-intro-title" className="auth-intro__title">
+          One sign-in for every registry role
+        </h2>
+        <p className="auth-intro__text">
+          Sign in with your SL-DLRBVP account. The portal reads your role from the identity
+          provider and opens the matching workspace.
+        </p>
+        <ul className="auth-roles">
+          {staffRoles.map((d) => (
+            <li key={d.role} className="auth-roles__item">
+              <span className="auth-roles__name">{d.label}</span>
+              <span className="auth-roles__arrow" aria-hidden="true">
+                <Icon name="arrow" size={18} />
+              </span>
+              <span className="auth-roles__dest">
+                {d.workspace === null ? '' : WORKSPACE_NAMES[d.workspace]}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="auth-intro__foot">
+          Citizens and surveyors use the SL-DLRBVP mobile application.
+        </p>
+      </section>
+    </div>
   );
 }

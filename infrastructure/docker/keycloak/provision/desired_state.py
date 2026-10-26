@@ -52,6 +52,9 @@ class ClientSpec:
     #: Empty for a resource server.
     permitted_realm_roles: tuple[str, ...] = ()
     description: str = ""
+    #: Where the login theme's "Back to the portal" link points. None leaves the
+    #: client's base URL unmanaged.
+    base_url: str | None = None
 
 
 CLIENTS: tuple[ClientSpec, ...] = (
@@ -74,6 +77,8 @@ CLIENTS: tuple[ClientSpec, ...] = (
         # individual user actually holds.
         permitted_realm_roles=APPLICATION_ROLES,
         description="Confidential web portal (Authorization Code + PKCE, server-side exchange)",
+        # Matches the hard-coded localhost redirect URIs in the realm import.
+        base_url="http://localhost:3000/",
     ),
     ClientSpec(
         client_id="sl-dlrbvp-mobile",
@@ -136,6 +141,9 @@ class RealmSpec:
     """Realm-level expectations."""
 
     name: str = "sl-dlrbvp"
+    #: Login theme mounted at /opt/keycloak/themes/sl-dlrbvp. Presentation only:
+    #: the credential form remains Keycloak's own (ADR-0005).
+    login_theme: str = "sl-dlrbvp"
     roles: tuple[str, ...] = APPLICATION_ROLES
     #: Scopes Keycloak attaches to NEWLY CREATED clients. Verified and reported,
     #: but deliberately NOT what M2 acceptance rests on: acceptance depends on

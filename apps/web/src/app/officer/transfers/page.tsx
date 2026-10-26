@@ -2,6 +2,8 @@ import type { Route } from 'next';
 import Link from 'next/link';
 
 import { ApiRefusal, StatusBadge, firstParam, formatDateTime } from '@/components/officer/ui';
+import { PageHeader } from '@/components/workspace/PageHeader';
+import { Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
 import { TRANSFER_STATUSES, isTransferStatus, type TransferQueue } from '@/lib/transfers/types';
@@ -44,17 +46,19 @@ export default async function TransferQueuePage({
 
   return (
     <>
-      <p className="breadcrumbs">
-        <Link href="/officer">Officer portal</Link> › Ownership transfers
-      </p>
-      <h1 className="page-title">Ownership transfer queue</h1>
-      <p className="page-intro">
-        Prototype ownership transfer requests from current owners. By default only requests
-        awaiting a decision are listed. A transfer here is a prototype workflow record, not a
-        legally binding conveyance (LEGAL VALIDATION REQUIRED).
-      </p>
+      <PageHeader
+        crumbs={[{ label: 'Workspace', href: '/portal' }, { label: 'Ownership transfers' }]}
+        eyebrow="Registry work"
+        title="Ownership transfer queue"
+        intro="Prototype ownership transfer requests from current owners. By default only requests awaiting a decision are listed. A transfer here is a prototype workflow record, not a legally binding conveyance (LEGAL VALIDATION REQUIRED)."
+      />
 
-      <form className="toolbar" method="get" action="/officer/transfers" aria-label="Filter transfers">
+      <form
+        className="toolbar filter-bar"
+        method="get"
+        action="/officer/transfers"
+        aria-label="Filter transfers"
+      >
         <div className="form-row">
           <label htmlFor="status">Status</label>
           <select id="status" name="status" defaultValue={status ?? ''}>
@@ -66,9 +70,9 @@ export default async function TransferQueuePage({
             ))}
           </select>
         </div>
-        <div className="form-row">
+        <div className="form-row filter-bar__submit">
           <button className="button" type="submit">
-            Apply
+            Apply filter
           </button>
         </div>
       </form>
@@ -76,59 +80,82 @@ export default async function TransferQueuePage({
       {!result.ok || result.data === null ? (
         <ApiRefusal status={result.status} message={result.error} />
       ) : (
-        <div className="card">
-          <table className="table">
-            <caption>
-              {result.data.total} transfer{result.data.total === 1 ? '' : 's'} · page{' '}
-              {result.data.page}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Transfer</th>
-                <th scope="col">Parcel</th>
-                <th scope="col">Status</th>
-                <th scope="col">From</th>
-                <th scope="col">To</th>
-                <th scope="col">Requested</th>
-                <th scope="col">Ledger</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.data.items.length === 0 ? (
+        <Panel
+          title="Transfer requests"
+          headingId="transfers-list-heading"
+          description="Newest requests first."
+          flush
+          footer={result.data.notice}
+        >
+          <div className="table-wrap">
+            <table className="table">
+              <caption>
+                {result.data.total} transfer{result.data.total === 1 ? '' : 's'} · page{' '}
+                {result.data.page}
+              </caption>
+              <thead>
                 <tr>
-                  <td colSpan={7}>No transfers match this filter.</td>
+                  <th scope="col">Transfer</th>
+                  <th scope="col">Parcel</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">From</th>
+                  <th scope="col">To</th>
+                  <th scope="col">Requested</th>
+                  <th scope="col">Ledger</th>
                 </tr>
-              ) : (
-                result.data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <Link href={`/officer/transfers/${item.id}` as Route}>{item.transferRef}</Link>
-                    </td>
-                    <td>
-                      <Link href={`/officer/parcels/${item.parcelId}` as Route}>{item.parcelRef}</Link>
-                    </td>
-                    <td>
-                      <StatusBadge status={item.status} />
-                    </td>
-                    <td>{item.transferorName}</td>
-                    <td>{item.transfereeName}</td>
-                    <td className="numeric">{formatDateTime(item.requestedAt)}</td>
-                    <td>
-                      <StatusBadge status={item.ledgerStatus} />
-                    </td>
+              </thead>
+              <tbody>
+                {result.data.items.length === 0 ? (
+                  <tr>
+                    <td colSpan={7}>No transfers match this filter.</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  result.data.items.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <Link
+                          className="table__primary"
+                          href={`/officer/transfers/${item.id}` as Route}
+                        >
+                          {item.transferRef}
+                        </Link>
+                      </td>
+                      <td>
+                        <Link href={`/officer/parcels/${item.parcelId}` as Route}>
+                          {item.parcelRef}
+                        </Link>
+                      </td>
+                      <td>
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td>{item.transferorName}</td>
+                      <td>{item.transfereeName}</td>
+                      <td className="numeric">{formatDateTime(item.requestedAt)}</td>
+                      <td>
+                        <StatusBadge status={item.ledgerStatus} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
           <nav className="pagination" aria-label="Transfer queue pages">
-            {page > 1 ? <Link href={pageLink(page - 1)}>Previous page</Link> : null}
+            <span className="muted">
+              Page {result.data.page} of {Math.max(1, Math.ceil(result.data.total / PAGE_SIZE))}
+            </span>
+            {page > 1 ? (
+              <Link className="button button--secondary" href={pageLink(page - 1)}>
+                Previous page
+              </Link>
+            ) : null}
             {page * PAGE_SIZE < result.data.total ? (
-              <Link href={pageLink(page + 1)}>Next page</Link>
+              <Link className="button button--secondary" href={pageLink(page + 1)}>
+                Next page
+              </Link>
             ) : null}
           </nav>
-          <p className="notice">{result.data.notice}</p>
-        </div>
+        </Panel>
       )}
     </>
   );

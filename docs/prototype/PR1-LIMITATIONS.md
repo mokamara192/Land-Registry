@@ -8,6 +8,46 @@ do or has **not** proven. It is the companion of `PR1-M10-RELEASE-CHECKLIST.md` 
 > synthetic data. Technical completion is not legal approval, institutional
 > endorsement or production authorisation.
 
+**Approved classification (2026-10-25):** SL-DLRBVP Prototype Release 1 — COMPLETE / DEMO
+READY — **LOCAL SYNTHETIC-DATA DEMO READY — NOT PRODUCTION READY.**
+
+## 0. Hard deployment boundary (placeholder secrets)
+
+PR1-RC1 was validated with 7 of 9 `.env` secrets still equal to the public
+`.env.example` placeholders (`POSTGRES_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`,
+`KEYCLOAK_DEMO_USER_PASSWORD`, `KEYCLOAK_WEB_CLIENT_SECRET`,
+`KEYCLOAK_TEST_CLIENT_SECRET`, `WEB_SESSION_SECRET`, `S3_SECRET_KEY`).
+`FABRIC_COUCHDB_PASSWORD` (rotated in M10) and `FABRIC_ADAPTER_TOKEN` are not placeholders.
+Keeping them for the M10 baseline was an approved decision: `.env` is Git-ignored and
+untracked, the environment is private and local, and the data is synthetic.
+
+Before this stack is shared with another person, made reachable from another machine,
+connected to a wider LAN/WAN, hosted publicly, or promoted toward pilot or production,
+**every remaining placeholder or default secret must be replaced with a strong unique
+secret, and the affected services (PostgreSQL, Keycloak, web, object store) must be
+re-provisioned and re-validated.** While those placeholders remain active, PR1-RC1 must
+not be described as network-deployment-ready.
+
+## 0a. Limitations that must stay visible
+
+- `ANDROID NATIVE FIELD VALIDATION PENDING`; the Android release build (APK/AAB) is not
+  validated.
+- `IOS DEVICE VALIDATION PENDING`.
+- **SCREEN-READER VALIDATION NOT PERFORMED**; manual keyboard-only review not performed;
+  no formal WCAG compliance claim.
+- Full clean install on an independent second stack not verified.
+- Object-storage backup/restore not fully proven.
+- Fabric production disaster recovery and high availability not proven; production
+  Fabric/PKI/HSM topology is out of PR1.
+- Rate limiting is single-instance and in-process.
+- Mobile screenshot suppression: NOT IMPLEMENTED.
+- Legal and institutional questions: **LEGAL VALIDATION REQUIRED**.
+- Placeholder credentials must be rotated before sharing or network exposure (§0).
+- Unresolved environmental finding: one PostgreSQL crash and automatic recovery occurred
+  during M10 testing. No data loss was detected; the rerun, the integrity check, the
+  backup/restore and the final release verification all passed. **The root cause is
+  unknown** (PR1-M10-COMPLETION F7).
+
 ---
 
 ## 1. PR1 Demo Ready is not Production Ready

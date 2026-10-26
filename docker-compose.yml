@@ -108,6 +108,10 @@ services:
       - '${KEYCLOAK_MGMT_HOST_PORT:-9000}:9000'
     volumes:
       - ./infrastructure/docker/keycloak/import:/opt/keycloak/data/import:ro
+      # SL-DLRBVP login theme (presentation only; the credential form stays in
+      # Keycloak per ADR-0005). start-dev disables theme caching, so edits show
+      # on reload; adding or renaming a theme needs a container restart.
+      - ./infrastructure/docker/keycloak/themes/sl-dlrbvp:/opt/keycloak/themes/sl-dlrbvp:ro
     depends_on:
       postgis:
         condition: service_healthy

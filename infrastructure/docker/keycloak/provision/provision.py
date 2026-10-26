@@ -305,6 +305,54 @@ def reconcile_user(
 
 
 # ---------------------------------------------------------------------------
+# Login theme and portal link (presentation only)
+# ---------------------------------------------------------------------------
+def reconcile_login_theme(admin: KeycloakAdmin) -> None:
+    """Point the realm at the SL-DLRBVP login theme.
+
+    The realm import sets it on creation; this brings an already-imported realm
+    into line. The theme only restyles Keycloak's own pages: the credential form
+    is still Keycloak's (ADR-0005), so no authentication behaviour changes.
+    """
+    desired = REALM.login_theme
+    available = admin.server_login_themes()
+    if desired not in available:
+        problem(
+            f"login theme '{desired}' is not loaded by Keycloak (available: "
+            f"{', '.join(sorted(available))}). Check the themes volume mount on the "
+            "keycloak service, then restart it."
+        )
+        return
+
+    actual = admin.get_realm().get("loginTheme") or ""
+    if actual == desired:
+        ok(f"realm login theme is '{desired}'")
+        return
+
+    admin.update_realm({"loginTheme": desired})
+    after = admin.get_realm().get("loginTheme") or ""
+    if after != desired:
+        problem(f"realm login theme is '{after}' after update, expected '{desired}'")
+    else:
+        changed(f"realm login theme set to '{desired}' (was '{actual or 'default'}')")
+
+
+def reconcile_client_base_url(admin: KeycloakAdmin, spec: ClientSpec) -> None:
+    """The login theme's "Back to the portal" link uses the client's base URL."""
+    if spec.base_url is None:
+        return
+    client = admin.find_client(spec.client_id)
+    if client is None:
+        problem(f"client '{spec.client_id}' is missing")
+        return
+    if client.get("baseUrl") == spec.base_url:
+        ok(f"{spec.client_id}: base URL is {spec.base_url}")
+        return
+    admin.update_client(str(client["id"]), {"baseUrl": spec.base_url})
+    changed(f"{spec.client_id}: base URL set to {spec.base_url}")
+
+
+# ---------------------------------------------------------------------------
 # Realm-level defaults (reported, not relied upon)
 # ---------------------------------------------------------------------------
 def report_realm_default_scopes(admin: KeycloakAdmin) -> None:
@@ -475,12 +523,16 @@ def main() -> int:
 
     roles_by_name = reconcile_roles(admin)
     report_realm_default_scopes(admin)
+    reconcile_login_theme(admin)
 
     log("--- clients ---")
     for spec in REALM.clients:
         if spec.interactive:
             reconcile_client_scopes(admin, spec)
             reconcile_role_scope_mappings(admin, spec, roles_by_name)
+            # Before the secret: update_client writes back the representation it
+            # read, so the secret is (re)applied afterwards regardless.
+            reconcile_client_base_url(admin, spec)
             reconcile_client_secret(admin, spec)
         else:
             verify_resource_server_client(admin, spec)

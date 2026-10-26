@@ -1,15 +1,26 @@
 # PR1-M10 completion report — final testing, security hardening, demo readiness, release preparation
 
-**Status: PR1-M10 — IMPLEMENTED AND VERIFIED, AWAITING APPROVAL.** Release candidate
-**PR1-RC1**. The M10 baseline commit has not been made.
+**Status: PR1-M10 — COMPLETE.** Approved for closure 2026-10-25. Release candidate
+**PR1-RC1**.
+
+**SL-DLRBVP Prototype Release 1 — COMPLETE / DEMO READY** —
+**LOCAL SYNTHETIC-DATA DEMO READY — NOT PRODUCTION READY.**
+
+> **Hard deployment boundary.** 7 of 9 local `.env` secrets still equal the public
+> `.env.example` placeholders (approved for this local baseline). Before the stack is
+> shared, reachable from another machine, on a wider LAN/WAN, public, or promoted toward
+> pilot/production, every placeholder or default secret must be replaced with a strong
+> unique secret and the affected services re-provisioned and re-validated. PR1-RC1 is not
+> network-deployment-ready while they remain. `FABRIC_COUCHDB_PASSWORD` and
+> `FABRIC_ADAPTER_TOKEN` are not placeholders. See [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md) §0.
 
 | Dimension | Status |
 |---|---|
 | Release gates | See [PR1-M10-RELEASE-CHECKLIST.md](PR1-M10-RELEASE-CHECKLIST.md); every gate PASS, BLOCKED (environment) or DEFERRED with a recorded limitation; none FAIL. Limitations new in M10 need approval with this milestone |
 | New ADR | None: M10 changes no architectural decision |
-| Android native field validation | **PENDING** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no SDK or device) |
+| Android native field validation | **PENDING** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no SDK or device); Android release build not validated |
 | iOS native validation | **PENDING** — `IOS DEVICE VALIDATION PENDING` (no macOS) |
-| Accessibility | Automated checks only. **SCREEN-READER VALIDATION NOT PERFORMED** |
+| Accessibility | Automated checks only (54/54). **SCREEN-READER VALIDATION NOT PERFORMED**; manual keyboard-only review not performed; no WCAG compliance claim |
 | Legal effect of anything PR1 does | **LEGAL VALIDATION REQUIRED** |
 | Production readiness | **Not claimed.** See [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md) §1 |
 
@@ -184,12 +195,31 @@ the API image was rebuilt from the final tree for the final gates.
 
 ## 5. Remaining limitations
 
-Binding register: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md). None of the following is
-complete: Android and iOS native validation; manual keyboard and screen-reader
-accessibility; full clean-install rehearsal on a second stack; object-storage
-backup/restore; Fabric production DR/HA; district-scoped authorisation; mobile screenshot
-suppression; nonce-based web CSP; shared rate-limit and session stores; penetration test;
-legal and institutional validation.
+Binding register: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md). Visible at closure:
+
+- `ANDROID NATIVE FIELD VALIDATION PENDING`; Android release build not validated.
+- `IOS DEVICE VALIDATION PENDING`.
+- **SCREEN-READER VALIDATION NOT PERFORMED**; manual keyboard-only review not performed;
+  no formal WCAG compliance claim.
+- Full clean install on an independent second stack not verified.
+- Object-storage backup/restore not fully proven.
+- Fabric production disaster recovery/HA not proven; production Fabric/PKI/HSM topology
+  is out of PR1.
+- Rate limiting single-instance/in-process.
+- Screenshot suppression NOT IMPLEMENTED.
+- Legal and institutional questions **LEGAL VALIDATION REQUIRED**.
+- Remaining placeholder credentials must be rotated before environment sharing or
+  network exposure (hard deployment boundary above).
+- F7, unresolved: one PostgreSQL crash/recovery during testing; no data loss detected;
+  rerun, integrity verification, backup/restore and final release verification passed;
+  **root cause unknown**.
+- Also open: district-scoped authorisation, nonce-based web CSP, shared session store,
+  penetration test.
+
+Integration skips (19 of 449): 18 are phase-driven Fabric outage/restart scenario tests
+that skip in the normal run and were executed by the scenario runner (all 7 scenarios
+PASSED); 1 is the long-standing wrong-audience token case, which cannot be minted with this
+Keycloak client configuration and is covered by the forged-token tests.
 
 ## 6. Release decision
 
@@ -197,13 +227,22 @@ Every mandatory M10 gate is PASS, BLOCKED for a named environmental reason (Andr
 iOS, manual accessibility, a second clean-install stack) or DEFERRED WITH A RECORDED
 LIMITATION ([PR1-M10-RELEASE-CHECKLIST.md](PR1-M10-RELEASE-CHECKLIST.md)). No gate is FAIL.
 
-Technically, PR1-RC1 is **demo-ready on synthetic data**, on one local machine, subject to
-the limitations register — in particular: replace the placeholder secrets before anyone
-else can reach the environment; native mobile and screen-reader validation are not done.
+Approved 2026-10-25: **SL-DLRBVP Prototype Release 1 — COMPLETE / DEMO READY**, qualified
+as **local synthetic-data demonstration validated — NOT PRODUCTION READY**. Not legally
+authoritative, not government approved, not field validated on Android, not validated on
+iOS, no WCAG compliance claim, no production Fabric resilience claim. Every legal or
+institutional question remains **LEGAL VALIDATION REQUIRED**. Placeholder secrets: hard
+deployment boundary above.
 
-PR1 may be declared **"SL-DLRBVP Prototype Release 1 — COMPLETE / DEMO READY"** only after
-approval and the M10 baseline commit. It is **not production ready**, makes no legal
-claim, and every legal or institutional question remains **LEGAL VALIDATION REQUIRED**.
+Approval decision recorded: the seven placeholder-valued local secrets were deliberately
+not rotated for the baseline (Git-ignored, private local environment, synthetic data,
+gates already passed; rotation would require re-provisioning after validation).
+
+Final release evidence: API non-integration 430/430; live integration 449 collected /
+430 passed / 19 skipped / 0 failed; master demo 36/36 steps; Fabric outage scenarios 7/7;
+health 48/48; integrity 30/30; web security/accessibility automated checks 54/54; sign-in
+E2E 48/48; officer E2E 103/103; secret audit 52/52; Git-ignore audit 40/40; backup/restore
+25 compared tables identical; final release verification 11/11.
 
 No ADR is proposed: M10 changed no locked decision. Candidates for a future milestone (not
 started): nonce-based web CSP; shared rate-limit and session stores; Fabric HA/DR and

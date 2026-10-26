@@ -23,10 +23,13 @@ export async function GET(request: NextRequest) {
 
   // Only same-origin relative paths are honoured, so the login endpoint cannot
   // be used as an open redirect.
-  const requested = request.nextUrl.searchParams.get('redirectTo') ?? '/officer';
+  // Without an explicit target, /portal forwards the user to their role's
+  // workspace after sign-in (land officer and district administrator to
+  // /officer, national administrator to /admin).
+  const requested = request.nextUrl.searchParams.get('redirectTo') ?? '/portal';
   const redirectTo = requested.startsWith('/') && !requested.startsWith('//')
     ? requested
-    : '/officer';
+    : '/portal';
 
   await storeLoginState({ state, codeVerifier: verifier, redirectTo });
 

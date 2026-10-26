@@ -2,8 +2,11 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { Icon } from '@/components/landing/Icon';
 import { OwnershipTable } from '@/components/officer/OwnershipTable';
 import { ApiRefusal, OutcomeNotice, StatusBadge, formatDateTime } from '@/components/officer/ui';
+import { PageHeader } from '@/components/workspace/PageHeader';
+import { EmptyState, KeyValue, Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
 import type { CertificateSummary } from '@/lib/certificates/types';
@@ -20,7 +23,8 @@ function detailSummary(details: TransferEvent['details']): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(details)) {
     if (typeof value === 'string') {
-      const text = value.length > MAX_DETAIL_LENGTH ? `${value.slice(0, MAX_DETAIL_LENGTH)}…` : value;
+      const text =
+        value.length > MAX_DETAIL_LENGTH ? `${value.slice(0, MAX_DETAIL_LENGTH)}…` : value;
       parts.push(`${key}: ${text}`);
     } else if (typeof value === 'number' || typeof value === 'boolean') {
       parts.push(`${key}: ${String(value)}`);
@@ -47,16 +51,17 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
   const actions = transfer.allowedActions;
   const action = `/officer/transfers/${transfer.id}/actions`;
   return (
-    <div className="card" aria-labelledby="actions-heading">
-      <h2 id="actions-heading">Actions</h2>
+    <Panel title="Actions" headingId="actions-heading" tone="accent" flush>
       {actions.length === 0 ? (
-        <p className="muted">No action is available to your role for a transfer in this state.</p>
+        <EmptyState>No action is available to your role for a transfer in this state.</EmptyState>
       ) : (
-        <div className="action-grid">
+        <div className="action-list">
           {actions.includes('START_REVIEW') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Start review</h3>
-              <p className="muted">Take this request under review. Nothing changes ownership yet.</p>
+              <p className="muted">
+                Take this request under review. Nothing changes ownership yet.
+              </p>
               <input type="hidden" name="action" value="START_REVIEW" />
               <input type="hidden" name="expectedVersion" value={transfer.version} />
               <button type="submit" className="button">
@@ -65,19 +70,21 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
             </form>
           ) : null}
           {actions.includes('APPROVE_TRANSFER') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Approve transfer</h3>
               <p className="muted">
-                In one database transaction: the current ownership is closed (kept in history),
-                the transferee becomes the current owner of the whole share, and the current
-                certificate is superseded. The ledger record and the replacement certificate
-                follow. This is a prototype record, not a legal conveyance.
+                In one database transaction: the current ownership is closed (kept in history), the
+                transferee becomes the current owner of the whole share, and the current certificate
+                is superseded. The ledger record and the replacement certificate follow. This is a
+                prototype record, not a legal conveyance.
               </p>
               <input type="hidden" name="action" value="APPROVE_TRANSFER" />
               <input type="hidden" name="expectedVersion" value={transfer.version} />
               <input type="hidden" name="idempotencyKey" value={newIdempotencyKey()} />
               <div className="form-row">
-                <label htmlFor="approval-note">Approval note (optional, up to 2000 characters)</label>
+                <label htmlFor="approval-note">
+                  Approval note (optional, up to 2000 characters)
+                </label>
                 <textarea id="approval-note" name="approvalNote" maxLength={2000} />
               </div>
               <div className="form-row">
@@ -90,7 +97,7 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
             </form>
           ) : null}
           {actions.includes('REJECT_TRANSFER') ? (
-            <form method="post" action={action}>
+            <form className="action action--danger" method="post" action={action}>
               <h3>Reject transfer</h3>
               <p className="muted">
                 Ownership, certificates and the ledger stay unchanged. The reason is shown to the
@@ -113,7 +120,7 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
             </form>
           ) : null}
           {actions.includes('VERIFY_TRANSFER') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Verify</h3>
               <p className="muted">
                 Rebuild the transfer from the registry database and compare it with the ledger.
@@ -125,7 +132,7 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
             </form>
           ) : null}
           {actions.includes('RETRY_ANCHOR') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Retry ledger record</h3>
               <p className="muted">The ledger is checked first; nothing is submitted twice.</p>
               <input type="hidden" name="action" value="RETRY_ANCHOR" />
@@ -135,7 +142,7 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
             </form>
           ) : null}
           {actions.includes('ISSUE_REPLACEMENT') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Replacement certificate</h3>
               <p className="muted">
                 Issued only after the transfer and the registration verify against the ledger.
@@ -148,7 +155,7 @@ function ActionsCard({ transfer }: { readonly transfer: TransferDetail }) {
           ) : null}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -178,10 +185,13 @@ export default async function TransferPage({
   if (!result.ok || result.data === null) {
     return (
       <>
-        <p className="breadcrumbs">
-          <Link href="/officer/transfers">Ownership transfers</Link> › Transfer
-        </p>
-        <h1 className="page-title">Ownership transfer</h1>
+        <PageHeader
+          crumbs={[
+            { label: 'Ownership transfers', href: '/officer/transfers' },
+            { label: 'Transfer' },
+          ]}
+          title="Ownership transfer"
+        />
         <OutcomeNotice params={query} />
         <ApiRefusal status={result.status} message={result.error} />
       </>
@@ -192,20 +202,29 @@ export default async function TransferPage({
 
   return (
     <>
-      <p className="breadcrumbs">
-        <Link href="/officer/transfers">Ownership transfers</Link> ›{' '}
-        <Link href={`/officer/parcels/${t.parcelId}` as Route}>{t.parcelRef}</Link> ›{' '}
-        {t.transferRef}
-      </p>
-      <h1 className="page-title">
-        {t.transferRef} <StatusBadge status={t.status} />
-      </h1>
+      <PageHeader
+        crumbs={[
+          { label: 'Ownership transfers', href: '/officer/transfers' },
+          { label: t.parcelRef, href: `/officer/parcels/${t.parcelId}` },
+          { label: t.transferRef },
+        ]}
+        eyebrow="Ownership transfer (prototype)"
+        title={t.transferRef}
+        badge={<StatusBadge status={t.status} />}
+        meta={[
+          `Parcel ${t.parcelRef}`,
+          `Requested ${formatDateTime(t.requestedAt)}`,
+          <>
+            Ledger <StatusBadge status={t.ledgerStatus} />
+          </>,
+        ]}
+      />
       <p className="notice">{t.notice}</p>
       <OutcomeNotice params={query} />
       {t.warnings.length > 0 ? (
         <div className="notice notice--error" role="note">
           <strong>Attention:</strong>
-          <ul>
+          <ul className="plain-list">
             {t.warnings.map((w) => (
               <li key={w}>
                 {transferWarningText(w)} <code>{w}</code>
@@ -215,233 +234,253 @@ export default async function TransferPage({
         </div>
       ) : null}
 
-      <div className="card" aria-labelledby="request-heading">
-        <h2 id="request-heading">Request</h2>
-        <dl className="definition-list">
-          <dt>Parcel</dt>
-          <dd>
-            <Link href={`/officer/parcels/${t.parcelId}` as Route}>{t.parcelRef}</Link> ·{' '}
-            {[t.community, t.district].filter((p) => p !== null && p.length > 0).join(', ')} ·{' '}
-            {t.areaSqm} m² · registration ledger <StatusBadge status={t.registrationLedgerStatus} />
-          </dd>
-          <dt>From (current owner at request)</dt>
-          <dd>{t.transferorName}</dd>
-          <dt>To (transferee)</dt>
-          <dd>
-            {t.transfereeName} · recipient code <code>{t.transfereeRecipientCode}</code>
-          </dd>
-          <dt>Interest and share</dt>
-          <dd>
-            {t.interestType.replaceAll('_', ' ')} · whole share {t.share}
-          </dd>
-          <dt>Notes from the owner</dt>
-          <dd>{t.notes ?? '—'}</dd>
-          <dt>Requested</dt>
-          <dd>
-            {formatDateTime(t.requestedAt)} by <code>{t.requestedBySubject}</code>
-          </dd>
-          <dt>Review started</dt>
-          <dd>
-            {formatDateTime(t.reviewStartedAt)}
-            {t.reviewStartedBySubject !== null ? (
-              <>
-                {' '}
-                by <code>{t.reviewStartedBySubject}</code>
-              </>
-            ) : null}
-          </dd>
-          <dt>Ownership state (expected → new)</dt>
-          <dd>
-            <code>{t.expectedOwnershipStateRef}</code> → <code>{t.newOwnershipStateRef}</code>
-            {t.currentOwnershipStateRef !== null ? (
-              <>
-                {' '}
-                · current <code>{t.currentOwnershipStateRef}</code>
-              </>
-            ) : null}
-          </dd>
-          <dt>Request snapshot SHA-256</dt>
-          <dd>
-            <code className="hash">{t.requestSha256}</code>
-          </dd>
-          <dt>Consent and legal formalities</dt>
-          <dd>
-            Not captured by the prototype. Transferee acknowledgement, instruments, signatures,
-            taxes and approvals: LEGAL VALIDATION REQUIRED.
-          </dd>
-        </dl>
-      </div>
+      <div className="detail-grid">
+        <div className="detail-grid__main">
+          <div className="parties" role="group" aria-label="Parties to the transfer">
+            <div className="parties__party">
+              <span className="parties__role">From (current owner at request)</span>
+              <span className="parties__name">{t.transferorName}</span>
+            </div>
+            <span className="parties__arrow" aria-hidden="true">
+              <Icon name="transfer" />
+            </span>
+            <div className="parties__party">
+              <span className="parties__role">To (transferee)</span>
+              <span className="parties__name">{t.transfereeName}</span>
+              <span className="muted">
+                Recipient code <code>{t.transfereeRecipientCode}</code>
+              </span>
+            </div>
+          </div>
 
-      {t.decision !== null ? (
-        <div className="card" aria-labelledby="decision-heading">
-          <h2 id="decision-heading">Decision</h2>
-          <dl className="definition-list">
-            <dt>Decision</dt>
-            <dd>
-              <StatusBadge status={t.decision.decision} /> on {formatDateTime(t.decision.decidedAt)}{' '}
-              by <code>{t.decision.decidedBySubject}</code>
-            </dd>
-            <dt>Reason / note</dt>
-            <dd>{t.decision.reason ?? '—'}</dd>
-            <dt>Internal note</dt>
-            <dd>{t.decision.internalNote ?? '—'}</dd>
-            <dt>Ledger checks at decision</dt>
-            <dd>
-              registration {t.decision.registrationCheck ?? '—'} · previous transfer{' '}
-              {t.decision.previousTransferCheck ?? 'none'}
-            </dd>
-            <dt>Effective date</dt>
-            <dd>{t.effectiveDate ?? '—'}</dd>
-          </dl>
+          <Panel title="Request" headingId="request-heading">
+            <dl className="kv">
+              <KeyValue label="Parcel">
+                <Link href={`/officer/parcels/${t.parcelId}` as Route}>{t.parcelRef}</Link> ·{' '}
+                {[t.community, t.district].filter((p) => p !== null && p.length > 0).join(', ')} ·{' '}
+                {t.areaSqm} m²
+              </KeyValue>
+              <KeyValue label="Registration ledger">
+                <StatusBadge status={t.registrationLedgerStatus} />
+              </KeyValue>
+              <KeyValue label="From (current owner at request)">{t.transferorName}</KeyValue>
+              <KeyValue label="To (transferee)">
+                {t.transfereeName} · recipient code <code>{t.transfereeRecipientCode}</code>
+              </KeyValue>
+              <KeyValue label="Interest and share">
+                {t.interestType.replaceAll('_', ' ')} · whole share {t.share}
+              </KeyValue>
+              <KeyValue label="Requested">
+                {formatDateTime(t.requestedAt)} by <code>{t.requestedBySubject}</code>
+              </KeyValue>
+              <KeyValue label="Review started">
+                {formatDateTime(t.reviewStartedAt)}
+                {t.reviewStartedBySubject !== null ? (
+                  <>
+                    {' '}
+                    by <code>{t.reviewStartedBySubject}</code>
+                  </>
+                ) : null}
+              </KeyValue>
+              <KeyValue label="Notes from the owner">{t.notes ?? '—'}</KeyValue>
+              <KeyValue label="Ownership state (expected → new)" wide>
+                <code>{t.expectedOwnershipStateRef}</code> → <code>{t.newOwnershipStateRef}</code>
+                {t.currentOwnershipStateRef !== null ? (
+                  <>
+                    {' '}
+                    · current <code>{t.currentOwnershipStateRef}</code>
+                  </>
+                ) : null}
+              </KeyValue>
+              <KeyValue label="Request snapshot SHA-256" wide>
+                <code className="hash">{t.requestSha256}</code>
+              </KeyValue>
+              <KeyValue label="Consent and legal formalities" wide>
+                Not captured by the prototype. Transferee acknowledgement, instruments, signatures,
+                taxes and approvals: LEGAL VALIDATION REQUIRED.
+              </KeyValue>
+            </dl>
+          </Panel>
+
+          {t.decision !== null ? (
+            <Panel title="Decision" headingId="decision-heading">
+              <dl className="kv">
+                <KeyValue label="Decision">
+                  <StatusBadge status={t.decision.decision} /> on{' '}
+                  {formatDateTime(t.decision.decidedAt)} by{' '}
+                  <code>{t.decision.decidedBySubject}</code>
+                </KeyValue>
+                <KeyValue label="Effective date">{t.effectiveDate ?? '—'}</KeyValue>
+                <KeyValue label="Ledger checks at decision">
+                  registration {t.decision.registrationCheck ?? '—'} · previous transfer{' '}
+                  {t.decision.previousTransferCheck ?? 'none'}
+                </KeyValue>
+                <KeyValue label="Reason / note" wide>
+                  {t.decision.reason ?? '—'}
+                </KeyValue>
+                <KeyValue label="Internal note" wide>
+                  {t.decision.internalNote ?? '—'}
+                </KeyValue>
+              </dl>
+            </Panel>
+          ) : null}
+
+          <Panel title="Ownership" headingId="ownership-heading">
+            <div className="table-wrap">
+              <OwnershipTable caption="Current ownership of the parcel" rows={t.currentOwnership} />
+            </div>
+            <div className="table-wrap table-wrap--spaced">
+              <OwnershipTable
+                caption="Full ownership history (oldest first; closed interests are kept)"
+                rows={t.ownershipHistory}
+              />
+            </div>
+          </Panel>
         </div>
-      ) : null}
+        <div className="detail-grid__aside">
+          <ActionsCard transfer={t} />
+          <Panel title="Certificates" headingId="certificates-heading">
+            <dl className="kv kv--stack">
+              <KeyValue label="Superseded by this transfer">
+                <CertificateLink certificate={t.previousCertificate} />
+              </KeyValue>
+              <KeyValue label="Replacement certificate(s)">
+                {t.replacementCertificates.length === 0 ? (
+                  'None yet'
+                ) : (
+                  <ul className="plain-list">
+                    {t.replacementCertificates.map((c) => (
+                      <li key={c.id}>
+                        <CertificateLink certificate={c} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </KeyValue>
+              <KeyValue label="Current certificate of the parcel">
+                <CertificateLink certificate={t.currentCertificate} />
+              </KeyValue>
+            </dl>
+          </Panel>
 
-      <div className="card" aria-labelledby="ownership-heading">
-        <h2 id="ownership-heading">Ownership</h2>
-        <OwnershipTable caption="Current ownership of the parcel" rows={t.currentOwnership} />
-        <OwnershipTable
-          caption="Full ownership history (oldest first; closed interests are kept)"
-          rows={t.ownershipHistory}
-        />
-      </div>
-
-      <div className="card" aria-labelledby="certificates-heading">
-        <h2 id="certificates-heading">Certificates</h2>
-        <dl className="definition-list">
-          <dt>Superseded by this transfer</dt>
-          <dd>
-            <CertificateLink certificate={t.previousCertificate} />
-          </dd>
-          <dt>Replacement certificate(s)</dt>
-          <dd>
-            {t.replacementCertificates.length === 0 ? (
-              'None yet'
+          <Panel
+            title={
+              <>
+                Ledger integrity record <StatusBadge status={t.ledgerStatus} />
+              </>
+            }
+            headingId="ledger-heading"
+            footer="The ledger holds opaque references and SHA-256 commitments only: no names, codes or notes. Ledger unavailable is not the same as invalid."
+          >
+            {anchor === null ? (
+              <p className="muted">
+                No ledger record exists. One is created only when the transfer is approved.
+              </p>
             ) : (
-              <ul>
-                {t.replacementCertificates.map((c) => (
-                  <li key={c.id}>
-                    <CertificateLink certificate={c} />
-                  </li>
-                ))}
-              </ul>
+              <dl className="kv kv--stack">
+                <KeyValue label="Ledger key">
+                  <code>{anchor.anchorKey}</code> ({anchor.anchorSchema})
+                </KeyValue>
+                <KeyValue label="Contract">
+                  <code>
+                    {anchor.channel} / {anchor.chaincode} / {anchor.chaincodeFunction}
+                  </code>
+                </KeyValue>
+                <KeyValue label="Transaction">
+                  {anchor.fabricTxId !== null ? (
+                    <code className="hash">{anchor.fabricTxId}</code>
+                  ) : (
+                    '—'
+                  )}
+                  {anchor.blockNumber !== null ? ` · block ${anchor.blockNumber}` : ''}
+                </KeyValue>
+                <KeyValue label="Confirmed">{formatDateTime(anchor.confirmedAt)}</KeyValue>
+                <KeyValue label="Payload SHA-256">
+                  <code className="hash">{anchor.payloadSha256}</code>
+                </KeyValue>
+                <KeyValue label="New ownership state SHA-256">
+                  <code className="hash">{anchor.ownershipStateSha256}</code>
+                </KeyValue>
+                <KeyValue label="Attempts">
+                  {anchor.attemptCount}
+                  {anchor.lastErrorClass !== null && anchor.status !== 'ANCHORED'
+                    ? ` · last error ${anchor.lastErrorClass}`
+                    : ''}
+                  {anchor.nextAttemptAt !== null
+                    ? ` · next ${formatDateTime(anchor.nextAttemptAt)}`
+                    : ''}
+                </KeyValue>
+              </dl>
             )}
-          </dd>
-          <dt>Current certificate of the parcel</dt>
-          <dd>
-            <CertificateLink certificate={t.currentCertificate} />
-          </dd>
-        </dl>
+            {t.attempts.length > 0 ? (
+              <div className="table-wrap table-wrap--spaced">
+                <table className="table">
+                  <caption>Ledger attempts</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Operation</th>
+                      <th scope="col">Outcome</th>
+                      <th scope="col">Started</th>
+                      <th scope="col">Transaction</th>
+                      <th scope="col">Error</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.attempts.map((a) => (
+                      <tr key={`${a.attemptNo}-${a.operation}-${a.startedAt}`}>
+                        <td className="numeric">{a.attemptNo}</td>
+                        <td>{a.operation}</td>
+                        <td>{a.outcome ?? 'open'}</td>
+                        <td className="numeric">{formatDateTime(a.startedAt)}</td>
+                        <td>
+                          {a.fabricTxId !== null ? (
+                            <code className="hash">{a.fabricTxId}</code>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td>{a.errorClass ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </Panel>
+        </div>
       </div>
 
-      <div className="card" aria-labelledby="ledger-heading">
-        <h2 id="ledger-heading">
-          Ledger integrity record <StatusBadge status={t.ledgerStatus} />
-        </h2>
-        {anchor === null ? (
-          <p className="muted">
-            No ledger record exists. One is created only when the transfer is approved.
-          </p>
-        ) : (
-          <dl className="definition-list">
-            <dt>Ledger key</dt>
-            <dd>
-              <code>{anchor.anchorKey}</code> ({anchor.anchorSchema})
-            </dd>
-            <dt>Contract</dt>
-            <dd>
-              <code>
-                {anchor.channel} / {anchor.chaincode} / {anchor.chaincodeFunction}
-              </code>
-            </dd>
-            <dt>Payload SHA-256</dt>
-            <dd>
-              <code className="hash">{anchor.payloadSha256}</code>
-            </dd>
-            <dt>New ownership state SHA-256</dt>
-            <dd>
-              <code className="hash">{anchor.ownershipStateSha256}</code>
-            </dd>
-            <dt>Transaction</dt>
-            <dd>
-              {anchor.fabricTxId !== null ? <code className="hash">{anchor.fabricTxId}</code> : '—'}
-              {anchor.blockNumber !== null ? ` · block ${anchor.blockNumber}` : ''}
-            </dd>
-            <dt>Confirmed</dt>
-            <dd>{formatDateTime(anchor.confirmedAt)}</dd>
-            <dt>Attempts</dt>
-            <dd>
-              {anchor.attemptCount}
-              {anchor.lastErrorClass !== null && anchor.status !== 'ANCHORED'
-                ? ` · last error ${anchor.lastErrorClass}`
-                : ''}
-              {anchor.nextAttemptAt !== null ? ` · next ${formatDateTime(anchor.nextAttemptAt)}` : ''}
-            </dd>
-          </dl>
-        )}
-        {t.attempts.length > 0 ? (
-          <table className="table">
-            <caption>Ledger attempts</caption>
-            <thead>
-              <tr>
-                <th scope="col">#</th>
-                <th scope="col">Operation</th>
-                <th scope="col">Outcome</th>
-                <th scope="col">Started</th>
-                <th scope="col">Transaction</th>
-                <th scope="col">Error</th>
-              </tr>
-            </thead>
-            <tbody>
-              {t.attempts.map((a) => (
-                <tr key={`${a.attemptNo}-${a.operation}-${a.startedAt}`}>
-                  <td className="numeric">{a.attemptNo}</td>
-                  <td>{a.operation}</td>
-                  <td>{a.outcome ?? 'open'}</td>
-                  <td className="numeric">{formatDateTime(a.startedAt)}</td>
-                  <td>{a.fabricTxId !== null ? <code className="hash">{a.fabricTxId}</code> : '—'}</td>
-                  <td>{a.errorClass ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-        <p className="muted">
-          The ledger holds opaque references and SHA-256 commitments only: no names, codes or
-          notes. Ledger unavailable is not the same as invalid.
-        </p>
-      </div>
-
-      <ActionsCard transfer={t} />
-
-      <div className="card" aria-labelledby="history-heading">
-        <h2 id="history-heading">Transfer history</h2>
+      <Panel title="Transfer history" headingId="history-heading" flush>
         {t.events.length === 0 ? (
-          <p className="muted">No history recorded.</p>
+          <EmptyState>No history recorded.</EmptyState>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">When</th>
-                <th scope="col">Actor</th>
-                <th scope="col">Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {t.events.map((e, index) => (
-                <tr key={`${e.eventType}-${e.occurredAt}-${index}`}>
-                  <td>{e.eventType.replaceAll('_', ' ')}</td>
-                  <td className="numeric">{formatDateTime(e.occurredAt)}</td>
-                  <td>
-                    <code>{e.actorSubject}</code>
-                  </td>
-                  <td>{detailSummary(e.details)}</td>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">When</th>
+                  <th scope="col">Actor</th>
+                  <th scope="col">Details</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {t.events.map((e, index) => (
+                  <tr key={`${e.eventType}-${e.occurredAt}-${index}`}>
+                    <td>{e.eventType.replaceAll('_', ' ')}</td>
+                    <td className="numeric">{formatDateTime(e.occurredAt)}</td>
+                    <td>
+                      <code>{e.actorSubject}</code>
+                    </td>
+                    <td>{detailSummary(e.details)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </Panel>
     </>
   );
 }

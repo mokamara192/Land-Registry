@@ -212,7 +212,12 @@ Created by provisioning. All synthetic; the shared password is
 | `admin.national` | `national_admin` | National administration |
 | `noroles.test` | *(none)* | Proves authentication alone grants nothing |
 
-Officers and administrators sign in at http://localhost:3000/sign-in. Citizens and
+Officers and administrators start at http://localhost:3000 and choose **Staff sign in**,
+which goes straight to the username and password form. That form is Keycloak's own page,
+styled by the `sl-dlrbvp` login theme (`infrastructure/docker/keycloak/themes/`), so the
+portal never sees a password (ADR-0005). One sign-in serves every staff role; the
+portal then opens the role's workspace (`/officer` for land officers and district
+administrators, `/admin` for national administrators). Citizens and
 surveyors use the mobile app.
 
 ### Rebuilding the realm

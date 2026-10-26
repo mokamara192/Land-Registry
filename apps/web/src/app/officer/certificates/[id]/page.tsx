@@ -2,12 +2,9 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import {
-  ApiRefusal,
-  OutcomeNotice,
-  StatusBadge,
-  formatDateTime,
-} from '@/components/officer/ui';
+import { ApiRefusal, OutcomeNotice, StatusBadge, formatDateTime } from '@/components/officer/ui';
+import { PageHeader } from '@/components/workspace/PageHeader';
+import { EmptyState, KeyValue, Panel } from '@/components/workspace/Panel';
 import { PUBLIC_ID_PATTERN } from '@/lib/api';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requireAnyRole } from '@/lib/auth/guard';
@@ -55,7 +52,8 @@ function detailSummary(details: CertificateHistoryEvent['details']): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(details)) {
     if (typeof value === 'string') {
-      const text = value.length > MAX_DETAIL_LENGTH ? `${value.slice(0, MAX_DETAIL_LENGTH)}…` : value;
+      const text =
+        value.length > MAX_DETAIL_LENGTH ? `${value.slice(0, MAX_DETAIL_LENGTH)}…` : value;
       parts.push(`${key}: ${text}`);
     } else if (typeof value === 'number' || typeof value === 'boolean') {
       parts.push(`${key}: ${String(value)}`);
@@ -72,26 +70,30 @@ function ActionsCard({ certificate }: { readonly certificate: CertificateDetail 
   const actions = certificate.allowedActions;
   const action = `/officer/certificates/${certificate.id}/actions`;
   return (
-    <div className="card" aria-labelledby="actions-heading">
-      <h2 id="actions-heading">Actions</h2>
+    <Panel title="Actions" headingId="actions-heading" tone="accent" flush>
       {actions.length === 0 ? (
-        <p className="muted">No action is available to your role for a certificate in this state.</p>
+        <EmptyState>
+          No action is available to your role for a certificate in this state.
+        </EmptyState>
       ) : (
-        <div className="action-grid">
+        <div className="action-list">
           {actions.includes('DOWNLOAD') ? (
-            <div>
+            <div className="action">
               <h3>Certificate file</h3>
               <p className="muted">
                 The exact issued PDF. It is served only if it still matches its recorded SHA-256.
               </p>
               {/* A plain link, not next/link: prefetching would trigger an audited download. */}
-              <a className="button button--secondary" href={`/officer/certificates/${certificate.id}/pdf`}>
+              <a
+                className="button button--secondary"
+                href={`/officer/certificates/${certificate.id}/pdf`}
+              >
                 Download PDF
               </a>
             </div>
           ) : null}
           {actions.includes('VERIFY') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Verify</h3>
               <p className="muted">
                 Compare the snapshot, the stored PDF, the ledger record and the registration.
@@ -103,7 +105,7 @@ function ActionsCard({ certificate }: { readonly certificate: CertificateDetail 
             </form>
           ) : null}
           {actions.includes('RETRY_ISSUE') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Retry issuance record</h3>
               <input type="hidden" name="action" value="RETRY_ISSUE" />
               <button type="submit" className="button">
@@ -112,7 +114,7 @@ function ActionsCard({ certificate }: { readonly certificate: CertificateDetail 
             </form>
           ) : null}
           {actions.includes('RETRY_REVOKE') ? (
-            <form method="post" action={action}>
+            <form className="action" method="post" action={action}>
               <h3>Retry revocation record</h3>
               <input type="hidden" name="action" value="RETRY_REVOKE" />
               <button type="submit" className="button">
@@ -121,11 +123,11 @@ function ActionsCard({ certificate }: { readonly certificate: CertificateDetail 
             </form>
           ) : null}
           {actions.includes('REVOKE') ? (
-            <form method="post" action={action}>
+            <form className="action action--danger" method="post" action={action}>
               <h3>Revoke certificate</h3>
               <p className="muted">
-                Revocation takes effect immediately for public verification and is recorded on
-                the ledger. It cannot be undone. The reason text stays off the ledger.
+                Revocation takes effect immediately for public verification and is recorded on the
+                ledger. It cannot be undone. The reason text stays off the ledger.
               </p>
               <input type="hidden" name="action" value="REVOKE" />
               <input type="hidden" name="idempotencyKey" value={newIdempotencyKey()} />
@@ -153,7 +155,7 @@ function ActionsCard({ certificate }: { readonly certificate: CertificateDetail 
           ) : null}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -183,10 +185,10 @@ export default async function CertificatePage({
   if (!result.ok || result.data === null) {
     return (
       <>
-        <p className="breadcrumbs">
-          <Link href="/officer/queue">Review queue</Link> › Certificate
-        </p>
-        <h1 className="page-title">Prototype certificate</h1>
+        <PageHeader
+          crumbs={[{ label: 'Workspace', href: '/portal' }, { label: 'Certificate' }]}
+          title="Prototype certificate"
+        />
         <OutcomeNotice params={query} />
         <ApiRefusal status={result.status} message={result.error} />
       </>
@@ -205,14 +207,21 @@ export default async function CertificatePage({
 
   return (
     <>
-      <p className="breadcrumbs">
-        <Link href="/officer/queue">Review queue</Link> ›{' '}
-        <Link href={`/officer/parcels/${c.parcelId}` as Route}>{c.parcelRef}</Link> ›{' '}
-        {c.certificateNumber}
-      </p>
-      <h1 className="page-title">
-        {c.certificateNumber} <StatusBadge status={c.status} />
-      </h1>
+      <PageHeader
+        crumbs={[
+          { label: 'Workspace', href: '/portal' },
+          { label: c.parcelRef, href: `/officer/parcels/${c.parcelId}` },
+          { label: c.certificateNumber },
+        ]}
+        eyebrow="Prototype certificate"
+        title={c.certificateNumber}
+        badge={<StatusBadge status={c.status} />}
+        meta={[
+          `Parcel ${c.parcelRef}`,
+          `Generated ${formatDateTime(c.generatedAt)}`,
+          `Template ${c.templateVersion}`,
+        ]}
+      />
       <p className="notice">
         <strong>{PROTOTYPE_LABEL}</strong> {prototypeNotice(c.notice)}
       </p>
@@ -240,8 +249,8 @@ export default async function CertificatePage({
       ) : null}
       {c.status === 'SUPERSEDED' ? (
         <div className="notice notice--error" role="note">
-          <strong>This certificate was SUPERSEDED on {formatDateTime(c.supersededAt)}.</strong>{' '}
-          It must not be relied on. Its PDF and snapshot are preserved unchanged.{' '}
+          <strong>This certificate was SUPERSEDED on {formatDateTime(c.supersededAt)}.</strong> It
+          must not be relied on. Its PDF and snapshot are preserved unchanged.{' '}
           {c.supersededByCertificateId !== null ? (
             <Link href={`/officer/certificates/${c.supersededByCertificateId}` as Route}>
               Open the replacement certificate
@@ -274,167 +283,177 @@ export default async function CertificatePage({
         </div>
       ) : null}
 
-      <div className="card" aria-labelledby="certificate-heading">
-        <h2 id="certificate-heading">Certificate</h2>
-        <dl className="definition-list">
-          <dt>Parcel reference</dt>
-          <dd>
-            <Link href={`/officer/parcels/${c.parcelId}` as Route}>{c.parcelRef}</Link>
-          </dd>
-          <dt>Owner(s) of record</dt>
-          <dd>
-            {owners.length === 0 ? (
-              '—'
+      <div className="detail-grid">
+        <div className="detail-grid__main">
+          <Panel title="Certificate" headingId="certificate-heading">
+            <dl className="kv">
+              <KeyValue label="Parcel reference">
+                <Link href={`/officer/parcels/${c.parcelId}` as Route}>{c.parcelRef}</Link>
+              </KeyValue>
+              <KeyValue label="Owner(s) of record">
+                {owners.length === 0 ? (
+                  '—'
+                ) : (
+                  <ul className="plain-list">
+                    {owners.map((o, index) => (
+                      <li key={`${o.displayName ?? 'owner'}-${index}`}>
+                        {o.displayName ?? '—'}
+                        {o.shareNumerator !== undefined && o.shareDenominator !== undefined
+                          ? ` — share ${o.shareNumerator}/${o.shareDenominator}`
+                          : ''}
+                        {o.interestType !== undefined ? ` (${o.interestType})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </KeyValue>
+              <KeyValue label="Location">{location.length > 0 ? location : '—'}</KeyValue>
+              <KeyValue label="Area">
+                {snapshot.areaSqm !== undefined ? `${snapshot.areaSqm} m²` : '—'}
+                {snapshot.measurementSrid !== undefined
+                  ? ` (EPSG:${snapshot.measurementSrid})`
+                  : ''}
+              </KeyValue>
+              <KeyValue label="Registration date">{snapshot.registrationDate ?? '—'}</KeyValue>
+              <KeyValue label="Certificate date (generated)">
+                {formatDateTime(c.generatedAt)}
+              </KeyValue>
+              <KeyValue label="Issued (ledger confirmed)">{formatDateTime(c.issuedAt)}</KeyValue>
+              <KeyValue label="Issuing authority">{snapshot.issuingAuthority ?? '—'}</KeyValue>
+              <KeyValue label="Template version">{c.templateVersion}</KeyValue>
+              <KeyValue label="PDF size">{formatBytes(c.pdfSizeBytes)}</KeyValue>
+              <KeyValue label="Requested by">
+                <code>{c.requestedBySubject}</code>
+              </KeyValue>
+              <KeyValue label="Snapshot SHA-256" wide>
+                <code className="hash">{c.snapshotSha256}</code>
+              </KeyValue>
+              <KeyValue label="PDF SHA-256" wide>
+                {c.pdfSha256 !== null ? <code className="hash">{c.pdfSha256}</code> : '—'}
+              </KeyValue>
+            </dl>
+          </Panel>
+
+          <Panel title="Ledger commitments" headingId="commitments-heading" flush>
+            {c.commitments.length === 0 ? (
+              <EmptyState>No ledger commitment has been created yet.</EmptyState>
             ) : (
-              <ul>
-                {owners.map((o, index) => (
-                  <li key={`${o.displayName ?? 'owner'}-${index}`}>
-                    {o.displayName ?? '—'}
-                    {o.shareNumerator !== undefined && o.shareDenominator !== undefined
-                      ? ` — share ${o.shareNumerator}/${o.shareDenominator}`
-                      : ''}
-                    {o.interestType !== undefined ? ` (${o.interestType})` : ''}
-                  </li>
-                ))}
-              </ul>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Kind</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Function</th>
+                      <th scope="col">Transaction</th>
+                      <th scope="col">Block</th>
+                      <th scope="col">Confirmed</th>
+                      <th scope="col">Attempts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.commitments.map((m) => (
+                      <tr key={`${m.kind}-${m.ledgerKey}`}>
+                        <td>{m.kind}</td>
+                        <td>
+                          <StatusBadge status={m.status} />
+                          {m.lastErrorClass !== null && m.status !== 'ANCHORED' ? (
+                            <span className="muted"> {m.lastErrorClass}</span>
+                          ) : null}
+                        </td>
+                        <td>
+                          <code>{m.chaincodeFunction}</code>
+                        </td>
+                        <td>
+                          {m.fabricTxId !== null ? (
+                            <code className="hash">{m.fabricTxId}</code>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="numeric">{m.blockNumber ?? '—'}</td>
+                        <td className="numeric">{formatDateTime(m.confirmedAt)}</td>
+                        <td className="numeric">
+                          {m.attemptCount}
+                          {m.nextAttemptAt !== null
+                            ? ` · next ${formatDateTime(m.nextAttemptAt)}`
+                            : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </dd>
-          <dt>Location</dt>
-          <dd>{location.length > 0 ? location : '—'}</dd>
-          <dt>Area</dt>
-          <dd>
-            {snapshot.areaSqm !== undefined ? `${snapshot.areaSqm} m²` : '—'}
-            {snapshot.measurementSrid !== undefined ? ` (EPSG:${snapshot.measurementSrid})` : ''}
-          </dd>
-          <dt>Registration date</dt>
-          <dd>{snapshot.registrationDate ?? '—'}</dd>
-          <dt>Certificate date (generated)</dt>
-          <dd>{formatDateTime(c.generatedAt)}</dd>
-          <dt>Issued (ledger confirmed)</dt>
-          <dd>{formatDateTime(c.issuedAt)}</dd>
-          <dt>Issuing authority</dt>
-          <dd>{snapshot.issuingAuthority ?? '—'}</dd>
-          <dt>Template version</dt>
-          <dd>{c.templateVersion}</dd>
-          <dt>Snapshot SHA-256</dt>
-          <dd>
-            <code className="hash">{c.snapshotSha256}</code>
-          </dd>
-          <dt>PDF SHA-256</dt>
-          <dd>{c.pdfSha256 !== null ? <code className="hash">{c.pdfSha256}</code> : '—'}</dd>
-          <dt>PDF size</dt>
-          <dd>{formatBytes(c.pdfSizeBytes)}</dd>
-          <dt>Requested by</dt>
-          <dd>
-            <code>{c.requestedBySubject}</code>
-          </dd>
-        </dl>
-      </div>
+          </Panel>
 
-      <div className="card" aria-labelledby="qr-heading">
-        <h2 id="qr-heading">QR code and verification</h2>
-        {qrAvailable ? (
-          // eslint-disable-next-line @next/next/no-img-element -- inline data: URI SVG from the API; next/image adds nothing
-          <img
-            src={c.qrSvgDataUri}
-            alt={`QR code linking to the public verification page for certificate ${c.certificateNumber}`}
-            width={160}
-            height={160}
-          />
-        ) : (
-          <p className="muted">The QR code image is not available.</p>
-        )}
-        <dl className="definition-list">
-          <dt>Verification address</dt>
-          <dd>
-            {publicPath !== null ? (
-              <Link href={publicPath as Route}>{c.verificationUrl}</Link>
+          <Panel title="Certificate history" headingId="history-heading" flush>
+            {c.history.length === 0 ? (
+              <EmptyState>No history recorded.</EmptyState>
             ) : (
-              c.verificationUrl
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Event</th>
+                      <th scope="col">When</th>
+                      <th scope="col">Actor</th>
+                      <th scope="col">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.history.map((h, index) => (
+                      <tr key={`${h.eventType}-${h.occurredAt}-${index}`}>
+                        <td>{h.eventType.replaceAll('_', ' ')}</td>
+                        <td className="numeric">{formatDateTime(h.occurredAt)}</td>
+                        <td>
+                          <code>{h.actorSubject}</code>
+                        </td>
+                        <td>{detailSummary(h.details)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </dd>
-        </dl>
-        <p className="muted">
-          The QR code encodes only this verification address (an opaque reference). It contains no
-          owner name, parcel data or ledger data. Anyone scanning it sees the public, minimised
-          verification page with the owner name masked.
-        </p>
-      </div>
+          </Panel>
+        </div>
 
-      <div className="card" aria-labelledby="commitments-heading">
-        <h2 id="commitments-heading">Ledger commitments</h2>
-        {c.commitments.length === 0 ? (
-          <p className="muted">No ledger commitment has been created yet.</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Kind</th>
-                <th scope="col">Status</th>
-                <th scope="col">Function</th>
-                <th scope="col">Transaction</th>
-                <th scope="col">Block</th>
-                <th scope="col">Confirmed</th>
-                <th scope="col">Attempts</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.commitments.map((m) => (
-                <tr key={`${m.kind}-${m.ledgerKey}`}>
-                  <td>{m.kind}</td>
-                  <td>
-                    <StatusBadge status={m.status} />
-                    {m.lastErrorClass !== null && m.status !== 'ANCHORED' ? (
-                      <span className="muted"> {m.lastErrorClass}</span>
-                    ) : null}
-                  </td>
-                  <td>
-                    <code>{m.chaincodeFunction}</code>
-                  </td>
-                  <td>{m.fabricTxId !== null ? <code className="hash">{m.fabricTxId}</code> : '—'}</td>
-                  <td className="numeric">{m.blockNumber ?? '—'}</td>
-                  <td className="numeric">{formatDateTime(m.confirmedAt)}</td>
-                  <td className="numeric">
-                    {m.attemptCount}
-                    {m.nextAttemptAt !== null ? ` · next ${formatDateTime(m.nextAttemptAt)}` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        <div className="detail-grid__aside">
+          <Panel title="QR code and verification" headingId="qr-heading">
+            <div className="qr-block">
+              {qrAvailable ? (
+                // eslint-disable-next-line @next/next/no-img-element -- inline data: URI SVG from the API; next/image adds nothing
+                <img
+                  src={c.qrSvgDataUri}
+                  alt={`QR code linking to the public verification page for certificate ${c.certificateNumber}`}
+                  width={160}
+                  height={160}
+                />
+              ) : (
+                <p className="muted">The QR code image is not available.</p>
+              )}
+            </div>
+            <dl className="kv kv--stack">
+              <KeyValue label="Verification address">
+                {publicPath !== null ? (
+                  <Link className="break" href={publicPath as Route}>
+                    {c.verificationUrl}
+                  </Link>
+                ) : (
+                  c.verificationUrl
+                )}
+              </KeyValue>
+            </dl>
+            <p className="muted">
+              The QR code encodes only this verification address (an opaque reference). It contains
+              no owner name, parcel data or ledger data. Anyone scanning it sees the public,
+              minimised verification page with the owner name masked.
+            </p>
+          </Panel>
 
-      <ActionsCard certificate={c} />
-
-      <div className="card" aria-labelledby="history-heading">
-        <h2 id="history-heading">Certificate history</h2>
-        {c.history.length === 0 ? (
-          <p className="muted">No history recorded.</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">When</th>
-                <th scope="col">Actor</th>
-                <th scope="col">Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.history.map((h, index) => (
-                <tr key={`${h.eventType}-${h.occurredAt}-${index}`}>
-                  <td>{h.eventType.replaceAll('_', ' ')}</td>
-                  <td className="numeric">{formatDateTime(h.occurredAt)}</td>
-                  <td>
-                    <code>{h.actorSubject}</code>
-                  </td>
-                  <td>{detailSummary(h.details)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+          <ActionsCard certificate={c} />
+        </div>
       </div>
     </>
   );

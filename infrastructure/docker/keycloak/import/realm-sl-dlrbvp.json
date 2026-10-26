@@ -3,6 +3,7 @@
   "displayName": "SL-DLRBVP (Prototype)",
   "displayNameHtml": "<strong>SL-DLRBVP</strong> &mdash; Prototype. Synthetic data only.",
   "enabled": true,
+  "loginTheme": "sl-dlrbvp",
 
   "sslRequired": "none",
   "registrationAllowed": true,
@@ -102,6 +103,7 @@
       "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
       "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"],
       "fullScopeAllowed": false,
+      "baseUrl": "http://localhost:3000/",
       "redirectUris": [
         "http://localhost:3000/api/auth/callback",
         "http://localhost:3000/*"

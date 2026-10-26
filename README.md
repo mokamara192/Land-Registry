@@ -70,7 +70,7 @@ National Administrator · Public User (unauthenticated verification)
 | PR1-M7 | Blockchain | **COMPLETE** — real **development** Hyperledger Fabric 2.5 network (two synthetic orgs, single Raft orderer, `landchannel`; not a production topology), `landregistry` chaincode, internal gateway adapter (ADR-0015, Accepted), hash-only registration anchors with a durable worker, reconciliation and verification; evidence in [`PR1-M7-COMPLETION.md`](docs/prototype/PR1-M7-COMPLETION.md). No certificate, QR or transfer |
 | PR1-M8 | Certificates & verification | **PR1-M8 — COMPLETE** — prototype certificates (immutable snapshot, WeasyPrint PDF, SHA-256 of the exact bytes committed to Fabric by `landregistry` 1.1.0, `ISSUED` only after ledger confirmation), QR to a public `/verify` page with masked owner name, PDF file check, administrator-only revocation (ADR-0016, Accepted); workflow in [`PR1-M8-WORKFLOW.md`](docs/prototype/PR1-M8-WORKFLOW.md), evidence in [`PR1-M8-COMPLETION.md`](docs/prototype/PR1-M8-COMPLETION.md). No transfer |
 | PR1-M9 | Ownership transfer | **PR1-M9 — COMPLETE** — current owner → one transferee (whole `FREEHOLD_SOLE` 1/1), officer review/approve/reject, ownership closed historically and a new interest opened atomically, previous certificate SUPERSEDED, hash-only transfer anchor on Fabric (`landregistry` 1.2.0, seq 3), replacement certificate issued after the transfer verifies MATCH (ADR-0017, Accepted; S-11 narrowed to one sole owner → one transferee, whole share); workflow in [`PR1-M9-WORKFLOW.md`](docs/prototype/PR1-M9-WORKFLOW.md), evidence in [`PR1-M9-COMPLETION.md`](docs/prototype/PR1-M9-COMPLETION.md). Not a legal conveyance (LEGAL VALIDATION REQUIRED) |
-| PR1-M10 | Testing, security hardening, demo readiness & release preparation | **IMPLEMENTED — awaiting approval** (release candidate **PR1-RC1**). Release checklist [`PR1-M10-RELEASE-CHECKLIST.md`](docs/prototype/PR1-M10-RELEASE-CHECKLIST.md), limitations [`PR1-LIMITATIONS.md`](docs/prototype/PR1-LIMITATIONS.md), manifest [`PR1-RC1-MANIFEST.md`](docs/prototype/PR1-RC1-MANIFEST.md), evidence [`PR1-M10-COMPLETION.md`](docs/prototype/PR1-M10-COMPLETION.md). Demo ready is **not** production ready |
+| PR1-M10 | Testing, security hardening, demo readiness & release preparation | **PR1-M10 — COMPLETE.** Release candidate **PR1-RC1**: **SL-DLRBVP Prototype Release 1 — COMPLETE / DEMO READY — LOCAL SYNTHETIC-DATA DEMO READY, NOT PRODUCTION READY.** Placeholder local secrets must be replaced before the stack is shared or network-exposed (PR1-LIMITATIONS §0). Release checklist [`PR1-M10-RELEASE-CHECKLIST.md`](docs/prototype/PR1-M10-RELEASE-CHECKLIST.md), limitations [`PR1-LIMITATIONS.md`](docs/prototype/PR1-LIMITATIONS.md), manifest [`PR1-RC1-MANIFEST.md`](docs/prototype/PR1-RC1-MANIFEST.md), evidence [`PR1-M10-COMPLETION.md`](docs/prototype/PR1-M10-COMPLETION.md). Demo ready is **not** production ready |
 
 Implemented so far: the development stack and health checks (M1), authentication and
 role-based access across API/web/mobile (M2), the M3 relational/PostGIS foundation, the
@@ -113,8 +113,8 @@ python infrastructure/scripts/release_verify.py --results <dir outside the repo>
 
 | URL | What |
 |---|---|
-| http://localhost:3000 | Web portal |
-| http://localhost:3000/sign-in | Officer and administrator sign-in |
+| http://localhost:3000 | Web portal: public landing page. **Staff sign in** opens the SL-DLRBVP-branded sign-in form (served by Keycloak) for land officers, district and national administrators; each lands on their role's workspace |
+| http://localhost:3000/sign-in | Sign-in status page: sign-in errors, and the already-signed-in state |
 | http://localhost:3000/status | Live readiness of every dependency |
 | http://localhost:8000/docs | OpenAPI / Swagger UI |
 | http://localhost:8000/health/ready | Readiness, with per-dependency detail |

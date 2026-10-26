@@ -1,0 +1,572 @@
+/* ---------------------------------------------------------------------------
+   SL-DLRBVP prototype login theme. Loaded after keycloak.v2's styles.css.
+   Mirrors the web portal design system (apps/web/src/app/globals.css):
+   same palette, system fonts only, visible focus, no external resources.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --sl-ink: #10243a;
+  --sl-ink-muted: #4a5f75;
+  --sl-surface: #ffffff;
+  --sl-page: #f4f6f8;
+  --sl-border: #d5dee7;
+  --sl-accent: #0b5033;
+  --sl-accent-dark: #073822;
+  --sl-accent-deep: #06291a;
+  --sl-accent-soft: #e8f2ec;
+  --sl-gold: #e6c35c;
+  --sl-warning-bg: #fff4d6;
+  --sl-warning-border: #a97c0b;
+  --sl-radius: 8px;
+  --sl-radius-lg: 16px;
+  --sl-shadow-lg: 0 18px 40px rgba(6, 41, 26, 0.18);
+  --sl-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* PatternFly 5 tokens, re-pointed at the SL-DLRBVP palette. */
+  --pf-v5-global--FontFamily--text: var(--sl-font);
+  --pf-v5-global--FontFamily--heading: var(--sl-font);
+  --pf-v5-global--primary-color--100: var(--sl-accent);
+  --pf-v5-global--primary-color--200: var(--sl-accent-deep);
+  --pf-v5-global--link--Color: var(--sl-accent);
+  --pf-v5-global--link--Color--hover: var(--sl-accent-deep);
+  --pf-v5-global--active-color--100: var(--sl-accent);
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--sl-accent);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--sl-accent-dark);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--sl-accent-dark);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--sl-accent-deep);
+  --pf-v5-c-button--m-secondary--Color: var(--sl-accent);
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--sl-accent);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--sl-accent-deep);
+  --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--sl-accent-deep);
+  --keycloak-card-top-color: var(--sl-gold);
+}
+
+/* ------------------------------- page shell ------------------------------- */
+
+.login-pf body,
+body.sl-body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sl-page);
+  color: var(--sl-ink);
+  font-family: var(--sl-font);
+}
+
+.sl-skip {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  border-radius: var(--sl-radius);
+  background: var(--sl-surface);
+  color: var(--sl-accent);
+  font-weight: 700;
+}
+
+.sl-skip:focus {
+  top: 0.75rem;
+}
+
+.sl-body a:focus-visible,
+.sl-body button:focus-visible,
+.sl-body input:focus-visible,
+.sl-body select:focus-visible {
+  outline: 3px solid var(--sl-gold);
+  outline-offset: 2px;
+}
+
+.sl-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.9rem;
+  padding: 0.5rem 1rem;
+  background: var(--sl-accent-deep);
+  color: #dbe9e0;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.sl-banner strong {
+  color: var(--sl-gold);
+  letter-spacing: 0.04em;
+}
+
+.sl-topbar {
+  background: var(--sl-surface);
+  border-bottom: 1px solid var(--sl-border);
+}
+
+.sl-topbar__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 0.85rem 1.25rem;
+}
+
+.sl-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.sl-brand__mark {
+  display: block;
+  flex: none;
+}
+
+.sl-brand__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.sl-brand__name {
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
+  color: var(--sl-accent-deep);
+}
+
+.sl-brand__subtitle {
+  font-size: 0.8rem;
+  color: var(--sl-ink-muted);
+}
+
+.sl-topbar__back {
+  font-weight: 600;
+  color: var(--sl-accent);
+  text-decoration: none;
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--sl-radius);
+  border: 1px solid var(--sl-border);
+}
+
+.sl-topbar__back:hover {
+  background: var(--sl-accent-soft);
+  color: var(--sl-accent-deep);
+}
+
+.sl-shell {
+  flex: 1 0 auto;
+  padding: 2.5rem 1.25rem;
+}
+
+.sl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+  max-width: 66rem;
+  margin: 0 auto;
+  border-radius: var(--sl-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--sl-shadow-lg);
+  background: var(--sl-surface);
+}
+
+/* ---------------------------------- card ----------------------------------
+   The card keeps PatternFly's markup (every Keycloak page renders into it) but
+   not PatternFly's login-page spacing, whose variables live on the .pf-v5-c-login
+   wrapper this shell does not use. Spacing and controls are therefore set
+   explicitly here. */
+
+.sl-card.pf-v5-c-login__main {
+  order: 2;
+  grid-area: auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+  padding: 2.75rem 2.5rem 2.25rem;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--sl-surface);
+  color: var(--sl-ink);
+}
+
+.sl-card .pf-v5-c-login__main-header,
+.sl-card .pf-v5-c-login__main-body,
+.sl-card .pf-v5-c-login__main-footer {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.sl-card__header {
+  margin-bottom: 1.75rem !important;
+}
+
+.sl-card__eyebrow {
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sl-accent);
+}
+
+.sl-card .sl-card__title {
+  margin: 0;
+  font-family: var(--sl-font);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--sl-ink);
+}
+
+.sl-card__subtitle {
+  margin: 0.5rem 0 0;
+  color: var(--sl-ink-muted);
+  font-size: 0.95rem;
+}
+
+/* Form rhythm */
+.sl-card .pf-v5-c-form {
+  gap: 1.25rem;
+}
+
+.sl-card .pf-v5-c-form__group-label {
+  padding-bottom: 0.4rem !important;
+}
+
+.sl-card .pf-v5-c-form__label-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sl-ink);
+}
+
+/* Text inputs: one bordered, rounded field instead of PatternFly's underline. */
+.sl-card .pf-v5-c-form-control::before,
+.sl-card .pf-v5-c-form-control::after {
+  border: 0 !important;
+}
+
+.sl-card .pf-v5-c-form-control,
+.sl-card .pf-v5-c-input-group {
+  border: 1px solid #b4c1ce;
+  border-radius: var(--sl-radius);
+  background: var(--sl-surface);
+  transition: border-color 0.15s ease;
+}
+
+.sl-card .pf-v5-c-form-control:hover,
+.sl-card .pf-v5-c-input-group:hover {
+  border-color: var(--sl-accent);
+}
+
+/* The focus indicator is drawn on the visible field, so it is never clipped. */
+.sl-card .pf-v5-c-form-control:focus-within,
+.sl-card .pf-v5-c-input-group:focus-within {
+  border-color: var(--sl-accent);
+  outline: 3px solid var(--sl-gold);
+  outline-offset: 1px;
+}
+
+.sl-card .pf-v5-c-form-control > input {
+  padding: 0.75rem 0.9rem;
+  font-family: var(--sl-font);
+  font-size: 1rem;
+  color: var(--sl-ink);
+  background: transparent;
+}
+
+.sl-card .pf-v5-c-form-control > input:focus-visible {
+  outline: 0;
+}
+
+.sl-card .pf-v5-c-form-control.pf-m-error {
+  border-color: #a4262c;
+}
+
+/* Password: field and visibility toggle read as a single control. */
+.sl-card .pf-v5-c-input-group {
+  overflow: hidden;
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-form-control {
+  border: 0;
+  border-radius: 0;
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-form-control:focus-within {
+  outline: 0;
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  height: 100%;
+  padding-inline: 0.95rem;
+  background: transparent;
+  color: var(--sl-ink-muted);
+  border-left: 1px solid var(--sl-border);
+  border-radius: 0;
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover {
+  background: var(--sl-accent-soft);
+  color: var(--sl-accent-deep);
+}
+
+.sl-card .pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus-visible {
+  outline: 3px solid var(--sl-gold);
+  outline-offset: -3px;
+}
+
+/* "Forgot password?" sits under the password field, right-aligned. */
+.sl-card .pf-v5-c-form__helper-text {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* Field errors stay left-aligned under their field. */
+.sl-card #kc-form-login .pf-v5-c-helper-text__item:not(.pf-m-error):last-child {
+  margin-left: auto;
+}
+
+.sl-card a {
+  color: var(--sl-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sl-card a:hover {
+  color: var(--sl-accent-deep);
+  text-decoration: underline;
+}
+
+/* Buttons */
+.sl-card .pf-v5-c-form__actions {
+  margin: 0.25rem 0 0;
+}
+
+.sl-card .pf-v5-c-form__actions > * {
+  margin: 0;
+}
+
+.sl-card .pf-v5-c-button.pf-m-primary,
+.sl-card .pf-v5-c-button.pf-m-secondary {
+  min-height: 3rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--sl-radius);
+  font-family: var(--sl-font);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.sl-card .pf-v5-c-button.pf-m-primary::after,
+.sl-card .pf-v5-c-button.pf-m-secondary::after {
+  border-radius: var(--sl-radius);
+}
+
+/* Alerts (wrong password, expired session, ...) */
+.sl-card .pf-v5-c-alert {
+  margin: 0 0 1.25rem !important;
+  border-radius: var(--sl-radius);
+}
+
+/* Registration link and similar, shown on non-portal clients. */
+.sl-card #kc-info {
+  margin-top: 1.25rem;
+  text-align: center;
+  font-size: 0.92rem;
+}
+
+/* Card footer: demo-account note, separated from the form. */
+.sl-card > .pf-v5-c-login__main-footer:last-child {
+  margin-top: auto;
+  padding-top: 1.75rem;
+}
+
+.sl-demo {
+  margin: 0;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--sl-warning-border);
+  border-left-width: 4px;
+  border-radius: var(--sl-radius);
+  background: var(--sl-warning-bg);
+  color: var(--sl-ink);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.sl-demo strong {
+  display: block;
+  margin-bottom: 0.15rem;
+}
+
+/* ------------------------------ intro panel ------------------------------- */
+
+.sl-intro {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 2.75rem 2.5rem;
+  color: #ffffff;
+  background:
+    radial-gradient(30rem 20rem at 100% 0%, rgba(230, 195, 92, 0.2), transparent 60%),
+    linear-gradient(160deg, var(--sl-accent-deep), var(--sl-accent));
+}
+
+.sl-intro__eyebrow {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sl-gold);
+}
+
+.sl-intro__title {
+  margin: 0 0 0.75rem;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
+.sl-intro__text {
+  margin: 0 0 1.5rem;
+  color: #dbe9e0;
+}
+
+.sl-roles {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sl-roles__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--sl-radius);
+  padding: 0.7rem 0.9rem;
+  font-size: 0.92rem;
+}
+
+.sl-roles__name {
+  font-weight: 700;
+}
+
+.sl-roles__arrow {
+  color: var(--sl-gold);
+  font-weight: 700;
+}
+
+.sl-roles__dest {
+  color: #dbe9e0;
+}
+
+/* Pinned to the bottom of the panel so the column reads top to bottom with no gap. */
+.sl-intro__foot {
+  margin-top: auto;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sl-assurances {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: #dbe9e0;
+}
+
+.sl-assurances li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.sl-assurances li::before {
+  content: '';
+  position: absolute;
+  left: 0.1rem;
+  top: 0.45em;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--sl-gold);
+}
+
+.sl-intro__note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #c9dccf;
+}
+
+/* --------------------------------- footer --------------------------------- */
+
+.sl-footer {
+  border-top: 1px solid var(--sl-border);
+  background: var(--sl-surface);
+}
+
+.sl-footer p {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  font-size: 0.8rem;
+  color: var(--sl-ink-muted);
+  text-align: center;
+}
+
+/* ------------------------------- responsive ------------------------------- */
+
+@media (max-width: 52rem) {
+  .sl-layout {
+    grid-template-columns: 1fr;
+  }
+  .sl-card.pf-v5-c-login__main {
+    order: 1;
+  }
+  .sl-intro {
+    order: 2;
+    padding: 2rem 1.5rem;
+  }
+  .sl-card.pf-v5-c-login__main {
+    padding: 2rem 1.5rem 1.75rem;
+  }
+  .sl-shell {
+    padding: 1.25rem 0.75rem;
+  }
+}
+
+@media (max-width: 36rem) {
+  .sl-brand__subtitle {
+    display: none;
+  }
+  .sl-banner span {
+    display: none;
+  }
+  .sl-roles__item {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  .sl-roles__arrow {
+    display: none;
+  }
+  .sl-footer p {
+    text-align: left;
+  }
+}

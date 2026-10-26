@@ -230,6 +230,19 @@ verification result, and certificate format, authority, signature and stamp requ
   loopback, where a Secure cookie would never be sent at all. Any network-reachable
   deployment must run in production mode with TLS termination — listed as a known
   weakness below.
+- The username and password form is Keycloak's own login page, never a portal page.
+  "Staff sign in" links point at `/api/auth/login`, which redirects straight to it. The
+  `sl-dlrbvp` login theme (`infrastructure/docker/keycloak/themes/sl-dlrbvp`, mounted
+  read-only) is presentation only. It overrides the page shell (`template.ftl`), the card
+  footer, one stylesheet and messages, and inherits every form template from
+  `keycloak.v2` unchanged, including `login.ftl`. Flows, the password policy, brute-force
+  protection and token settings are untouched, direct access grants stay disabled on the
+  portal client, and the theme loads no external resource. It carries the prototype
+  banner and the placeholder authority label, and no real authority's name or emblem.
+  The provisioner sets `loginTheme` and refuses to report ready if Keycloak has not
+  loaded the theme. The theme hides the self-registration link for the portal client
+  only. That is a presentation choice, not a control: realm registration stays enabled
+  (for mobile citizens) and still produces a `citizen` with no portal workspace.
 - PKCE S256 and the `state` parameter are both generated server-side and stored in an
   httpOnly cookie with a ten-minute lifetime. A mismatched or absent state is refused.
 - Logout clears the server-side session and performs RP-initiated logout at Keycloak, so

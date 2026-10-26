@@ -70,7 +70,7 @@ Web BFF routes (Next.js, not part of the FastAPI surface):
 
 | Method | Path | Behaviour |
 |---|---|---|
-| GET | `/api/auth/login?redirectTo=` | Starts Authorization Code + PKCE (S256) with a CSRF `state`; verifier held in an httpOnly cookie |
+| GET | `/api/auth/login?redirectTo=` | Starts Authorization Code + PKCE (S256) with a CSRF `state`; verifier held in an httpOnly cookie. `redirectTo` must be a same-origin relative path; without one it defaults to `/portal`, which forwards to the role's workspace (`land_officer`/`district_admin` → `/officer`, `national_admin` → `/admin`, others → `/not-authorised`). Navigation only: every page and API call re-checks the role. Every "Staff sign in" link targets this route, and `/sign-in?redirectTo=` (where protected pages send signed-out visitors) forwards here without rendering; the credential form is Keycloak's themed login page |
 | GET | `/api/auth/callback` | Validates `state`, exchanges the code server-side, issues the `sl_dlrbvp_session` cookie; refuses `state_mismatch` / `state_missing` |
 | GET | `/api/auth/logout` | Drops the server-side session, clears the cookie, RP-initiated Keycloak logout |
 

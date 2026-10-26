@@ -146,6 +146,22 @@ class KeycloakAdmin:
             raise KeycloakError(f"Realm '{self.realm}' not found (HTTP {status}).")
         return payload
 
+    def update_realm(self, changes: dict[str, Any]) -> None:
+        """Partial realm update. Keycloak ignores absent fields on a realm PUT."""
+        status, payload = self._request(
+            "PUT", f"/admin/realms/{self.realm}", body={"realm": self.realm, **changes}
+        )
+        if status not in (200, 204):
+            raise KeycloakError(f"Could not update realm '{self.realm}' (HTTP {status}): {payload}")
+
+    def server_login_themes(self) -> set[str]:
+        """Names of the login themes this Keycloak server has loaded."""
+        status, payload = self._request("GET", "/admin/serverinfo")
+        if status != 200 or not isinstance(payload, dict):
+            raise KeycloakError(f"Could not read server info (HTTP {status}).")
+        themes = (payload.get("themes") or {}).get("login") or []
+        return {str(theme.get("name")) for theme in themes if isinstance(theme, dict)}
+
     def realm_default_client_scopes(self) -> list[dict[str, Any]]:
         """Scopes attached to NEWLY CREATED clients.
 

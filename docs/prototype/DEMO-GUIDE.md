@@ -38,22 +38,43 @@ Read this before starting, so nobody leaves with the wrong impression:
 4. Two browser profiles: one for officers/administrators, one signed out for the public
    verification page.
 5. Mobile: there is **no native build** in PR1-RC1 (`ANDROID NATIVE FIELD VALIDATION
-   PENDING`, `IOS DEVICE VALIDATION PENDING`). Present the citizen and surveyor steps
+PENDING`, `IOS DEVICE VALIDATION PENDING`). Present the citizen and surveyor steps
    through the same API calls the shared app makes (the release proof does exactly that),
    and say so. Never present them as validated on a device.
 6. Read the opening statement (§1) aloud.
 
 ### Accounts (all synthetic)
 
-| Username | Role | Used for |
-|---|---|---|
-| `aminata.citizen` | citizen | applicant and first owner |
-| `ibrahim.citizen` | citizen | transferee |
-| `musa.surveyor` | surveyor | field survey |
-| `fatmata.officer` | land_officer | review, registration, certificates, transfer approval |
-| `saidu.district` | district_admin | read-only administration (cannot decide) |
-| `admin.national` | national_admin | ledger dashboard, certificate revocation |
-| `noroles.test` | none | proves authentication alone grants nothing |
+| Username          | Role           | Used for                                              |
+| ----------------- | -------------- | ----------------------------------------------------- |
+| `aminata.citizen` | citizen        | applicant and first owner                             |
+| `ibrahim.citizen` | citizen        | transferee                                            |
+| `musa.surveyor`   | surveyor       | field survey                                          |
+| `fatmata.officer` | land_officer   | review, registration, certificates, transfer approval |
+| `saidu.district`  | district_admin | read-only administration (cannot decide)              |
+| `admin.national`  | national_admin | ledger dashboard, certificate revocation              |
+| `noroles.test`    | none           | proves authentication alone grants nothing            |
+
+Staff entry point: open http://localhost:3000 (public landing page) and choose
+**Staff sign in**. That goes straight to the SL-DLRBVP sign-in form: Keycloak's login
+page with the `sl-dlrbvp` theme, carrying the prototype banner and the placeholder
+authority label. Opening a protected page while signed out lands on the same form.
+`/sign-in` remains as the place where sign-in errors are reported. After sign-in the portal opens the workspace of the account's role (`/portal`
+forwards: `land_officer` and `district_admin` → `/officer`, `national_admin` → `/admin`;
+citizens, surveyors and `noroles.test` → `/not-authorised`, because they use the mobile
+app). The header then shows the signed-in name, role, **My workspace** and **Sign out**.
+
+Every staff page uses the same workspace frame: a side navigation that follows the role,
+a page header with breadcrumbs and status, and content panels. Detail pages keep the
+decision forms in a panel on the right.
+
+- Land officers and district administrators see **Overview**, **Review queue** and
+  **Ownership transfers**.
+- National administrators see **Overview**, **Ledger anchoring** and **Ownership
+  transfers**.
+- The overview counts are totals returned by the API.
+- A district administrator's overview states that approval decisions belong to a land
+  officer. This follows the server's capabilities; the API enforces it.
 
 They share `KEYCLOAK_DEMO_USER_PASSWORD` from your local `.env`. That value is never in
 Git. For a live demo in front of others, set a **temporary** demo password in `.env`,
@@ -78,16 +99,16 @@ including the registered parcel `SL-WAU-996005` and the overlap case F.
 they cannot be seeded deterministically; the references are printed and written to
 `m10-evidence/m10-demo-dataset.json` and `m10-vertical-evidence.json`):
 
-| Demo state | Record |
-|---|---|
-| Citizen ready for a new registration | `aminata.citizen` (any time) |
-| Application requiring a survey | `applicationRequiringSurvey` |
-| Surveyor task, not yet captured | `openSurveyorTask` |
-| Conflict / overlap case (acceptance refused) | `m10-conflict-case.json` |
-| Registered, anchored parcel with a VALID certificate | `validCertificate` |
-| Revoked certificate | `revokedCertificate` |
+| Demo state                                                    | Record                                                                                         |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Citizen ready for a new registration                          | `aminata.citizen` (any time)                                                                   |
+| Application requiring a survey                                | `applicationRequiringSurvey`                                                                   |
+| Surveyor task, not yet captured                               | `openSurveyorTask`                                                                             |
+| Conflict / overlap case (acceptance refused)                  | `m10-conflict-case.json`                                                                       |
+| Registered, anchored parcel with a VALID certificate          | `validCertificate`                                                                             |
+| Revoked certificate                                           | `revokedCertificate`                                                                           |
 | Transferred parcel, superseded certificate, VALID replacement | `registeredAnchoredParcelWithTransfer`, `supersededCertificate`, `replacementValidCertificate` |
-| Genuine and tampered PDF fixtures | `m10-demo-genuine.pdf`, `m10-demo-tampered.pdf` (results directory, never in Git) |
+| Genuine and tampered PDF fixtures                             | `m10-demo-genuine.pdf`, `m10-demo-tampered.pdf` (results directory, never in Git)              |
 
 Command (one-off API container, current source, results outside the repository):
 
@@ -112,44 +133,45 @@ The complete PR1 lifecycle in 36 steps, proven end to end by
 storage and Fabric (results in `PR1-M10-COMPLETION.md`). Present it live with the screens
 below; where no native app exists, show the API response the app would display.
 
-| # | Step | Where | Expected |
-|---|---|---|---|
-| 1 | Citizen logs in | mobile app (API) as `aminata.citizen` | `/api/v1/me` lists role `citizen` |
-| 2–4 | Start application, upload synthetic evidence, submit | mobile app (API) | `APP-YYYY-NNNNNN`, document SHA-256, status `SUBMITTED` |
-| 5 | Officer starts review | `/officer/queue` → application | `UNDER_REVIEW` |
-| 6 | Officer assigns surveyor | application page, *Assign survey* | survey `ASSIGNED` |
-| 7 | Surveyor downloads the task | mobile app (API `GET /surveys/assigned`) | task listed |
-| 8–10 | Offline capture: GPS points, photo, notes | mobile app (device: PENDING) | points time-stamped before upload; photo stored privately |
-| 11–12 | Reconnect and sync; a lost acknowledgement is replayed | outbox (API) | `replayed: true`, no duplicate points or photo |
-| 13 | PostGIS validates | survey submit | `geometryValid`, `CLEAR`, area/perimeter in EPSG:32628 |
-| 14 | Officer reviews and accepts the survey | `/officer/surveys/<id>` | accepted |
-| 15–17 | Officer approves; parcel and initial ownership created | application page | parcel `REGISTERED`, one current 1/1 interest |
-| 18–19 | Registration anchored; verifies | parcel page, *Verify against the ledger* | 64-hex tx id; `MATCH` |
-| 20–22 | Certificate PDF generated, hash anchored, `ISSUED` | parcel page → certificate page | `SLP-…`, ISSUE commitment `ANCHORED` |
-| 23 | QR / public verification | signed-out browser `/verify/<ref>` | **VALID**, owner masked |
-| 24–25 | Genuine PDF vs tampered copy | *Check the PDF file* | **MATCH** / **MISMATCH** |
-| 26 | Current owner requests transfer | mobile app (API) with Ibrahim's `RCP-…` code | `SUBMITTED` |
-| 27–29 | Officer approves; ownership closes and opens | `/officer/transfers/<id>` | previous interest CLOSED · TRANSFER, new one CURRENT |
-| 30–31 | Transfer anchored; verifies | transfer workspace | tx id; `MATCH` |
-| 32 | Previous certificate | public page of the old QR | **SUPERSEDED** (not INVALID) |
-| 33–35 | Replacement generated, anchored, valid | transfer workspace → new certificate | new `SLP-…` **VALID**; old one points to it |
-| 36 | Ownership history | parcel page | two ownership periods, opened/closed/opened |
+| #     | Step                                                   | Where                                        | Expected                                                  |
+| ----- | ------------------------------------------------------ | -------------------------------------------- | --------------------------------------------------------- |
+| 1     | Citizen logs in                                        | mobile app (API) as `aminata.citizen`        | `/api/v1/me` lists role `citizen`                         |
+| 2–4   | Start application, upload synthetic evidence, submit   | mobile app (API)                             | `APP-YYYY-NNNNNN`, document SHA-256, status `SUBMITTED`   |
+| 5     | Officer starts review                                  | `/officer/queue` → application               | `UNDER_REVIEW`                                            |
+| 6     | Officer assigns surveyor                               | application page, _Assign survey_            | survey `ASSIGNED`                                         |
+| 7     | Surveyor downloads the task                            | mobile app (API `GET /surveys/assigned`)     | task listed                                               |
+| 8–10  | Offline capture: GPS points, photo, notes              | mobile app (device: PENDING)                 | points time-stamped before upload; photo stored privately |
+| 11–12 | Reconnect and sync; a lost acknowledgement is replayed | outbox (API)                                 | `replayed: true`, no duplicate points or photo            |
+| 13    | PostGIS validates                                      | survey submit                                | `geometryValid`, `CLEAR`, area/perimeter in EPSG:32628    |
+| 14    | Officer reviews and accepts the survey                 | `/officer/surveys/<id>`                      | accepted                                                  |
+| 15–17 | Officer approves; parcel and initial ownership created | application page                             | parcel `REGISTERED`, one current 1/1 interest             |
+| 18–19 | Registration anchored; verifies                        | parcel page, _Verify against the ledger_     | 64-hex tx id; `MATCH`                                     |
+| 20–22 | Certificate PDF generated, hash anchored, `ISSUED`     | parcel page → certificate page               | `SLP-…`, ISSUE commitment `ANCHORED`                      |
+| 23    | QR / public verification                               | signed-out browser `/verify/<ref>`           | **VALID**, owner masked                                   |
+| 24–25 | Genuine PDF vs tampered copy                           | _Check the PDF file_                         | **MATCH** / **MISMATCH**                                  |
+| 26    | Current owner requests transfer                        | mobile app (API) with Ibrahim's `RCP-…` code | `SUBMITTED`                                               |
+| 27–29 | Officer approves; ownership closes and opens           | `/officer/transfers/<id>`                    | previous interest CLOSED · TRANSFER, new one CURRENT      |
+| 30–31 | Transfer anchored; verifies                            | transfer workspace                           | tx id; `MATCH`                                            |
+| 32    | Previous certificate                                   | public page of the old QR                    | **SUPERSEDED** (not INVALID)                              |
+| 33–35 | Replacement generated, anchored, valid                 | transfer workspace → new certificate         | new `SLP-…` **VALID**; old one points to it               |
+| 36    | Ownership history                                      | parcel page                                  | two ownership periods, opened/closed/opened               |
 
 ### Failure demonstrations (§42–48 of the M10 brief)
 
-| Failure | How | Expected |
-|---|---|---|
-| Fabric outage | `python blockchain/scripts/fabric_scenarios.py outage` (and `m9` for transfers) | registration/transfer still succeed in PostgreSQL; anchors `FAILED_RETRYABLE`, no invented tx id; after restart they anchor |
-| Unknown transaction outcome | `fabric_scenarios.py restart` / `m8` / `m9` (crash after a real commit) | the next worker finds the transaction on the ledger; no second write |
-| Public `UNAVAILABLE` | `fabric_scenarios.py m10` | a genuine certificate reads **UNAVAILABLE** while the ledger is down (never INVALID), **VALID** after |
-| GIS conflict | conflict case from §3 (or seeded case F) | acceptance refused `parcel_conflict` (OVERLAP); approval cannot be forced |
-| Unauthorised actions | citizen approving, surveyor approving a transfer, Ibrahim opening Aminata's application, signed-out access to evidence | 403 / 403 / 403-404 / 401 |
-| Tampered certificate | `m10-demo-tampered.pdf` on the verification page | **MISMATCH**; the genuine file **MATCH** |
-| Superseded certificate | old QR after the transfer | **SUPERSEDED** with the successor number; the replacement **VALID** |
+| Failure                     | How                                                                                                                    | Expected                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fabric outage               | `python blockchain/scripts/fabric_scenarios.py outage` (and `m9` for transfers)                                        | registration/transfer still succeed in PostgreSQL; anchors `FAILED_RETRYABLE`, no invented tx id; after restart they anchor |
+| Unknown transaction outcome | `fabric_scenarios.py restart` / `m8` / `m9` (crash after a real commit)                                                | the next worker finds the transaction on the ledger; no second write                                                        |
+| Public `UNAVAILABLE`        | `fabric_scenarios.py m10`                                                                                              | a genuine certificate reads **UNAVAILABLE** while the ledger is down (never INVALID), **VALID** after                       |
+| GIS conflict                | conflict case from §3 (or seeded case F)                                                                               | acceptance refused `parcel_conflict` (OVERLAP); approval cannot be forced                                                   |
+| Unauthorised actions        | citizen approving, surveyor approving a transfer, Ibrahim opening Aminata's application, signed-out access to evidence | 403 / 403 / 403-404 / 401                                                                                                   |
+| Tampered certificate        | `m10-demo-tampered.pdf` on the verification page                                                                       | **MISMATCH**; the genuine file **MATCH**                                                                                    |
+| Superseded certificate      | old QR after the transfer                                                                                              | **SUPERSEDED** with the successor number; the replacement **VALID**                                                         |
 
 Run in order. Each lists what to show and what it proves.
 
 ### Demo 0 — Citizen application (PR1-M4)
+
 1. Sign in as synthetic citizen `aminata.citizen` in the shared mobile app.
 2. Start a new application; show its server-generated `APP-YYYY-NNNNNN` reference and
    `DRAFT` state.
@@ -165,6 +187,7 @@ Run in order. Each lists what to show and what it proves.
 limitation. It does not demonstrate later M5–M9 behavior.
 
 ### Demo 0b — Surveyor offline field workflow (PR1-M5)
+
 1. Sign in as synthetic surveyor `musa.surveyor` in the shared mobile app while online and
    download the assigned survey task. Point out that the task carries only survey and
    location context, never unrelated citizen data.
@@ -184,7 +207,9 @@ server. Running this on a device is **ANDROID NATIVE FIELD VALIDATION PENDING** 
 environment, so this demo cannot yet be performed on hardware.
 
 ### Demo 0c — Officer review and prototype registration (PR1-M6)
+
 Needs a migrated (`0009`) and seeded database and the rebuilt `web` image.
+
 1. Sign in to http://localhost:3000/officer as `fatmata.officer`. Point out the server
    authorisation check, then open **Review queue** and filter by reference `APP-2026-9960`.
    Explain that drafts never appear here.
@@ -205,6 +230,7 @@ Needs a migrated (`0009`) and seeded database and the rebuilt `web` image.
 one atomic record set. It does not prove M7–M9 behaviour.
 
 ### Demo 0d — Correction, rejection and the registration-time conflict check (PR1-M6)
+
 1. Open `APP-2026-996004`: revision 1 is `CORRECTION_REQUESTED` and immutable; revision 2
    is `ASSIGNED` to the same surveyor with the correction reason as instructions.
 2. Open `APP-2026-996003`: the rejected survey evidence is retained and the case is back
@@ -223,9 +249,10 @@ cases (it does not consume the seeded demo cases, except for attempting F, which
 refused and unchanged).
 
 ### Demo 0e — Ledger integrity records on a real Fabric network (PR1-M7)
-Needs migration `0010`, the seeded database, and the `fabric` profile. Say first: *the
+
+Needs migration `0010`, the seeded database, and the `fabric` profile. Say first: _the
 ledger holds hashes only; the registration lives in the registry database; nothing here
-is a legal title.*
+is a legal title._
 
 1. `python blockchain/scripts/fabric_network.py bootstrap` — show the channel join, the
    chaincode commit approved by **both** synthetic organisations, and `SELF-TEST PASSED`
@@ -233,16 +260,16 @@ is a legal title.*
 2. `python blockchain/scripts/fabric_network.py status` — two peers, one orderer,
    `landchannel` height, `landregistry 1.0.0` committed.
 3. Set `FABRIC_ENABLED=true`, run `docker compose --profile core --profile fabric up -d
-   api anchor-worker`. Open http://localhost:3000/status: `Hyperledger Fabric` is *up*
+api anchor-worker`. Open http://localhost:3000/status: `Hyperledger Fabric` is _up_
    and marked optional.
 4. `docker logs sl-dlrbvp-anchor-worker` — the worker discovered the already registered
    parcels (including seeded `SL-WAU-996005`) and anchored each one.
 5. As `fatmata.officer`, open the parcel page of `SL-WAU-996005`: ledger status
    **ANCHORED**, the record reference `reg:v1:…`, the 64-hex Fabric transaction ID, block
    number and the record fingerprint (`payloadSha256`).
-6. Point out what is *not* there: no name, no contact detail, no geometry on the ledger.
-7. Click **Verify against the ledger** → *Verified: the record, its snapshot and the
-   ledger entry agree* (`MATCH`). The verification is in the audit trail.
+6. Point out what is _not_ there: no name, no contact detail, no geometry on the ledger.
+7. Click **Verify against the ledger** → _Verified: the record, its snapshot and the
+   ledger entry agree_ (`MATCH`). The verification is in the audit trail.
 8. Register a new case end to end (Demo 0c). On its parcel page the status is `PENDING`
    or already `ANCHORED` a few seconds later — registration did not wait for the ledger.
 9. Click **Create integrity record now** on a parcel that is not yet anchored → anchored
@@ -250,10 +277,10 @@ is a legal title.*
 10. Request it again (API `POST …/ledger/anchor`): `replayed: true`, same transaction ID —
     idempotent; the chaincode would also answer `ALREADY_ANCHORED`.
 11. Outage: `docker compose --profile fabric stop fabric-orderer fabric-peer-nla
-    fabric-peer-dla`.
+fabric-peer-dla`.
 12. Register another case: approval still succeeds; the parcel is `REGISTERED`.
-13. Its parcel page shows **FAILED_RETRYABLE** with *Last problem: the prototype ledger
-    could not be reached* and the next retry time. Readiness stays `ready`.
+13. Its parcel page shows **FAILED_RETRYABLE** with _Last problem: the prototype ledger
+    could not be reached_ and the next retry time. Readiness stays `ready`.
 14. Verify an anchored parcel during the outage → `LEDGER_UNAVAILABLE`, nothing changed.
 15. `docker compose --profile fabric start fabric-orderer fabric-peer-nla fabric-peer-dla`.
 16. Within the backoff window the worker reconciles and anchors the queued parcel; the
@@ -263,7 +290,7 @@ is a legal title.*
 18. API `GET /api/v1/blockchain/parcels/{id}/anchor` (national admin): the exact
     ledger argument and the attempt log (`RECONCILE NOT_ON_LEDGER`, `SUBMIT FAILED`, …,
     `SUBMIT COMMITTED`).
-19. As the citizen, the application shows only *Integrity record created* — no
+19. As the citizen, the application shows only _Integrity record created_ — no
     transaction ID, no hash. A citizen calling `/parcels/{id}/ledger` gets 403.
 20. Tamper evidence: `pytest tests/integration/test_m7_fabric_ledger.py -k tampered`
     edits a **disposable scratch copy** and verification reports `MISMATCH`
@@ -278,6 +305,7 @@ certificate or transfer anchoring (M8/M9). **LEGAL VALIDATION REQUIRED** on evid
 use.
 
 ### Demo 0f — Prototype certificate, QR, public verification and revocation (PR1-M8)
+
 Status: **PR1-M8 — COMPLETE.** Needs migration
 `0011`, the upgraded Fabric network (`landregistry` 1.1.0, adapter 0.2.0; SETUP.md §5b),
 `FABRIC_ENABLED=true` and the anchor worker running. Set `PUBLIC_VERIFICATION_BASE_URL` to
@@ -285,23 +313,23 @@ an address the phone can reach **before** issuing: the QR is frozen into the PDF
 parcel registered from an application submitted by `aminata.citizen` (Demos 0–0c, or a
 case created by `web-officer-e2e.ps1`); the seeded `SL-WAU-996005` belongs to a seed-only
 citizen, so it works for steps 1–9 and 13–27 but not for the citizen view. Say first:
-*this is a prototype certificate from synthetic data; it is not a legally binding land
-title, and the ledger holds only its fingerprint.*
+_this is a prototype certificate from synthetic data; it is not a legally binding land
+title, and the ledger holds only its fingerprint._
 
-1. Sign in at http://localhost:3000/sign-in as `fatmata.officer` (land officer).
+1. At http://localhost:3000 choose **Staff sign in** and sign in as `fatmata.officer` (land officer).
 2. Review queue → the registered application → its parcel (`/officer/parcels/<id>`).
    Ledger status **ANCHORED** with its 64-hex transaction ID (M7).
 3. Click **Verify against the ledger** → `MATCH`. A certificate requires this.
-4. Show the **Prototype certificate** card: *Eligible for a new certificate: Yes*,
+4. Show the **Prototype certificate** card: _Eligible for a new certificate: Yes_,
    registration ledger status `ANCHORED`, registration verification `MATCH`. Explain that
    the server decides eligibility (problem codes are listed when it says No).
 5. Click **Issue prototype certificate**. The portal redirects to
-   `/officer/certificates/<id>` with *Prototype certificate issued…* or *Prototype
-   certificate prepared and its PDF stored…* (pending ledger confirmation).
+   `/officer/certificates/<id>` with _Prototype certificate issued…_ or _Prototype
+   certificate prepared and its PDF stored…_ (pending ledger confirmation).
 6. Refresh until the status badge reads **ISSUED** (worker or inline delivery, normally a
    few seconds). Explain: `ISSUED` is written only after Fabric confirms the commit.
 7. Show the certificate number `SLP-YYYY-XXXX-XXXX` (random, not sequential), the
-   snapshot facts, *Certificate date (generated)* and *Issued (ledger confirmed)*.
+   snapshot facts, _Certificate date (generated)_ and _Issued (ledger confirmed)_.
 8. Show **Ledger commitments**: `ISSUE`, `ANCHORED`, `IssueCertificate`, a real 64-hex
    transaction ID, block number, confirmation time, attempts.
 9. Show the history: `PREPARED`, `PDF GENERATED`, `ANCHOR REQUESTED`, `ISSUED`.
@@ -310,15 +338,15 @@ title, and the ledger holds only its fingerprint.*
     fictional, no crest, seal or signature, the QR, the verification address, the
     template version `pr1-certificate-v1` in the footer and the LEGAL VALIDATION REQUIRED
     text.
-11. `Get-FileHash -Algorithm SHA256 <downloaded.pdf>` → equals *PDF SHA-256* on the page
+11. `Get-FileHash -Algorithm SHA256 <downloaded.pdf>` → equals _PDF SHA-256_ on the page
     (PowerShell prints upper-case hex). That hash is what the ledger holds.
 12. Click **Verify certificate against the ledger** → `MATCH` (snapshot, stored PDF,
     ledger record and registration agree).
 13. Point out the QR card: the QR holds only `<base>/verify/<32-char reference>`; no name,
-    status or ledger data. A land officer is **not** offered *Revoke*.
+    status or ledger data. A land officer is **not** offered _Revoke_.
 14. Citizen: sign in to the mobile app as `aminata.citizen`, open the registered
-    application → **Prototype certificate**: number, *Issued — verifiable*, certificate
-    date, *Integrity record created*, no transaction ID or hash.
+    application → **Prototype certificate**: number, _Issued — verifiable_, certificate
+    date, _Integrity record created_, no transaction ID or hash.
     `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`: until a
     native build exists, show the same data via `GET /api/v1/me/certificates` with the
     citizen's token.
@@ -328,28 +356,28 @@ title, and the ledger holds only its fingerprint.*
     profile). `/verify/<reference>` shows **VALID prototype certificate**, no login.
 17. Show the projection: certificate number, parcel reference, **masked** owner name
     (e.g. `A***** K*****`), district/community, area, registration date, certificate
-    date, valid from, issuing authority, *Ledger integrity: Matches the prototype ledger
-    integrity record*, the prototype disclaimer. No
+    date, valid from, issuing authority, _Ledger integrity: Matches the prototype ledger
+    integrity record_, the prototype disclaimer. No
     transaction ID, internal id or storage location.
 18. On `/verify`, enter the certificate number → the same **VALID** result.
-19. Open `/verify/` followed by 32 `A` characters → *Not a valid prototype certificate*
+19. Open `/verify/` followed by 32 `A` characters → _Not a valid prototype certificate_
     (generic `INVALID`), with no detail.
     Unknown and unissued references look identical.
 20. On the verification page, **Check this PDF file** with the genuine download →
-    *File check: MATCH*. The file was checked in memory and not stored.
+    _File check: MATCH_. The file was checked in memory and not stored.
 21. Make a modified copy (`Copy-Item c.pdf modified.pdf; Add-Content modified.pdf 'x'`)
-    and check it → *File check: MISMATCH*. Explain: an altered PDF can carry a genuine
+    and check it → _File check: MISMATCH_. Explain: an altered PDF can carry a genuine
     QR, so compare the displayed details and use the file check.
 22. Sign out; sign in as `admin.national` (national administrator) and open the same
-    `/officer/certificates/<id>`. *Revoke* is offered only to this role.
+    `/officer/certificates/<id>`. _Revoke_ is offered only to this role.
 23. Revoke with reason `SYNTHETIC_TEST` and an explanation. The page shows the **REVOKED**
     banner with reason, time and actor; the explanation stays off the ledger (only its
     SHA-256 is committed).
 24. Commitments now list `REVOKE` → `ANCHORED` with its own transaction ID; history adds
     `REVOKED` and `REVOCATION ANCHORED`. The `ISSUE` record, the snapshot and the PDF are
     unchanged: **Download PDF** still returns the original bytes with the same SHA-256.
-25. Reload the public page → *REVOKED — do not rely on this certificate*. Re-check the genuine PDF →
-    *MATCH*, with the warning that the certificate is revoked.
+25. Reload the public page → _REVOKED — do not rely on this certificate_. Re-check the genuine PDF →
+    _MATCH_, with the warning that the certificate is revoked.
 26. Outage (scratch database, real ledger stopped and restarted):
     `python blockchain/scripts/fabric_scenarios.py certificate-outage`. It shows a
     prepared certificate staying `PENDING_ANCHOR` (public `INVALID`) during the outage,
@@ -374,7 +402,7 @@ workflow record, not a legally binding conveyance; it does not transfer land.**
    recipient code `RCP-XXXX-XXXX-XXXX`. It reveals no contact details.
 3. As `aminata.citizen`, open the same section: the parcel is listed with
    **Request a transfer**. Enter Ibrahim's code → the app shows only a **masked** name →
-   review → **Submit transfer request**. Status: *Submitted - waiting for an officer*.
+   review → **Submit transfer request**. Status: _Submitted - waiting for an officer_.
    Nothing about ownership, certificates or the ledger has changed.
 4. Optional refusals: Ibrahim trying to transfer Aminata's parcel (API) → 403; a second
    request for the same parcel → `transfer_already_pending`; Aminata can cancel only now.
@@ -389,7 +417,7 @@ workflow record, not a legally binding conveyance; it does not transfer land.**
    certificate**, "Replaced by certificate SLP-…". The **new** certificate: **VALID**, owner
    masked. The old PDF still checks as the original file, but superseded.
 8. Aminata's app: the parcel is no longer listed; her old certificate remains visible as
-   superseded. Ibrahim's app: the parcel is listed; the incoming transfer shows *Approved*.
+   superseded. Ibrahim's app: the parcel is listed; the incoming transfer shows _Approved_.
 9. **Verify transfer against the ledger** on the workspace → MATCH.
 10. Failure behaviour (optional, from the host): `python blockchain/scripts/fabric_scenarios.py m9`
     — approvals while the ledger is down keep the new owner and record the registration
@@ -407,6 +435,7 @@ transactions only. Development topology only (single orderer, no production CA/H
 ### M0 outlines (superseded by Demo M and Demos 0c–0g; kept for traceability)
 
 ### Demo 1 — New registration (the core vertical slice)
+
 1. Citizen logs in on the mobile app and starts a land application.
 2. Enters property details and uploads two documents.
 3. Submits; status timeline shows `SUBMITTED`.
@@ -424,6 +453,7 @@ transactions only. Development topology only (single orderer, no production CA/H
 transaction view afterwards for AC-16 and AC-26.
 
 ### Demo 2 — Offline survey
+
 1. Put the device in airplane mode.
 2. Open a previously downloaded survey task.
 3. Capture boundary points, a photo and notes; save.
@@ -435,6 +465,7 @@ transaction view afterwards for AC-16 and AC-26.
 **Proves:** AC-07, AC-08, AC-09.
 
 ### Demo 3 — Overlap detection
+
 1. Submit a survey deliberately overlapping an already-registered parcel.
 2. Show the server's `BLOCKING` overlap report with the intersecting area and the
    affected parcel code.
@@ -444,8 +475,10 @@ transaction view afterwards for AC-16 and AC-26.
 **Proves:** AC-11, AC-12, AC-13, AC-32.
 
 ### Demo 4 — QR verification
+
 M0 outline. The M8 implementation is Demo 0f: the encumbrance flag and the RBAC full-name
 view are not part of the M8 public page.
+
 1. In a signed-out browser, scan or open the certificate QR from Demo 1.
 2. Verification page returns `VALID`, showing parcel ID, certificate number, registration
    and certificate status, area, general location, blockchain integrity status and the
@@ -458,6 +491,7 @@ view are not part of the M8 public page.
 **Proves:** AC-19, AC-17, and data minimisation per ADR-0010.
 
 ### Demo 5 — Ownership transfer
+
 1. The Demo 1 owner requests a transfer to another seeded citizen.
 2. Automatic checks run: current ownership, parcel status, restrictions.
 3. Officer reviews and approves.
@@ -469,8 +503,10 @@ view are not part of the M8 public page.
 **Proves:** AC-22 to AC-25, AC-33.
 
 ### Demo 6 — Tampered certificate
+
 M0 outline. In M8 there is no seeded tampered certificate; Demo 0f steps 20–21 show the
 file check (`MISMATCH` for an altered file).
+
 1. Verify the altered certificate from the seeded invalid-certificate scenario.
 2. System detects the hash mismatch against the ledger anchor and returns `INVALID`.
 3. Contrast with the `VALID` result from Demo 4.
@@ -524,13 +560,13 @@ re-adds missing seed fixtures; it never resets changed records.
 
 ## 7. Troubleshooting
 
-| Symptom | Cause and fix |
-|---|---|
-| `health_check.py` fails `identity_usable` | `docker compose --profile core run --rm --no-deps keycloak-init`, then re-check |
-| Ledger status stays `PENDING` | Fabric stopped or `FABRIC_ENABLED=false`: `python blockchain/scripts/fabric_network.py status`, then `start`; the worker retries on its own |
-| Public page says **UNAVAILABLE** | the ledger cannot be read right now; it is not a fraud result. Start Fabric and reload |
-| Officer page loops to sign-in | the web session store is in memory: a web restart signs everyone out. Sign in again |
-| QR on a phone opens nothing | the QR was frozen with `PUBLIC_VERIFICATION_BASE_URL`; set it to a LAN address **before** issuing |
-| `parcel_conflict` on acceptance | intended: the boundary overlaps a registered parcel (Demo 0d, conflict case) |
-| Service start order problems | `docker compose --profile core up -d` handles it; Fabric needs `fabric_network.py start` (or `bootstrap` on a fresh machine) before the worker can anchor |
-| Mobile device pairing | not available in PR1-RC1 (no native build) |
+| Symptom                                   | Cause and fix                                                                                                                                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `health_check.py` fails `identity_usable` | `docker compose --profile core run --rm --no-deps keycloak-init`, then re-check                                                                           |
+| Ledger status stays `PENDING`             | Fabric stopped or `FABRIC_ENABLED=false`: `python blockchain/scripts/fabric_network.py status`, then `start`; the worker retries on its own               |
+| Public page says **UNAVAILABLE**          | the ledger cannot be read right now; it is not a fraud result. Start Fabric and reload                                                                    |
+| Officer page loops to sign-in             | the web session store is in memory: a web restart signs everyone out. Sign in again                                                                       |
+| QR on a phone opens nothing               | the QR was frozen with `PUBLIC_VERIFICATION_BASE_URL`; set it to a LAN address **before** issuing                                                         |
+| `parcel_conflict` on acceptance           | intended: the boundary overlaps a registered parcel (Demo 0d, conflict case)                                                                              |
+| Service start order problems              | `docker compose --profile core up -d` handles it; Fabric needs `fabric_network.py start` (or `bootstrap` on a fresh machine) before the worker can anchor |
+| Mobile device pairing                     | not available in PR1-RC1 (no native build)                                                                                                                |

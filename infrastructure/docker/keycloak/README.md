@@ -8,6 +8,37 @@
 |---|---|
 | `import/realm-sl-dlrbvp.json` | Realm, roles and clients, imported on first start |
 | `init/configure-realm.sh` | Post-import step: sets the web client secret and creates synthetic test users, all from environment variables |
+| `provision/` | Idempotent provisioner run by the `keycloak-init` service (scopes, secrets, users, login theme, portal base URL) |
+| `themes/sl-dlrbvp/login/` | SL-DLRBVP login theme, mounted read-only at `/opt/keycloak/themes/sl-dlrbvp` |
+
+## Login theme
+
+The staff sign-in form is Keycloak's own login page. The portal never renders or receives
+a password (ADR-0005). The `sl-dlrbvp` theme only restyles it to match the portal.
+
+| File | Role |
+|---|---|
+| `theme.properties` | `parent=keycloak.v2`; adds `css/sl-dlrbvp.css` after the parent stylesheet; dark mode off |
+| `template.ftl` | Page shell: prototype banner, brand bar, **Back to the portal** link (the client's base URL), card with eyebrow, title and subtitle, explanatory panel with role routing and assurances, legal footer. The head and the card internals are kept from the parent. For the `sl-dlrbvp-web` client the "New user? Register" link is not shown, because staff accounts are created by a national administrator (presentation only: registration stays enabled for the mobile client) |
+| `footer.ftl` | Card footer: the synthetic demo-account note |
+| `messages/messages_en.properties` | Theme text. Keycloak runs every message through `MessageFormat`, so apostrophes and quotes are written as `\u` escapes |
+| `resources/` | Stylesheet and the generic brand mark (no real authority's emblem) |
+
+Every form template is inherited unchanged from `keycloak.v2`, including `login.ftl`
+with `id="kc-form-login"` and its `username`, `password` and `credentialId` fields. The
+test harnesses post to the **first** `action="…"` on the page, so the shell must never
+place a form ahead of the card. The panel wording is staff-specific for the
+`sl-dlrbvp-web` client and neutral for the mobile client.
+
+The realm import sets `loginTheme`. For an already-imported realm, `keycloak-init` sets it
+(and the web client's `baseUrl`) idempotently, and fails if Keycloak has not loaded the
+theme. `start-dev` disables theme caching, so template and CSS edits show on reload. A
+new mount needs the container recreated:
+
+```powershell
+docker compose --profile core up -d --no-deps --force-recreate keycloak
+docker compose --profile core run --rm --no-deps -T keycloak-init
+```
 
 ## No secrets are committed
 
