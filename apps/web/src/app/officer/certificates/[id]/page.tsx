@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/workspace/PageHeader';
 import { EmptyState, KeyValue, Panel } from '@/components/workspace/Panel';
 import { PUBLIC_ID_PATTERN } from '@/lib/api';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import {
   REVOCATION_REASON_CODES,
   type CertificateDetail,
@@ -176,10 +176,7 @@ export default async function CertificatePage({
   if (!isUuid(id)) {
     notFound();
   }
-  await requireAnyRole(
-    ['land_officer', 'district_admin', 'national_admin'],
-    `/officer/certificates/${id}`,
-  );
+  await requirePage('officerCertificate', `/officer/certificates/${id}`);
   const query = await searchParams;
   const result = await authenticatedFetch<CertificateDetail>(`/api/v1/certificates/${id}`);
   if (!result.ok || result.data === null) {

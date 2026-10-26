@@ -18,10 +18,12 @@ What is verified on every authenticated request:
 **This is the only authorisation boundary.** Route guards in the web and mobile
 clients are presentation concerns; they are never trusted.
 
-District scoping is deliberately NOT here. It is derived from the local user
-record, not from a token claim, and the `users` table arrives in PR1-M3.
-Implementing it from a claim now would mean trusting a client-influenced value,
-which ADR-0005 explicitly forbids.
+PR2-M1 (ADR-0018/0019): after the token is verified, `get_principal` loads the
+caller's registry account, memberships, scopes and grants from PostgreSQL
+(`app.authz.loader`). Permissions and jurisdiction are never read from a token
+claim: the token supplies identity and the realm role, nothing else. A disabled
+account, or a staff role without an active membership and scope, holds no
+permission.
 """
 
 from __future__ import annotations
@@ -44,10 +46,12 @@ from jwt.exceptions import (
     InvalidTokenError,
 )
 
+from app.authz.context import EMPTY_CONTEXT, AuthzContext
+from app.authz.loader import load_context
 from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
 from app.core.logging import get_logger
-from app.services.authorization import capabilities_for
+from app.db.session import session_factory
 
 logger = get_logger(__name__)
 
@@ -90,12 +94,29 @@ class AuthorizationError(DomainError):
     safe_message = "Your role does not permit this action."
 
 
+class AccountDisabledError(AuthorizationError):
+    """The registry account is disabled: no permission applies (PR2-M1)."""
+
+    code = "account_disabled"
+    safe_message = "This account is disabled."
+
+
+class OutsideJurisdictionError(AuthorizationError):
+    """The resource lies outside every scope that grants the permission (PR2-M1).
+
+    Deliberately carries no detail about the resource.
+    """
+
+    code = "outside_jurisdiction"
+    safe_message = "This record is outside your jurisdiction."
+
+
 # ---------------------------------------------------------------------------
 # Principal
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class Principal:
-    """The authenticated caller, as asserted by a verified token."""
+    """The authenticated caller: a verified token plus its registry authorization context."""
 
     subject: str
     username: str
@@ -104,12 +125,23 @@ class Principal:
     client_id: str
     token_id: str | None = None
     full_name: str | None = None
+    #: Effective permissions, memberships and scopes (PR2-M1). Empty until loaded,
+    #: and an empty context grants nothing.
+    authz: AuthzContext = EMPTY_CONTEXT
 
     def has_role(self, role: str) -> bool:
         return role in self.roles
 
     def has_any_role(self, *roles: str) -> bool:
         return any(role in self.roles for role in roles)
+
+    @property
+    def permissions(self) -> frozenset[str]:
+        """Effective permission names, in any scope. Navigation hints use this."""
+        return self.authz.permission_names()
+
+    def can(self, permission: str) -> bool:
+        return self.authz.has(permission)
 
 
 # ---------------------------------------------------------------------------
@@ -299,17 +331,43 @@ async def get_principal(
     credentials: BearerCredentials,
     settings: SettingsDep,
 ) -> Principal:
-    """Require a valid bearer token. Use on every non-public endpoint."""
+    """Require a valid bearer token and load the caller's authorization context.
+
+    Use on every non-public endpoint. The token is verified FIRST, so a missing or
+    invalid credential is answered 401 without touching the database. Only then is
+    the context loaded, in its own short-lived session and transaction that are
+    closed before the endpoint runs (the endpoint keeps its own session).
+    """
     if credentials is None or not credentials.credentials:
         logger.info("request_unauthenticated", path=request.url.path)
         raise AuthenticationError("Authentication is required.")
     principal = verify_token(credentials.credentials, settings)
+    async with session_factory()() as session:
+        context = await load_context(
+            session,
+            subject=principal.subject,
+            username=principal.username,
+            display_name=principal.full_name,
+            token_roles=principal.roles,
+        )
+    principal = Principal(
+        subject=principal.subject,
+        username=principal.username,
+        email=principal.email,
+        roles=principal.roles,
+        client_id=principal.client_id,
+        token_id=principal.token_id,
+        full_name=principal.full_name,
+        authz=context,
+    )
     logger.info(
         "request_authenticated",
         path=request.url.path,
         subject=principal.subject,
         roles=sorted(principal.roles),
         client_id=principal.client_id,
+        account_status=context.account_status,
+        memberships=len(context.memberships),
     )
     return principal
 
@@ -338,52 +396,17 @@ CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
 OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]
 
 
-def require_roles(*required: str) -> Any:
-    """Build a dependency that admits only the listed roles (any-of).
-
-    Usage:
-
-        @router.get("/applications", dependencies=[Depends(require_roles("land_officer"))])
-
-    or, when the handler needs the principal:
-
-        async def handler(principal: Principal = Depends(require_roles("land_officer"))):
-    """
-    if not required:
-        raise ValueError("require_roles() needs at least one role.")
-
-    allowed = frozenset(required)
-
-    async def _guard(
-        request: Request,
-        principal: CurrentPrincipal,
-    ) -> Principal:
-        if not principal.has_any_role(*allowed):
-            # Logged as a security event: a denial is audit-relevant, and from
-            # PR1-M3 this becomes an audit_logs row.
-            logger.warning(
-                "authorization_denied",
-                path=request.url.path,
-                method=request.method,
-                subject=principal.subject,
-                held_roles=sorted(principal.roles),
-                required_roles=sorted(allowed),
-            )
-            raise AuthorizationError(
-                "Your role does not permit this action.",
-                details={"requiredRoles": sorted(allowed)},
-            )
-        return principal
-
-    return _guard
-
-
 def require_capability(*required: str) -> Any:
-    """Build a dependency that admits callers holding ANY of the listed capabilities.
+    """Build a coarse gate admitting callers holding ANY of the listed permissions.
 
-    Capabilities are derived server-side from the verified `realm_access.roles`
-    through `app.services.authorization.capabilities_for`. Nothing a client sends
-    (headers, query parameters, body fields) can add one.
+    Permissions come from the caller's authorization context (PR2-M1): the token's
+    realm role plus active memberships, scopes and grants read from PostgreSQL.
+    Nothing a client sends (headers, query parameters, body fields) can add one.
+
+    This gate does not check jurisdiction. Endpoints that address a staff resource
+    use `app.authz.guards.permission_guard`, which also resolves the resource's
+    jurisdiction and audits denials; citizen and surveyor endpoints keep their
+    relationship checks in the service.
 
     Usage:
 
@@ -392,11 +415,17 @@ def require_capability(*required: str) -> Any:
     if not required:
         raise ValueError("require_capability() needs at least one capability.")
 
-    allowed = frozenset(required)
+    allowed = frozenset(str(r) for r in required)
 
     async def _guard(request: Request, principal: CurrentPrincipal) -> Principal:
-        held = {c.value for c in capabilities_for(principal.roles)}
-        if held.isdisjoint(allowed):
+        if principal.authz.disabled:
+            logger.warning(
+                "authorization_denied_account_disabled",
+                path=request.url.path,
+                subject=principal.subject,
+            )
+            raise AccountDisabledError("This account is disabled.")
+        if principal.permissions.isdisjoint(allowed):
             logger.warning(
                 "authorization_denied",
                 path=request.url.path,

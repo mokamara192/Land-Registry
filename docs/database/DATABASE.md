@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). Head: `0012_m9_ownership_transfers` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). PR2-M1 identity, organizations and jurisdiction (`0013`, §PR2-M1 at the end). Head: `0013_pr2m1_identity_access` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -336,3 +336,43 @@ PR1-M10 adds **no migration**; the head stays `0012_m9_ownership_transfers`.
 user and database from the container environment), refuses to write a dump inside the
 repository and refuses to restore over the live database unless explicitly asked (demo
 reset, `DEMO-GUIDE.md` §6). Dumps are development artefacts and are never committed.
+
+## PR2-M1. Identity, organizations and jurisdiction — migration `0013_pr2m1_identity_access`
+
+> PROTOTYPE. Organizations, accounts, memberships and jurisdictions are synthetic. Which
+> real office may exercise which power: **LEGAL VALIDATION REQUIRED**. Decisions: ADR-0018,
+> ADR-0019 (Accepted with PR2-M1 clarifications) and the PR2-M1 part of ADR-0029.
+
+Forward-only Alembic `0013_pr2m1_identity_access` (file
+`0013_pr2m1_identity_access.py`, revises `0012_m9_ownership_transfers`). Additive: no PR1
+table is rewritten and no PR1 row changes. Downgrade is refused (membership, scope and
+grant history and the audit context are evidence), as for `0009`–`0012`. The revision id
+is kept within `alembic_version`'s `varchar(32)`.
+
+| Table | Purpose / principal rules |
+|---|---|
+| `organizations` | `NATIONAL_REGISTRY` (no district), `DISTRICT_LAND_OFFICE` (exactly one district), three types reserved for later milestones. Code, type and district immutable; never deleted; `is_synthetic` must be true. Seeded by `app.db.seed` (`SLP-NR`, `SLP-DLO-WAU`, `SLP-DLO-WAR`). |
+| `user_accounts` | One row per Keycloak subject (`keycloak_subject` unique, immutable). Created on the first authenticated request (`app.authz.loader`) or by `app.ops.identity_seed`. `account_status` `ACTIVE`/`DISABLED`; a status change must record when, by whom and why (trigger + CHECK). Never deleted. `version` for optimistic concurrency of status changes. |
+| `user_memberships` | user × organization × role. Roles `surveyor`, `land_officer`, `district_admin`, `legal_finance_compliance`, `national_admin` (citizens hold none). Role must suit the organization type (trigger: `national_admin` → national registry; `district_admin`/`land_officer`/`surveyor` → district office; LFC → either). One active row per (user, organization, role). Only change: `ACTIVE → ENDED` with end facts; never edited, reopened or deleted. |
+| `membership_scopes` | Jurisdiction of a membership: `NATIONAL`, `DISTRICT`, `ADMIN_AREA`, `COMMUNITY` with exactly the matching references (CHECK). Composite FKs force an area or community to lie in the scope's district. A district office cannot hold national scope or another district (trigger). Requires an active membership. Only change: `ACTIVE → REVOKED`. |
+| `membership_permission_grants` | Optional `resource:action` permission on an active membership. Shape CHECK only: the role ceiling lives in code (`app.services.authorization.ROLE_GRANTABLE`) and is enforced when written and when read (a stored grant outside the ceiling is inert). Only change: `ACTIVE → REVOKED`. |
+| `audit_events` (altered) | Nullable `actor_user_id`, `actor_organization_id`, `actor_permission` (shape CHECK), `jurisdiction_district_id`, `previous_state`, `new_state` (each ≤ 4000 chars); indexes `audit_events_occurred_idx` (occurred_at DESC, id) and `audit_events_district_idx`; resource types gain `USER_ACCOUNT`, `USER_MEMBERSHIP`, `MEMBERSHIP_SCOPE`, `PERMISSION_GRANT`, `ORGANIZATION`, `AUDIT_LOG`, `REPORT`. Append-only exactly as before; PR1 rows untouched. |
+
+Jurisdiction of a resource is **derived**, never stored again: an application by
+`registration_applications.district_id`/`community_id`; a parcel by `parcels.district_id`/
+`community_id`; the administrative area through `communities.administrative_area_id`. No
+column was added to PR1 business tables. A resource with no district is national-only.
+List and count queries apply the caller's scope inside SQL (`app.authz.context.scope_sql`,
+static SQL with bound arrays), never as a post-filter.
+
+Seeding: `app.db.seed` creates the three organizations (idempotent). Accounts,
+memberships, scopes and grants need Keycloak subjects, so the compose one-shot
+`identity-seed` (`python -m app.ops.identity_seed`, after `keycloak-init`) creates them
+from `app/db/identity_fixtures.py`; it only adds what is missing and never ends or revokes
+anything.
+
+Verification: `tests/db/test_pr2m1_identity.py` (role/organization rule, district-office
+scope rule, scope shape and same-district FKs, end/revoke-only history, no deletes,
+status-change facts, audit columns and resource types, downgrade refusal, populated
+`0012 → 0013` upgrade with identical PR1 row counts). The live dev database was backed up
+(`pg_dump -Fc`) before its upgrade; before/after counts are in `PR2-M1-COMPLETION.md`.

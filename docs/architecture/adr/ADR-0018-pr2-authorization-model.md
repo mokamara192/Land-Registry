@@ -1,6 +1,7 @@
 # ADR-0018 — PR2 authorization model: six roles, permission catalogue and database-held grants
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Decision due before PR2-M1 implementation.
+**Status:** Accepted (PR2-M1 start, 2026-10-26), with the acceptance clarifications below.
+Proposed at PR2-M0.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0005 (Keycloak OIDC), ADR-0006 (modular monolith), ADR-0013 (realm
 provisioning), ADR-0014 (audit), ADR-0019 (jurisdiction).
@@ -42,6 +43,43 @@ give final approval. The prompt forbids "dozens of Keycloak roles".
    API (audited; SoD-4: never one's own). The Keycloak provisioner (ADR-0013) creates the new
    realm role and synthetic users; it does not manage grants.
 
+## Acceptance clarifications (PR2-M1)
+
+Recorded at acceptance so the approved architecture is stated, not implied. They narrow
+the proposal; none widens it.
+
+- **Final role ids (D-01 approved):** `citizen`, `surveyor`, `land_officer`,
+  `district_admin`, `legal_finance_compliance`, `national_admin`. Public stays
+  unauthenticated.
+- **Role alone authorises nothing for staff.** For `land_officer`, `district_admin`,
+  `legal_finance_compliance` and `national_admin`, the role baseline and any grant take
+  effect only through an **active membership** of that role in an organization, and only
+  within that membership's **active scopes** (ADR-0019). A staff role with no active
+  membership or no active scope holds no staff permission. Citizen permissions are
+  relationship-scoped (own records), surveyor field permissions are assignment-scoped
+  (own assigned surveys); both also require the account to be active.
+- **Fail closed.** An unknown role, a disabled account, an ended membership, a revoked
+  scope or grant, or a resource whose jurisdiction cannot be resolved grants nothing.
+- **Effective permissions are computed from PostgreSQL on every request**, so a grant
+  or revocation takes effect on the next API call. The token supplies identity and the
+  realm role only.
+- **Implementation location:** catalogue, effective-permission calculation and guards in
+  `apps/api/app/authz/`; the PR1 `Capability` values are kept unchanged as permission
+  names.
+- **Administration (closes PR1 S-12).** `national_admin` manages user accounts (enable and
+  disable), realm-role assignment for the six roles, memberships, scopes and grants
+  through protected API endpoints. Keycloak changes are made **server-side only**, by
+  the API through a dedicated confidential service-account client
+  (`sl-dlrbvp-admin-service`) holding only the `realm-management` roles needed to view
+  and manage users; its secret is an environment variable read by the API and the
+  provisioner, never sent to a browser or mobile client. `district_admin` may view the
+  staff of its own district and manage `surveyor` and `land_officer` memberships and
+  scopes inside its own district office only. Nobody may change their own account,
+  roles, memberships, scopes or grants (SoD-4).
+- **Seeding.** The provisioner creates the sixth realm role, the service-account client
+  and the synthetic users; the API's identity seed (`app.ops.identity_seed`) creates their
+  accounts, memberships, scopes and grants. Neither stores a credential in Git.
+
 ## Alternatives considered
 
 | Option | Why not |
@@ -63,6 +101,6 @@ give final approval. The prompt forbids "dozens of Keycloak roles".
 
 ## Open points
 
-- Role id `legal_finance_compliance` (D-01).
-- Whether `national_admin` grants need maker-checker (`config.change` policy, D-05).
+- Whether `national_admin` grants need maker-checker (`config.change` policy, D-05;
+  PR2-M4).
 - Which real office holds which power: **LEGAL VALIDATION REQUIRED**.

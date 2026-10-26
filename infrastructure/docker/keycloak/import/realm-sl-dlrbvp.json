@@ -62,6 +62,12 @@
         "clientRole": false
       },
       {
+        "name": "legal_finance_compliance",
+        "description": "Legal / Finance / Compliance Officer (PR2). One role with modular permissions granted per membership: legal, finance, valuation or audit/compliance.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
         "name": "national_admin",
         "description": "National Administrator. Manages users, roles, districts and reference data; views system-wide records.",
         "composite": false,

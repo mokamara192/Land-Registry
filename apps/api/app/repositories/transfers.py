@@ -16,6 +16,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.context import ScopeSet, scope_sql
+
 ACTIVE_STATUSES = ("SUBMITTED", "UNDER_REVIEW")
 
 
@@ -580,22 +582,40 @@ async def list_for_parcel(session: AsyncSession, parcel_id: UUID) -> list[Transf
     return [_row(TransferRow, r) for r in rows]
 
 
+#: PR2-M1: the officer queue lists only transfers of parcels inside the caller's scope.
+_QUEUE_SCOPE = scope_sql(
+    "qp.district_id",
+    "qp.community_id",
+    "(SELECT qc.administrative_area_id FROM communities qc WHERE qc.id = qp.community_id)",
+)
+# Constant fragments only; the scope values are bound parameters.
+_QUEUE_SCOPE_EXISTS = (
+    "EXISTS (SELECT 1 FROM parcels qp "  # noqa: S608
+    "WHERE qp.id = t.parcel_id AND " + _QUEUE_SCOPE + ")"
+)
+
+
 async def list_queue(
-    session: AsyncSession, statuses: list[str], limit: int, offset: int
+    session: AsyncSession, statuses: list[str], limit: int, offset: int, scope: ScopeSet
 ) -> tuple[list[TransferRow], int]:
+    params = {"s": statuses, **scope.sql_params()}
     total = (
         await session.execute(
-            text("SELECT count(*) FROM ownership_transfers WHERE status = ANY(CAST(:s AS text[]))"),
-            {"s": statuses},
+            text(
+                "SELECT count(*) FROM ownership_transfers t "  # noqa: S608
+                "WHERE t.status = ANY(CAST(:s AS text[])) AND " + _QUEUE_SCOPE_EXISTS
+            ),
+            params,
         )
     ).scalar_one()
     rows = await session.execute(
         text(
             _TRANSFER_SELECT
-            + " WHERE t.status = ANY(CAST(:s AS text[]))"
+            + " WHERE t.status = ANY(CAST(:s AS text[])) AND "
+            + _QUEUE_SCOPE_EXISTS
             + " ORDER BY t.requested_at, t.id LIMIT :limit OFFSET :offset"
         ),
-        {"s": statuses, "limit": limit, "offset": offset},
+        {**params, "limit": limit, "offset": offset},
     )
     return [_row(TransferRow, r) for r in rows], int(total)
 

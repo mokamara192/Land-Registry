@@ -5,7 +5,7 @@ import { ApiRefusal, StatusBadge, formatDateTime } from '@/components/officer/ui
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { KeyValue, Panel, StatTile } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import type { CertificateCounts, CertificateStatus } from '@/lib/certificates/types';
 import type { BlockchainStatus } from '@/lib/officer/types';
 
@@ -36,7 +36,7 @@ const CERTIFICATE_STATE_ORDER: readonly CertificateStatus[] = [
  * that call succeeds). Diagnostics only; no personal data (the API returns none).
  */
 export default async function BlockchainAdminPage() {
-  await requireAnyRole(['national_admin'], '/admin/blockchain');
+  await requirePage('adminBlockchain', '/admin/blockchain');
   const [result, certificates] = await Promise.all([
     authenticatedFetch<BlockchainStatus>('/api/v1/blockchain/status'),
     authenticatedFetch<CertificateCounts>('/api/v1/certificates'),

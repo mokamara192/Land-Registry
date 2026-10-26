@@ -32,6 +32,15 @@ const STATUS_TONE: Record<string, string> = {
   CANCELLED: 'badge--skipped',
   UP: 'badge--up',
   DOWN: 'badge--down',
+  // PR2-M1 accounts, memberships, scopes, grants and audit outcomes
+  ACTIVE: 'badge--up',
+  DISABLED: 'badge--down',
+  ENDED: 'badge--skipped',
+  SUCCESS: 'badge--up',
+  DENIED: 'badge--down',
+  CONFLICT: 'badge--degraded',
+  REPLAYED: 'badge--skipped',
+  PRECONDITION_FAILED: 'badge--degraded',
 };
 
 /** Status is always spelled out in text; colour is a secondary cue only. */

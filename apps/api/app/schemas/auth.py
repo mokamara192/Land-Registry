@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.identity import MembershipSummaryResponse
+
 
 class PrincipalResponse(BaseModel):
     """Who the caller is, and what the server says they may do.
@@ -26,9 +28,21 @@ class PrincipalResponse(BaseModel):
         description="Role a client should treat as primary for navigation.",
     )
     capabilities: list[str] = Field(
-        description="Permission codes granted by the user's roles.",
+        description=(
+            "Effective permission codes (PR2-M1): role baseline through active memberships "
+            "and scopes, plus grants within the role ceiling. Presentation hints only."
+        ),
     )
     client_id: str = Field(alias="clientId", description="OIDC client the token came from.")
+    account_status: str = Field(
+        default="ACTIVE",
+        alias="accountStatus",
+        description="Registry account status (PR2-M1). DISABLED holds no permission.",
+    )
+    memberships: list[MembershipSummaryResponse] = Field(
+        default_factory=list,
+        description="Active memberships with their jurisdiction scopes (PR2-M1).",
+    )
     prototype: bool = True
 
 

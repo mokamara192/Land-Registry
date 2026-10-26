@@ -6,6 +6,7 @@ import { SignInScreen } from '../screens/shared/SignInScreen';
 import { SurveyorHomeScreen } from '../screens/surveyor/SurveyorHomeScreen';
 import { NoAccessScreen } from '../screens/shared/NoAccessScreen';
 import { theme } from '../theme';
+import { routeFor } from './roleRouting';
 
 /**
  * Role-aware navigation (ADR-0001).
@@ -40,17 +41,18 @@ export function RootNavigator() {
     return <SignInScreen errorMessage={null} />;
   }
 
-  switch (principal.primaryRole) {
+  // PR2-M1: the routing decision is a pure, unit-tested function (roleRouting.ts).
+  switch (routeFor(principal)) {
     case 'citizen':
       return <CitizenHomeScreen />;
     case 'surveyor':
       return <SurveyorHomeScreen />;
-    case 'land_officer':
-    case 'district_admin':
-    case 'national_admin':
-      // Officer and administrator work is a web-portal experience by design
-      // (PR1-M0 §5). Saying so beats showing an empty citizen dashboard.
+    case 'web_portal_role':
+      // Officer, administrator and compliance work is a web-portal experience by
+      // design (PR1-M0 §5). Saying so beats showing an empty citizen dashboard.
       return <NoAccessScreen reason="web_portal_role" />;
+    case 'account_disabled':
+      return <NoAccessScreen reason="account_disabled" />;
     default:
       return <NoAccessScreen reason="no_role" />;
   }

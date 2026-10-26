@@ -23,6 +23,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.v1.routers import access as access_router
 from app.api.v1.routers import applications as applications_router
 from app.api.v1.routers import auth as auth_router
 from app.api.v1.routers import blockchain as blockchain_router
@@ -169,6 +170,10 @@ def create_app() -> FastAPI:
     # /parcels/{id}/transfers. No public transfer route exists.
     app.include_router(transfers_router.router)
     app.include_router(gis_router.router)
+    # PR2-M1 identity administration (/admin/users*, /admin/memberships*, /admin/scopes*,
+    # /admin/grants*, /admin/organizations, /admin/reference/*) and compliance reads
+    # (/compliance/*).
+    app.include_router(access_router.router)
 
     return app
 

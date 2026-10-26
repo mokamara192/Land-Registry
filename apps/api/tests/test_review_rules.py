@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from app.core.security import Principal
-from app.services.authorization import CAPABILITIES_BY_ROLE, Capability
+from app.services.authorization import ROLE_BASELINE, ROLE_CEILING, Capability
 from app.services.review import ReviewError, _separation_of_duties
 from app.services.workflow import (
     CITIZEN_STATUS_LABELS,
@@ -69,9 +69,18 @@ def test_approval_requires_all_three_registration_capabilities() -> None:
         Capability.PARCEL_REGISTER,
         Capability.OWNERSHIP_REGISTER,
     }
-    assert required <= CAPABILITIES_BY_ROLE["land_officer"]
-    for role in ("citizen", "surveyor", "district_admin", "national_admin"):
-        assert not required <= CAPABILITIES_BY_ROLE[role], role
+    # PR2-M1: final approval is a land-officer GRANT, not part of the baseline, and no
+    # other role can ever carry all three (ceiling = baseline + grantable).
+    assert required <= ROLE_CEILING["land_officer"]
+    assert not required <= ROLE_BASELINE["land_officer"]
+    for role in (
+        "citizen",
+        "surveyor",
+        "district_admin",
+        "legal_finance_compliance",
+        "national_admin",
+    ):
+        assert not required <= ROLE_CEILING[role], role
 
 
 @pytest.mark.parametrize(

@@ -301,6 +301,138 @@ class KeycloakAdmin:
         )
 
     # ------------------------------------------------------------------
+    # PR2-M1: realm role creation, service-account clients, client roles
+    # ------------------------------------------------------------------
+    def create_realm_role(self, name: str, description: str) -> None:
+        status, payload = self._request(
+            "POST",
+            f"/admin/realms/{self.realm}/roles",
+            body={"name": name, "description": description, "composite": False},
+        )
+        if status not in (201, 204):
+            raise KeycloakError(f"Could not create realm role '{name}' (HTTP {status}): {payload}")
+
+    def create_client(self, representation: dict[str, Any]) -> str:
+        status, payload = self._request(
+            "POST", f"/admin/realms/{self.realm}/clients", body=representation
+        )
+        if status not in (201, 204):
+            # Never echo the payload: it may carry the representation we sent.
+            raise KeycloakError(
+                f"Could not create client '{representation.get('clientId')}' (HTTP {status})."
+            )
+        return self.client_uuid(str(representation["clientId"]))
+
+    def service_account_user(self, uuid: str) -> dict[str, Any]:
+        status, payload = self._request(
+            "GET", f"/admin/realms/{self.realm}/clients/{uuid}/service-account-user"
+        )
+        if status != 200 or not isinstance(payload, dict):
+            raise KeycloakError(f"Client {uuid} has no service-account user (HTTP {status}).")
+        return payload
+
+    def client_roles(self, uuid: str) -> list[dict[str, Any]]:
+        status, payload = self._request(
+            "GET", f"/admin/realms/{self.realm}/clients/{uuid}/roles?max=500"
+        )
+        if status != 200 or not isinstance(payload, list):
+            raise KeycloakError(f"Could not list roles of client {uuid} (HTTP {status}).")
+        return payload
+
+    def user_client_roles(self, user_id: str, client_uuid: str) -> list[dict[str, Any]]:
+        status, payload = self._request(
+            "GET",
+            f"/admin/realms/{self.realm}/users/{user_id}/role-mappings/clients/{client_uuid}",
+        )
+        if status != 200 or not isinstance(payload, list):
+            return []
+        return payload
+
+    def add_user_client_roles(
+        self, user_id: str, client_uuid: str, roles: list[dict[str, Any]]
+    ) -> None:
+        if not roles:
+            return
+        status, payload = self._request(
+            "POST",
+            f"/admin/realms/{self.realm}/users/{user_id}/role-mappings/clients/{client_uuid}",
+            body=roles,
+        )
+        if status not in (200, 204):
+            raise KeycloakError(
+                f"Could not assign client roles to user {user_id} (HTTP {status}): {payload}"
+            )
+
+    def remove_user_client_roles(
+        self, user_id: str, client_uuid: str, roles: list[dict[str, Any]]
+    ) -> None:
+        if not roles:
+            return
+        self._request(
+            "DELETE",
+            f"/admin/realms/{self.realm}/users/{user_id}/role-mappings/clients/{client_uuid}",
+            body=roles,
+        )
+
+    def client_client_scope_mappings(self, uuid: str, other_uuid: str) -> list[dict[str, Any]]:
+        status, payload = self._request(
+            "GET",
+            f"/admin/realms/{self.realm}/clients/{uuid}/scope-mappings/clients/{other_uuid}",
+        )
+        if status != 200 or not isinstance(payload, list):
+            return []
+        return payload
+
+    def add_client_client_scope_mappings(
+        self, uuid: str, other_uuid: str, roles: list[dict[str, Any]]
+    ) -> None:
+        if not roles:
+            return
+        status, payload = self._request(
+            "POST",
+            f"/admin/realms/{self.realm}/clients/{uuid}/scope-mappings/clients/{other_uuid}",
+            body=roles,
+        )
+        if status not in (200, 204):
+            raise KeycloakError(
+                f"Could not add client scope mappings to {uuid} (HTTP {status}): {payload}"
+            )
+
+    def remove_client_client_scope_mappings(
+        self, uuid: str, other_uuid: str, roles: list[dict[str, Any]]
+    ) -> None:
+        if not roles:
+            return
+        self._request(
+            "DELETE",
+            f"/admin/realms/{self.realm}/clients/{uuid}/scope-mappings/clients/{other_uuid}",
+            body=roles,
+        )
+
+    def client_credentials_grant(self, client_id: str, client_secret: str) -> tuple[int, Any]:
+        """Obtain a service-account token. Used only to verify provisioning."""
+        return self._request(
+            "POST",
+            f"/realms/{self.realm}/protocol/openid-connect/token",
+            form={
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": client_secret,
+            },
+            authenticated=False,
+        )
+
+    def get_as(self, token: str, path: str) -> int:
+        """GET an admin path with another token; returns only the status (verification)."""
+        saved = self._token
+        self._token = token
+        try:
+            status, _ = self._request("GET", f"/admin/realms/{self.realm}{path}")
+        finally:
+            self._token = saved
+        return status
+
+    # ------------------------------------------------------------------
     # Scope evaluation (diagnostic)
     # ------------------------------------------------------------------
     def evaluate_granted_realm_roles(self, uuid: str, scope: str) -> list[dict[str, Any]]:

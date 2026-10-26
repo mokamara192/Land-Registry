@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 
 import { BrandMark } from '@/components/BrandMark';
 import { PrototypeBanner } from '@/components/PrototypeBanner';
-import { optionalSession } from '@/lib/auth/guard';
-import { STAFF_SIGN_IN_HREF, roleLabel, workspaceForRoles } from '@/lib/auth/roles';
+import { getLiveSession } from '@/lib/auth/access';
+import { workspaceForPermissions } from '@/lib/auth/permissions';
+import { STAFF_SIGN_IN_HREF, roleLabel } from '@/lib/auth/roles';
 
 import './globals.css';
 
@@ -19,8 +20,9 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { readonly children: ReactNode }) {
   // Navigation only: the header reflects the session, it does not grant anything.
-  const session = await optionalSession();
-  const workspace = session === null ? null : workspaceForRoles(session.roles);
+  // PR2-M1: the workspace link follows the CURRENT permissions, not the role name.
+  const session = await getLiveSession();
+  const workspace = session === null ? null : workspaceForPermissions(session.capabilities);
 
   return (
     <html lang="en">

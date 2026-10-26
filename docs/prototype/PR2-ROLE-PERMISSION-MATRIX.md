@@ -1,7 +1,10 @@
 # PR2 role and permission matrix
 
-**Status:** PROPOSED at PR2-M0 (2026-10-26). Not implemented. Becomes binding when ADR-0018
-and ADR-0019 are accepted and PR2-M1 is approved.
+**Status:** Proposed at PR2-M0 (2026-10-26). ADR-0018 and ADR-0019 are now **Accepted**
+(PR2-M1, with acceptance clarifications); the matrix is binding. PR2-M1 implements the
+catalogue, the jurisdiction model and the identity/administration/compliance-read
+permissions (§7 records exactly what is implemented). Permissions of later workflows are
+catalogued and gain routes in their milestones. PR2-M1 itself awaits approval.
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §4–§12, §43.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §4–§5.
 
@@ -63,7 +66,8 @@ Rules:
 Decision D-01 (PR2-M0-PLANNING §16): technical ids `district_admin` and `national_admin`
 are kept, display names change. Renaming would invalidate PR1 tokens, tests and the
 `actor_roles` recorded in 2,589+ audit rows. The new role id `legal_finance_compliance`
-is proposed and needs approval.
+was approved with the PR2-M1 authorization (final role ids: `citizen`, `surveyor`,
+`land_officer`, `district_admin`, `legal_finance_compliance`, `national_admin`).
 
 ## 3. Matrix
 
@@ -267,3 +271,27 @@ such as `external-verify`. The API maps the client to an `integration_clients` r
 lists the facts it may query: certificate validity, parcel registration state, restriction
 existence, integrity match. Responses use the public projection rules (ADR-0010) plus only
 the approved extra facts; no PII. Rate-limited and audited per client. Details: ADR-0028.
+
+## 7. As implemented in PR2-M1
+
+The executable catalogue is `apps/api/app/services/authorization.py` (`ROLE_BASELINE`,
+`ROLE_GRANTABLE`, `ROLE_CEILING`); this table is its summary. PR1 permission values
+(`resource:action`) are unchanged.
+
+| Role | Baseline (through an ACTIVE membership + scope; citizen/surveyor without) | Grantable per membership |
+|---|---|---|
+| `citizen` | application create/view_own/submit, document:upload_own, parcel:view_own, certificate:view_own, transfer:request, certificate:verify (relationship-scoped) | — |
+| `surveyor` | survey:view_assigned/capture/sync/submit, certificate:verify (assignment-scoped). A surveyor membership records coverage for assignment eligibility only | — |
+| `land_officer` | application:review/reject, survey:assign/review, certificate:issue/view/verify, transfer:review, blockchain:status_view/anchor_request/verify, organization:view | application:approve, parcel:register, ownership:register, transfer:approve (registrar), district:report_view |
+| `district_admin` | district:caseload_manage/map_view/report_view, case:assign, officer:activity_view, audit:view_district, application:review, survey:assign, certificate:view/verify, blockchain:status_view/verify, user:view, membership:manage (own-district surveyor/land_officer only), organization:view | — |
+| `legal_finance_compliance` | certificate:verify, organization:view | audit:read, report:read, compliance:review, investigation:export, dispute:read/manage, restriction:manage, objection:review, valuation:manage, fee:assess, payment:verify, receipt:manage |
+| `national_admin` | user:manage/view, role:manage, membership:manage, grant:manage, organization:view, district:manage, reference_data:manage, record:view_national, blockchain:tx_view/status_view/anchor_request/verify, audit:view_national, report:view_national, certificate:view/revoke/verify | — |
+
+Rules enforced in PR2-M1: a staff role alone grants nothing; a disabled account holds
+nothing; a grant outside the ceiling is refused (and inert if stored); a record outside
+every scope behind the permission is 403 `outside_jurisdiction`; a record with no
+district is national-only; no self-administration (SoD-4); no approver of their own case
+(PR1 SoD unchanged). Synthetic assignments: `apps/api/app/db/identity_fixtures.py`.
+Matrix tests: `tests/test_pr2m1_authz_unit.py`, `tests/integration/test_authorization_matrix.py`,
+`tests/integration/test_pr2m1_jurisdiction.py`; portal↔API agreement:
+`infrastructure/scripts/web_m1_access_checks.py`.

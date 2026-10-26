@@ -1,6 +1,6 @@
 # ARCHITECTURE — SL-DLRBVP Prototype Release 1
 
-**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted), and PR1-M8 prototype certificates, QR, public verification and revocation (PR1-M8 — COMPLETE; ADR-0016, Accepted; see §8), and the PR1-M9 prototype ownership transfer with preserved history, a hash-only transfer anchor and certificate supersession (PR1-M9 — COMPLETE; ADR-0017, Accepted; see §9). PR1-M10 (release candidate PR1-RC1) changes no architectural decision: it adds response security headers, read-only release tooling (`app.ops`), backup/restore tooling and patch-level dependency fixes; no new ADR (see `docs/prototype/PR1-M10-COMPLETION.md`).
+**Status:** Baseline at PR1-M0; refined through the verified PR1-M4 citizen application/document workflow and the PR1-M5 surveyor offline field workflow (assigned-task download, SQLCipher store, ordered `SYNC_POINTS → UPLOAD_PHOTO → SUBMIT_SURVEY` outbox, server-side PostGIS validation, stop at `SUBMITTED_FOR_REVIEW`; see `docs/prototype/PR1-M5-WORKFLOW.md`), and the PR1-M6 officer review and prototype registration workflow (complete; see `docs/prototype/PR1-M6-WORKFLOW.md` and ADR-0014), and PR1-M7 hash-only Hyperledger Fabric anchoring through an internal gateway adapter (complete, development network only; see `docs/blockchain/` and ADR-0015, Accepted), and PR1-M8 prototype certificates, QR, public verification and revocation (PR1-M8 — COMPLETE; ADR-0016, Accepted; see §8), and the PR1-M9 prototype ownership transfer with preserved history, a hash-only transfer anchor and certificate supersession (PR1-M9 — COMPLETE; ADR-0017, Accepted; see §9). PR1-M10 (release candidate PR1-RC1) changes no architectural decision: it adds response security headers, read-only release tooling (`app.ops`), backup/restore tooling and patch-level dependency fixes; no new ADR (see `docs/prototype/PR1-M10-COMPLETION.md`). PR2-M1 adds the permission and jurisdiction model (ADR-0018, ADR-0019; §10).
 **Decision log:** `docs/architecture/adr/`
 **Planning source:** `docs/prototype/PR1-M0-PLANNING.md`
 
@@ -50,6 +50,10 @@ services/           Business rules, orchestration, transactions, audit emission.
 repositories/       Data access and bound SQL / query construction. No authorisation decisions.
 gis/                Single CRS boundary and PostGIS-orchestrated validation pipeline.
 schemas/            Pydantic request/response contracts.
+authz/              PR2-M1: per-request authorization context (role baseline + memberships,
+                    scopes, grants from PostgreSQL), resource jurisdiction resolver and the
+                    audited permission guard used by routers.
+integrations/       PR2-M1: Keycloak admin client (service account, server-side only).
 core/               Config, security, logging, errors, DI providers.
 workers/            Async jobs: ledger anchoring and (M8) certificate commitment delivery,
                     post-sync processing. M8 PDF rendering runs in the API request
@@ -222,3 +226,42 @@ web /officer/transfers/<id> ─► start-review ─► approve (Idempotency-Key,
   functions and classification of the new refusal codes only.
 - No public transfer, owner or parcel search; the public certificate view gains only the
   successor certificate number on a SUPERSEDED certificate (ADR-0010).
+
+## 10. Identity, permissions and jurisdiction (PR2-M1)
+
+> PROTOTYPE. Organizations and jurisdictions are synthetic; which real office may
+> exercise which power: LEGAL VALIDATION REQUIRED. ADR-0018 and ADR-0019 (Accepted with
+> PR2-M1 clarifications), ADR-0029 (PR2-M1 audit part Accepted).
+
+```
+token (Keycloak, verified)          PostgreSQL (per request)
+  realm roles ──────────────┐   user_accounts ─ status
+                            ├─► user_memberships ─ role × organization
+                            │   membership_scopes ─ NATIONAL | DISTRICT | ADMIN_AREA | COMMUNITY
+                            │   membership_permission_grants ─ inside ROLE_CEILING
+                            ▼
+                 app.authz.loader.compute_context ─► AuthzContext {permission → ScopeSet}
+                            │
+  router ─► permission_guard(action, resource, *permissions)
+              1. disabled account → 403 account_disabled (audited)
+              2. permission held? → else 403 forbidden (audited)
+              3. national_only? → national scope required
+              4. path resource → app.authz.resolver → Jurisdiction(district, community, area)
+                 not covered → 403 outside_jurisdiction (audited); not found → handler 404
+  service ─► body-addressed checks (parcel creation, survey assignment + surveyor eligibility)
+  repository ─► lists/counts with scope_sql(...) inside the query
+```
+
+- The role alone grants nothing to staff. Citizen permissions are relationship-scoped
+  (own records, PR1 ownership checks); surveyor field permissions are assignment-scoped.
+- A grant, revocation, scope change or disablement applies to the caller's next request:
+  nothing is cached in the token.
+- Administration (`/api/v1/admin/*`) changes PostgreSQL and, for account status and realm
+  roles, Keycloak through the confidential service-account client
+  `sl-dlrbvp-admin-service` (no Keycloak credential outside the API).
+- Clients: the web portal builds navigation and page guards from a live `/api/v1/me` and
+  forwards same-origin form POSTs; the mobile app routes by role through a pure function
+  (`apps/mobile/src/navigation/roleRouting.ts`), the sixth role going to the web-portal
+  notice. Neither is a security boundary.
+- Synthetic organizations come from `app.db.seed`; synthetic staff memberships from the
+  compose one-shot `identity-seed` after `keycloak-init`.

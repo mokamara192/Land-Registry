@@ -31,6 +31,18 @@ Last updated: 2026-10-25 (PR1-M10 release candidate PR1-RC1 — status unchanged
 | **Android Metro bundle** | **PASSING** — release, `--reset-cache`, 1,544,455 B (PR1-M9) |
 | **iOS Metro bundle** | **PASSING** — release, `--reset-cache`, 1,538,240 B (PR1-M9) |
 
+### PR2-M1 role routing (six roles)
+
+Shared code only (`src/navigation/roleRouting.ts`, used by `RootNavigator`); no new
+dependency or native module. `legal_finance_compliance` and every staff role get the
+web-portal notice; a disabled registry account gets an "Account disabled" screen.
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Routing decision | ✅ Jest (`roleRouting.test.ts`, 5 tests; suite 121/121) | ✅ same shared code | Pure function |
+| Metro release bundle | ✅ exit 0, 1,546,150 B (2026-10-26) | ✅ exit 0, 1,539,935 B | Bundles contain the new routing |
+| On-device behaviour | ⚠️ **Not run** — `ANDROID NATIVE FIELD VALIDATION PENDING` | ⚠️ **Not run** — `IOS DEVICE VALIDATION PENDING` | No SDK / macOS on this machine |
+
 ### PR1-M9 citizen ownership transfer section
 
 Shared code only (`src/features/transfers/transferApi.ts`,

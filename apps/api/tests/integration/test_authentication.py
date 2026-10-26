@@ -28,7 +28,16 @@ AREA_PERMISSIONS: dict[str, set[str]] = {
     "/api/v1/admin/scope": {"national_admin"},
 }
 
-ALL_ROLE_KEYS = ["citizen", "surveyor", "land_officer", "district_admin", "national_admin"]
+#: Fixture key -> the realm role that user holds (PR2-M1: six roles).
+ROLE_OF: dict[str, str] = {
+    "citizen": "citizen",
+    "surveyor": "surveyor",
+    "land_officer": "land_officer",
+    "district_admin": "district_admin",
+    "national_admin": "national_admin",
+    "lfc_audit": "legal_finance_compliance",
+}
+ALL_ROLE_KEYS = list(ROLE_OF)
 
 
 @pytest.fixture(scope="module")
@@ -190,8 +199,9 @@ class TestIdentityAndCapabilities:
         self, client: httpx.Client, auth_header, role_key: str
     ) -> None:  # type: ignore[no-untyped-def]
         body = client.get("/api/v1/me", headers=auth_header(role_key)).json()
-        assert role_key in body["roles"], f"{role_key} did not receive its role"
-        assert body["primaryRole"] == role_key
+        role = ROLE_OF[role_key]
+        assert role in body["roles"], f"{role_key} did not receive its role"
+        assert body["primaryRole"] == role
 
     @pytest.mark.parametrize("role_key", ALL_ROLE_KEYS)
     def test_every_role_receives_capabilities(
@@ -250,7 +260,7 @@ class TestAreaAuthorization:
         """Each role is tried against every area: admitted or 403, never both."""
         permitted = AREA_PERMISSIONS[path]
         response = client.get(path, headers=auth_header(role_key))
-        if role_key in permitted:
+        if ROLE_OF[role_key] in permitted:
             assert response.status_code == 200, f"{role_key} should be admitted to {path}"
             assert response.json()["granted"] is True
         else:
@@ -272,9 +282,13 @@ class TestAreaAuthorization:
     def test_forbidden_response_states_the_required_roles(
         self, client: httpx.Client, auth_header
     ) -> None:  # type: ignore[no-untyped-def]
-        """A 403 should be actionable without being a role directory."""
+        """A 403 should be actionable without being a role directory.
+
+        PR2-M1: areas are guarded by a permission, never by a role name, so the
+        refusal names the permission.
+        """
         body = client.get("/api/v1/admin/scope", headers=auth_header("citizen")).json()
-        assert body["error"]["details"]["requiredRoles"] == ["national_admin"]
+        assert body["error"]["details"]["requiredCapabilities"] == ["user:manage"]
 
     def test_403_is_distinct_from_401(self, client: httpx.Client, auth_header) -> None:  # type: ignore[no-untyped-def]
         """A client must be able to tell "log in again" from "wrong role"."""

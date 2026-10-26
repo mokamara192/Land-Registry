@@ -177,6 +177,8 @@ services:
       KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?KEYCLOAK_TEST_CLIENT_SECRET is required}
       KEYCLOAK_TEST_CLIENT_ID: ${KEYCLOAK_TEST_CLIENT_ID:-sl-dlrbvp-test-harness}
       KEYCLOAK_DEMO_USER_PASSWORD: ${KEYCLOAK_DEMO_USER_PASSWORD:?KEYCLOAK_DEMO_USER_PASSWORD is required}
+      # PR2-M1: secret of the API's least-privilege user-administration service account.
+      KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET: ${KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET:?KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET is required - copy .env.example to .env}
       PYTHONPATH: /provision
       PYTHONDONTWRITEBYTECODE: '1'
     volumes:
@@ -313,6 +315,9 @@ services:
       KEYCLOAK_TEST_CLIENT_ID: ${KEYCLOAK_TEST_CLIENT_ID:-sl-dlrbvp-test-harness}
       KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:-}
       KEYCLOAK_PROBE_USER_PASSWORD: ${KEYCLOAK_DEMO_USER_PASSWORD:-}
+      # PR2-M1 server-side user administration (service account; never sent to a browser).
+      KEYCLOAK_ADMIN_SERVICE_CLIENT_ID: sl-dlrbvp-admin-service
+      KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET: ${KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET:-}
     ports:
       - '${API_HOST_PORT:-8000}:8000'
     depends_on:
@@ -368,6 +373,31 @@ services:
     environment: *db-env
     depends_on:
       db-migrate:
+        condition: service_completed_successfully
+    networks: [sl-dlrbvp]
+
+  # ---------------------------------------------------------------------------
+  # One-shot (PR2-M1): synthetic accounts, memberships, scopes and grants for the
+  # synthetic Keycloak users. Needs Keycloak provisioned (subjects are resolved
+  # through the API's service-account client) and the database seeded. Idempotent;
+  # never ends or revokes anything. See app/ops/identity_seed.py.
+  # ---------------------------------------------------------------------------
+  identity-seed:
+    image: sl-dlrbvp/api:0.1.0
+    container_name: sl-dlrbvp-identity-seed
+    profiles: ['core']
+    restart: 'no'
+    command: ['python', '-m', 'app.ops.identity_seed']
+    environment:
+      <<: *db-env
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-sl-dlrbvp}
+      KEYCLOAK_ADMIN_SERVICE_CLIENT_ID: sl-dlrbvp-admin-service
+      KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET: ${KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET:-}
+    depends_on:
+      db-seed:
+        condition: service_completed_successfully
+      keycloak-init:
         condition: service_completed_successfully
     networks: [sl-dlrbvp]
 

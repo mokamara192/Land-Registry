@@ -33,15 +33,19 @@
 - Access token 15 min, refresh 8 h. RP-initiated logout on sign-out.
 
 ### Authorisation
-- Explicit role guard on every non-public endpoint; a missing guard is a defect.
+- Explicit permission guard on every non-public endpoint; a missing guard is a defect.
 - Ownership checks on all citizen-scoped resources.
-- Mandatory district scoping for `land_officer` and `district_admin`, derived from the
-  user record — never from client input. **M3 limitation:** the local Keycloak-subject to
-  district user record is deliberately not created until the administration workflow;
-  M3 keeps the schema ready and does not pretend an unauthorised token claim is scope.
-  M3 GIS endpoints use capability guards and are explicitly prototype-wide until that
-  later mandatory repository filter exists.
-- No actor may approve its own submission.
+- PR2-M1 (ADR-0018, ADR-0019): User → Role → Permissions → Organization → Jurisdiction →
+  Resource. Access is never decided by role alone. A staff role grants nothing without an
+  ACTIVE membership of a registry organization and an ACTIVE jurisdiction scope; optional
+  powers (registration approval, transfer approval, every legal/finance/compliance
+  permission) are individual grants inside a fixed role ceiling. Citizens are
+  relationship-scoped (own records); surveyor field work is assignment-scoped. All of it
+  is read from PostgreSQL on every request, never from a token claim or client input, so
+  a revocation or disablement applies to the next request. Details in §Identity,
+  permissions and jurisdiction (PR2-M1) below.
+- No actor may approve its own submission; no administrator may change their own
+  account, roles, memberships, scopes or grants (SoD-4).
 - Client-side route and screen guards are UX only and are never the security boundary.
 
 ### Public disclosure and data minimisation (ADR-0010)
@@ -59,7 +63,35 @@
   geometry or coordinates, documents, survey photos, officer notes, applicant or
   transferee details, audit records, encumbrance holders.
 - Full owner names are visible only to the owner of record, to `land_officer` and
-  `district_admin` in district scope, and to `national_admin`.
+  `district_admin` in district scope (enforced from PR2-M1), and to `national_admin`.
+
+### Identity, permissions and jurisdiction (PR2-M1)
+
+> PROTOTYPE. Organizations, memberships and jurisdictions are synthetic. Which real office
+> may exercise which power: LEGAL VALIDATION REQUIRED.
+
+| Threat / requirement | Control | Evidence |
+|---|---|---|
+| Access by role alone | `app.authz.loader.compute_context`: staff permissions need the realm role AND an active membership of that role AND an active scope; grants apply only inside the role ceiling; unknown roles ignored | `tests/test_pr2m1_authz_unit.py` |
+| Cross-district BOLA (officer, admin) | `permission_guard` resolves the addressed record's district/community/area (`app.authz.resolver`) before the handler and refuses 403 `outside_jurisdiction` with a `DENIED` audit row; nonexistent records stay 404; queues, counts, directory, audit search and reports apply the scope inside SQL | `test_pr2m1_jurisdiction.py` §3, §6, §7 |
+| Cross-citizen BOLA | Unchanged PR1 ownership checks (404 for another citizen's application, document, transfer) | `test_pr2m1_jurisdiction.py` §2, PR1 suites |
+| Missing or malformed jurisdiction | A record without a district is national-only; a malformed scope row contributes nothing; a district office cannot hold national or other-district scope (trigger) | unit §3, `tests/db/test_pr2m1_identity.py` |
+| Privilege escalation through administration | National-only `user:manage`, `role:manage`, `grant:manage`; district administrators manage only surveyor and land-officer memberships of their own district office; role allowlist (six roles); grants outside the ceiling refused (`permission_not_grantable`); self-administration refused | `test_pr2m1_jurisdiction.py` §6–§8 |
+| Disabled account keeps working | Registry `DISABLED` removes every permission on the next request whatever the token says; the API also disables the Keycloak user and ends its sessions | `TestAccountLifecycle` |
+| Keycloak admin credentials in clients | Only the API holds `KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET` (confidential service-account client `sl-dlrbvp-admin-service`, realm-management `view-users`/`query-users`/`manage-users` only; the provisioner verifies it can read users but not clients). The portal forwards same-origin form POSTs to the API and never holds a Keycloak credential; the Keycloak master admin is never used by the API | provisioner `verify_service_account`, `web_m1_access_checks.py` |
+| Portal guard bypass | Page guards use the live `/api/v1/me`; a direct form POST by an unpermitted user is refused by the API; cross-site POSTs are refused before any API call | `web_m1_access_checks.py` |
+| Audit of authorization-sensitive actions | Every grant, revocation, membership, scope, status and role change and every staff-route denial is written to append-only `audit_events` with actor account, organization, permission and district (ADR-0029 PR2-M1 part) | `test_pr2m1_jurisdiction.py`, DB triggers |
+
+Spatial side channel (closed in PR2-M1): the adjacent-parcel query originally returned
+every touching parcel once the anchor parcel passed the guard, so a district-scoped user
+could learn the identifiers and references of neighbours across a district line. The
+query now joins the caller's scope (`scope_sql`) into the PostGIS adjacency predicate; an
+empty, inactive or malformed scope returns nothing (`test_pr2m1_adjacency.py`,
+`TestAdjacencyJurisdiction`).
+
+Known PR2-M1 limitations: user creation in Keycloak is not offered by the API or the
+portal (accounts come from the provisioner or self-registration); the web portal's
+sign-in snapshot stays in the session, but guards and navigation use the live `/me`.
 
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the
@@ -394,8 +426,9 @@ boundaries, which are not authoritative administrative geometry.
   before any API call, forward only contract fields, and redirect back with an outcome
   code from a fixed vocabulary, so a crafted link cannot inject displayed text. Tokens
   stay server-side.
-- **District scoping is not enforced in PR1** (no officer–district assignment exists).
-  Any `land_officer` can review any district. Must change before production.
+- PR1: district scoping was not enforced. **Closed in PR2-M1**: officer access is limited
+  to the jurisdiction of the caller's memberships (§Identity, permissions and
+  jurisdiction).
 
 ### Ownership transfer controls (PR1-M9)
 
@@ -436,4 +469,4 @@ scope; native Android/iOS validation pending (`ANDROID NATIVE FIELD VALIDATION P
 Unchanged and still accepted for PR1: screenshot suppression NOT IMPLEMENTED (not
 required for a synthetic-data demonstration; a production gap); in-process,
 single-instance rate limiting (production: a shared store such as Redis, or limiting at
-the gateway); district scoping not enforced.
+the gateway); district scoping not enforced (closed in PR2-M1).

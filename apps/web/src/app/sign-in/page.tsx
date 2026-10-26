@@ -2,13 +2,9 @@ import { redirect } from 'next/navigation';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Icon } from '@/components/landing/Icon';
-import { optionalSession } from '@/lib/auth/guard';
-import {
-  ROLE_DESCRIPTORS,
-  STAFF_SIGN_IN_HREF,
-  roleLabel,
-  workspaceForRoles,
-} from '@/lib/auth/roles';
+import { getLiveSession } from '@/lib/auth/access';
+import { workspaceForPermissions } from '@/lib/auth/permissions';
+import { ROLE_DESCRIPTORS, STAFF_SIGN_IN_HREF, roleLabel } from '@/lib/auth/roles';
 
 const ERROR_MESSAGES: Record<string, string> = {
   provider: 'The identity provider refused the sign-in request.',
@@ -21,6 +17,16 @@ const ERROR_MESSAGES: Record<string, string> = {
 const WORKSPACE_NAMES: Record<string, string> = {
   '/officer': 'Officer workspace',
   '/admin': 'National administration',
+  '/compliance': 'Compliance workspace',
+  '/access/users': 'Access administration',
+};
+
+/** Where each portal role usually lands (wording only; permissions decide). */
+const ROLE_DESTINATIONS: Record<string, string> = {
+  national_admin: 'National administration',
+  district_admin: 'Officer workspace',
+  legal_finance_compliance: 'Compliance workspace',
+  land_officer: 'Officer workspace',
 };
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +45,7 @@ export default async function SignInPage({
   readonly searchParams: Promise<{ readonly error?: string; readonly redirectTo?: string }>;
 }) {
   const params = await searchParams;
-  const session = await optionalSession();
+  const session = await getLiveSession();
   const target = safeTarget(params.redirectTo);
 
   // A protected page sent an anonymous visitor here with somewhere to return to:
@@ -50,8 +56,8 @@ export default async function SignInPage({
     redirect(`${STAFF_SIGN_IN_HREF}?redirectTo=${encodeURIComponent(target)}`);
   }
   const errorMessage = params.error ? (ERROR_MESSAGES[params.error] ?? null) : null;
-  const staffRoles = ROLE_DESCRIPTORS.filter((d) => d.workspace !== null);
-  const workspace = session === null ? null : workspaceForRoles(session.roles);
+  const staffRoles = ROLE_DESCRIPTORS.filter((d) => d.portal);
+  const workspace = session === null ? null : workspaceForPermissions(session.capabilities);
 
   return (
     <div className="auth-layout">
@@ -84,7 +90,8 @@ export default async function SignInPage({
               </a>
             ) : (
               <p className="notice" role="note">
-                Your account has no registry-staff role, so the portal has no workspace for it.
+                Your account currently holds no staff permission (a staff role needs an active
+                membership with a jurisdiction), so the portal has no workspace for it.
               </p>
             )}
             <a className="button button--secondary button--block" href="/api/auth/logout">
@@ -129,8 +136,8 @@ export default async function SignInPage({
           One sign-in for every registry role
         </h2>
         <p className="auth-intro__text">
-          Sign in with your SL-DLRBVP account. The portal reads your role from the identity
-          provider and opens the matching workspace.
+          Sign in with your SL-DLRBVP account. The portal asks the registry for your current
+          permissions and jurisdiction and opens the matching workspace.
         </p>
         <ul className="auth-roles">
           {staffRoles.map((d) => (
@@ -140,7 +147,7 @@ export default async function SignInPage({
                 <Icon name="arrow" size={18} />
               </span>
               <span className="auth-roles__dest">
-                {d.workspace === null ? '' : WORKSPACE_NAMES[d.workspace]}
+                {ROLE_DESTINATIONS[d.role] ?? ''}
               </span>
             </li>
           ))}

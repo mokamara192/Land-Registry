@@ -3,20 +3,27 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../features/auth/AuthContext';
 import { theme } from '../../theme';
 
-type Reason = 'web_portal_role' | 'no_role';
+type Reason = 'web_portal_role' | 'no_role' | 'account_disabled';
 
 const MESSAGES: Record<Reason, { title: string; body: string }> = {
   web_portal_role: {
     title: 'Use the web portal',
     body:
-      'Officer and administrator work is done in the SL-DLRBVP web portal, not in the ' +
-      'mobile app. The mobile app serves citizens and surveyors.',
+      'Officer, administrator and legal, finance and compliance work is done in the ' +
+      'SL-DLRBVP web portal, not in the mobile app. The mobile app serves citizens and ' +
+      'surveyors.',
   },
   no_role: {
     title: 'No role assigned',
     body:
       'Your account is signed in but has no role, so there is nothing available to you ' +
       'yet. A national administrator assigns roles.',
+  },
+  account_disabled: {
+    title: 'Account disabled',
+    body:
+      'Your registry account is disabled, so no permission applies to it. A national ' +
+      'administrator can enable it again.',
   },
 };
 

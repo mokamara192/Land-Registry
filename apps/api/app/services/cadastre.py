@@ -16,12 +16,15 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from fastapi import status
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.context import Jurisdiction
+from app.authz.resolver import ResourceKind, resolve_in_transaction
 from app.core.config import Settings
 from app.core.logging import get_logger
-from app.core.security import AuthorizationError, Principal
+from app.core.security import AuthorizationError, OutsideJurisdictionError, Principal
 from app.db.errors import translate_db_error
 from app.gis.crs import resolve_measurement_crs
 from app.gis.errors import (
@@ -33,14 +36,61 @@ from app.gis.errors import (
 )
 from app.gis.validation import GisValidationService, ValidationReport
 from app.repositories import cadastre as repo
+from app.repositories import identity as identity_repo
 from app.repositories import review as review_repo
-from app.services.authorization import Capability, capabilities_for
+from app.services import audit
+from app.services.authorization import Capability
 from app.services.workflow import SURVEY_ASSIGNABLE_STATUSES
 
 logger = get_logger(__name__)
 
-#: Capabilities that may read any parcel's cadastral record in M3. District
-#: scoping is a stated limitation until the local users table exists.
+
+class _OutsideScope(Exception):
+    """Internal signal: a body-addressed resource lies outside the caller's scope."""
+
+    def __init__(self, where: Jurisdiction) -> None:
+        super().__init__("outside_jurisdiction")
+        self.where = where
+
+
+class SurveyorNotEligibleError(RecordConflictError):
+    """The named surveyor holds no active surveyor membership covering the case (PR2-M1)."""
+
+    http_status = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(self) -> None:
+        super().__init__(
+            "surveyor_not_eligible",
+            "The surveyor has no active surveyor membership covering this case's jurisdiction.",
+            details={"field": "assignedSurveyorSubject"},
+        )
+
+
+async def _audit_outside_scope(
+    session: AsyncSession,
+    principal: Principal,
+    action: str,
+    resource_type: str,
+    resource_id: UUID | None,
+    permission: Capability,
+    where: Jurisdiction,
+) -> None:
+    await audit.record_outside(
+        session,
+        principal,
+        action,
+        "DENIED",
+        resource_type,
+        resource_id,
+        resource_id if resource_type == "APPLICATION" else None,
+        {"reason": "outside_jurisdiction"},
+        permission=permission.value,
+        district_id=where.district_id,
+    )
+
+
+#: Capabilities that may read a parcel's cadastral record. From PR2-M1 every read is
+#: also limited to the caller's jurisdiction (`app.authz.guards`).
 PARCEL_READ_CAPABILITIES = (
     Capability.PARCEL_REGISTER,
     Capability.SURVEY_REVIEW,
@@ -114,6 +164,41 @@ async def create_parcel(
     land_use: str | None,
     tenure_type: str | None,
 ) -> tuple[repo.ParcelRow, ValidationReport]:
+    try:
+        return await _create_parcel(
+            session,
+            settings,
+            principal,
+            district_code=district_code,
+            community_code=community_code,
+            geometry=geometry,
+            land_use=land_use,
+            tenure_type=tenure_type,
+        )
+    except _OutsideScope as refused:
+        await _audit_outside_scope(
+            session,
+            principal,
+            "PARCEL_CREATE_REFUSED",
+            "PARCEL",
+            None,
+            Capability.PARCEL_REGISTER,
+            refused.where,
+        )
+        raise OutsideJurisdictionError("This record is outside your jurisdiction.") from None
+
+
+async def _create_parcel(
+    session: AsyncSession,
+    settings: Settings,
+    principal: Principal,
+    *,
+    district_code: str,
+    community_code: str | None,
+    geometry: Any,
+    land_use: str | None,
+    tenure_type: str | None,
+) -> tuple[repo.ParcelRow, ValidationReport]:
     service = gis_service(settings)
     async with session.begin():
         district = await repo.find_district_by_code(session, district_code)
@@ -128,6 +213,10 @@ async def create_parcel(
                 raise ReferenceNotFoundError(
                     "Unknown community code for this district.", details={"field": "communityCode"}
                 )
+        # PR2-M1: a parcel can only be created inside the caller's jurisdiction.
+        where = Jurisdiction(district_id=district.id, community_id=community_id)
+        if not principal.authz.covers(Capability.PARCEL_REGISTER, where):
+            raise _OutsideScope(where)
 
         report = await service.validate(session, geometry)
         if report.failure is not None:
@@ -185,22 +274,29 @@ async def get_parcel(session: AsyncSession, parcel_id: UUID) -> repo.ParcelRow:
 
 
 async def adjacent_parcels(
-    session: AsyncSession, settings: Settings, parcel_id: UUID
+    session: AsyncSession, settings: Settings, principal: Principal, parcel_id: UUID
 ) -> tuple[repo.ParcelRow, list]:
+    """The addressed parcel (its jurisdiction already checked by the route guard) and the
+    neighbours inside the caller's jurisdiction for the parcel-read permissions.
+
+    PR2-M1: the scope is applied inside the adjacency query, so an out-of-jurisdiction
+    neighbour's existence, identifier, reference and shared boundary are never read.
+    """
     parcel = await get_parcel(session, parcel_id)
-    return parcel, await gis_service(settings).adjacent_parcels(session, parcel_id)
+    scope = principal.authz.scope_for(*PARCEL_READ_CAPABILITIES)
+    return parcel, await gis_service(settings).adjacent_parcels(session, parcel_id, scope=scope)
 
 
 # ---------------------------------------------------------------------------
 # Surveys
 # ---------------------------------------------------------------------------
 def _can_oversee_surveys(principal: Principal) -> bool:
-    held = capabilities_for(principal.roles)
+    held = principal.permissions
     return any(c in held for c in SURVEY_OVERSIGHT_CAPABILITIES)
 
 
 def _require_survey_visibility(principal: Principal, survey: repo.SurveyRow) -> None:
-    held = capabilities_for(principal.roles)
+    held = principal.permissions
     is_assignee = (
         Capability.SURVEY_VIEW_ASSIGNED in held
         and survey.assigned_surveyor_subject == principal.subject
@@ -212,6 +308,28 @@ def _require_survey_visibility(principal: Principal, survey: repo.SurveyRow) -> 
 
 
 async def create_survey(
+    session: AsyncSession, principal: Principal, values: dict[str, Any]
+) -> repo.SurveyRow:
+    """Assign a survey. PR2-M1: the case must be inside the caller's jurisdiction and the
+    named surveyor must hold an active surveyor membership covering it."""
+    try:
+        return await _create_survey(session, principal, values)
+    except _OutsideScope as refused:
+        resource_type = "APPLICATION" if values["application_id"] is not None else "PARCEL"
+        resource_id = values["application_id"] or values["parcel_id"]
+        await _audit_outside_scope(
+            session,
+            principal,
+            "SURVEY_ASSIGN_REFUSED",
+            resource_type,
+            resource_id,
+            Capability.SURVEY_ASSIGN,
+            refused.where,
+        )
+        raise OutsideJurisdictionError("This record is outside your jurisdiction.") from None
+
+
+async def _create_survey(
     session: AsyncSession, principal: Principal, values: dict[str, Any]
 ) -> repo.SurveyRow:
     if values["parcel_id"] is None and values["application_id"] is None:
@@ -237,6 +355,14 @@ async def create_survey(
                     "Registration application not found.",
                     details={"field": "registrationApplicationId"},
                 )
+            # PR2-M1: the jurisdiction of a submitted case is checked before its state is
+            # revealed. An unsubmitted application has no staff jurisdiction (it resolves
+            # to None) and keeps the PR1 answer below (409 review_state_invalid).
+            where = await resolve_in_transaction(
+                session, ResourceKind.APPLICATION, values["application_id"]
+            )
+            if where is not None and not principal.authz.covers(Capability.SURVEY_ASSIGN, where):
+                raise _OutsideScope(where)
             if application.status not in SURVEY_ASSIGNABLE_STATUSES:
                 raise RecordConflictError(
                     "review_state_invalid",
@@ -256,6 +382,16 @@ async def create_survey(
                     "This application already has an open survey assignment.",
                     details={"openSurveys": application.open_survey_count},
                 )
+        if values["application_id"] is not None:
+            where = await resolve_in_transaction(
+                session, ResourceKind.APPLICATION, values["application_id"]
+            )
+        else:
+            where = await resolve_in_transaction(session, ResourceKind.PARCEL, values["parcel_id"])
+        if where is None or not principal.authz.covers(Capability.SURVEY_ASSIGN, where):
+            raise _OutsideScope(where or Jurisdiction(district_id=None))
+        if not await identity_repo.surveyor_covers(session, str(values["surveyor"]), where):
+            raise SurveyorNotEligibleError()
         survey_id = await _guarded(
             session,
             repo.insert_survey(

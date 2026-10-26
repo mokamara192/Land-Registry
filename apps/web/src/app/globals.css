@@ -2313,3 +2313,74 @@ body:has(.workspace) .site-footer__legal {
 .filter-bar .button {
   white-space: nowrap;
 }
+
+/* ----------------------- access administration (PR2-M1) ------------------ */
+
+/* Text for assistive technology only (labels of compact row forms). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.subheading {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.panel__body > .subheading:first-child {
+  margin-top: 0;
+}
+
+/* One-line revoke form inside a table row: reason input and button. */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.inline-form input {
+  font: inherit;
+  flex: 1 1 7rem;
+  width: 7rem;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #b4c1ce;
+  border-radius: var(--radius);
+}
+
+.inline-form .button {
+  padding: 0.3rem 0.8rem;
+  font-size: 0.88rem;
+}
+
+.action-grid--membership {
+  margin-top: 1.25rem;
+}
+
+.action-grid--membership .action .button {
+  width: auto;
+}
+
+/* Audit rows: compact JSON of state changes. */
+.audit-json {
+  margin: 0;
+  max-width: 34rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+/* Space between the baseline permission chips and the grants table below them. */
+.panel__body .chip-list + .table-wrap,
+.panel__body .chip-list + .muted {
+  margin-top: 1rem;
+}

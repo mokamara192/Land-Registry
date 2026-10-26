@@ -20,7 +20,16 @@ import pytest
 
 API_BASE = "http://localhost:8000"
 
-ROLE_KEYS = ["citizen", "surveyor", "land_officer", "district_admin", "national_admin"]
+#: PR2-M1: six roles. `lfc_audit` is the legal_finance_compliance user (lfc.audit) with
+#: its seeded grants; land_officer is fatmata.officer, which holds the registrar grants.
+ROLE_KEYS = [
+    "citizen",
+    "surveyor",
+    "land_officer",
+    "district_admin",
+    "national_admin",
+    "lfc_audit",
+]
 ALL_SUBJECTS = [*ROLE_KEYS, "no_roles"]
 
 #: Protected areas and the roles permitted to enter them.
@@ -80,8 +89,25 @@ REQUIRED_CAPABILITIES: dict[str, set[str]] = {
         "blockchain:verify",
         # PR1-M8: may view certificates, not issue or revoke them
         "certificate:view",
+        # PR2-M1: own-district surveyor / land officer memberships
+        "user:view",
+        "membership:manage",
+        "organization:view",
+    },
+    "lfc_audit": {
+        # PR2-M1 baseline plus the seeded modular grants of lfc.audit
+        "certificate:verify",
+        "organization:view",
+        "audit:read",
+        "report:read",
+        "compliance:review",
     },
     "national_admin": {
+        # PR2-M1 access administration
+        "user:view",
+        "membership:manage",
+        "grant:manage",
+        "organization:view",
         "user:manage",
         "role:manage",
         "district:manage",
@@ -158,6 +184,10 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "survey:capture",
         # PR1-M8: the issuing officer cannot revoke (administrator-only control)
         "certificate:revoke",
+        # PR2-M1: no access administration
+        "user:view",
+        "membership:manage",
+        "grant:manage",
     },
     "district_admin": {
         # District administration stops short of national configuration.
@@ -176,6 +206,34 @@ FORBIDDEN_CAPABILITIES: dict[str, set[str]] = {
         "transfer:review",
         "transfer:approve",
         "transfer:request",
+        # PR2-M1: no grants, no final approval
+        "grant:manage",
+        "application:approve",
+        "parcel:register",
+    },
+    "lfc_audit": {
+        # PR2-M1: legal/finance/compliance never processes or decides cases, and
+        # holds only the modular permissions individually granted to it.
+        "application:review",
+        "application:approve",
+        "parcel:register",
+        "ownership:register",
+        "survey:review",
+        "survey:assign",
+        "transfer:review",
+        "transfer:approve",
+        "certificate:issue",
+        "certificate:revoke",
+        "user:view",
+        "user:manage",
+        "role:manage",
+        "membership:manage",
+        "grant:manage",
+        "record:view_national",
+        # lfc.audit holds no finance grant (lfc.finance does)
+        "fee:assess",
+        "payment:verify",
+        "receipt:manage",
     },
     "national_admin": {
         # A national administrator configures the system; they do not perform

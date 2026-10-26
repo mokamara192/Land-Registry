@@ -26,6 +26,8 @@ EXPECTED_ROLES: dict[str, set[str]] = {
     "land_officer": {"land_officer"},
     "district_admin": {"district_admin"},
     "national_admin": {"national_admin"},
+    # PR2-M1 sixth role
+    "lfc_audit": {"legal_finance_compliance"},
     "no_roles": set(),
 }
 
@@ -35,20 +37,35 @@ EXPECTED_USERNAME: dict[str, str] = {
     "land_officer": "fatmata.officer",
     "district_admin": "saidu.district",
     "national_admin": "admin.national",
+    "lfc_audit": "lfc.audit",
     "no_roles": "noroles.test",
 }
 
+#: The six application roles (PR2-M1, ADR-0018).
 APPLICATION_ROLES = {
     "citizen",
     "surveyor",
     "land_officer",
     "district_admin",
+    "legal_finance_compliance",
     "national_admin",
 }
 
-PRIVILEGED_ROLES = {"land_officer", "district_admin", "national_admin"}
+PRIVILEGED_ROLES = {
+    "land_officer",
+    "district_admin",
+    "legal_finance_compliance",
+    "national_admin",
+}
 
-ROLE_KEYS = ["citizen", "surveyor", "land_officer", "district_admin", "national_admin"]
+ROLE_KEYS = [
+    "citizen",
+    "surveyor",
+    "land_officer",
+    "district_admin",
+    "national_admin",
+    "lfc_audit",
+]
 
 
 def claims_of(token: str) -> dict[str, object]:

@@ -18,6 +18,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.context import ScopeSet, scope_sql
+
 LIVE_STATUSES = ("PREPARING", "PENDING_ANCHOR", "ISSUED")
 
 
@@ -644,9 +646,20 @@ async def mark_revoked(
     return (result.rowcount or 0) == 1  # type: ignore[attr-defined]
 
 
-async def status_counts(session: AsyncSession) -> dict[str, int]:
+_COUNT_SCOPE = scope_sql("p.district_id", "p.community_id", "c.administrative_area_id")
+
+
+async def status_counts(session: AsyncSession, scope: ScopeSet) -> dict[str, int]:
+    """Certificate counts by status inside the caller's jurisdiction (PR2-M1)."""
     rows = await session.execute(
-        text("SELECT status, count(*) AS n FROM certificates GROUP BY status")
+        text(
+            # Constant fragments only (scope_sql); the scope values are bound parameters.
+            "SELECT x.status, count(*) AS n FROM certificates x "  # noqa: S608
+            "JOIN parcels p ON p.id = x.parcel_id "
+            "LEFT JOIN communities c ON c.id = p.community_id "
+            "WHERE " + _COUNT_SCOPE + " GROUP BY x.status"
+        ),
+        scope.sql_params(),
     )
     return {r.status: r.n for r in rows}
 

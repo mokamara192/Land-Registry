@@ -5,7 +5,7 @@ import { ApiRefusal, StatusBadge, firstParam, formatDateTime } from '@/component
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import { TRANSFER_STATUSES, isTransferStatus, type TransferQueue } from '@/lib/transfers/types';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export default async function TransferQueuePage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireAnyRole(['land_officer', 'district_admin', 'national_admin'], '/officer/transfers');
+  await requirePage('officerTransfers', '/officer/transfers');
   const params = await searchParams;
 
   const status = firstParam(params, 'status');

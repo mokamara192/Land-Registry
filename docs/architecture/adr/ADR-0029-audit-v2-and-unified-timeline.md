@@ -1,7 +1,9 @@
 # ADR-0029 — Audit v2 context and the unified parcel / case timeline
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Audit columns due before PR2-M1; timeline due
-before PR2-M4.
+**Status:** **Partially accepted** (PR2-M1 start, 2026-10-26): decision items 1 (M1 subset,
+see below), 2 and 4 (without `investigation:export`) are Accepted. Item 3 (unified
+timeline), the `case_id`, `session_ref_hash` and `client_ip_hash` columns and the export
+package remain **Proposed** (due before PR2-M4 / PR2-M8). Proposed at PR2-M0.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0014, ADR-0018, ADR-0019, ADR-0023.
 
@@ -29,6 +31,25 @@ audit read API and no unified timeline.
 4. **Audit read API** with `audit:view_district` / `audit:view_national` / `audit:read`,
    jurisdiction-filtered in SQL, paginated; `investigation:export` produces a hashed export
    package and is itself audited (maker-checker optional).
+
+## Accepted PR2-M1 audit boundaries
+
+- **Columns added in PR2-M1** (all nullable, PR1 rows untouched): `actor_user_id`,
+  `actor_organization_id`, `actor_permission`, `jurisdiction_district_id`,
+  `previous_state`, `new_state` (bounded JSON). `case_id` waits for the `cases` table
+  (PR2-M4); `session_ref_hash` and `client_ip_hash` wait for a reviewed source of session
+  and client data (the API sits behind the web BFF, so its peer address is not the user's).
+- **Append-only is unchanged:** the existing `sl_forbid_mutation` trigger covers the new
+  columns. No endpoint edits or deletes an audit row.
+- **What is audited in PR2-M1:** every jurisdiction or permission denial on a staff
+  endpoint (`DENIED`, with the permission and the resolved district), every account,
+  role, membership, scope and grant change with its previous and new state, and the
+  identity seed (actor `system`).
+- **Audit read API (M1 part of item 4):** read-only, paginated, newest first, filtered in
+  SQL by the caller's scope for `audit:read`, `audit:view_district` or
+  `audit:view_national`. A PR1 row without `jurisdiction_district_id` takes its district
+  from its application, else it is visible to national scope only. Details are returned as
+  stored (they never contain document contents or tokens). No export in PR2-M1.
 
 ## Consequences
 

@@ -40,7 +40,30 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
+from app.authz.context import ScopeSet, scope_sql
 from app.gis.crs import WGS84_SRID, MeasurementCrs
+
+# PR2-M1: adjacency AND visibility (active statuses) AND the caller's jurisdiction, all
+# in one query. Static SQL: scope_sql() emits fixed column expressions and bound arrays.
+_ADJACENT_SCOPE = scope_sql("n.district_id", "n.community_id", "nc.administrative_area_id")
+_ADJACENT_SQL = text(
+    f"""
+    SELECT n.id, n.parcel_ref,
+           round(ST_Length(ST_Transform(
+               ST_Intersection(ST_Boundary(p.geometry), ST_Boundary(n.geometry)),
+               CAST(:msrid AS integer)))::numeric, 2) AS shared_m
+      FROM parcels p
+      JOIN parcels n
+        ON n.id <> p.id
+       AND n.geometry && p.geometry
+       AND ST_Touches(n.geometry, p.geometry)
+      LEFT JOIN communities nc ON nc.id = n.community_id
+     WHERE p.id = CAST(:parcel_id AS uuid)
+       AND n.status = ANY(CAST(:active AS text[]))
+       AND {_ADJACENT_SCOPE}
+     ORDER BY n.parcel_ref
+    """  # noqa: S608 - _ADJACENT_SCOPE is a constant fragment; values are bound
+)
 
 #: Statuses that participate in the register's spatial-integrity rule.
 ACTIVE_PARCEL_STATUSES = ("PROVISIONAL", "REGISTERED")
@@ -245,30 +268,21 @@ class GisValidationService:
         return report
 
     async def adjacent_parcels(
-        self, db: AsyncSession | AsyncConnection, parcel_id: UUID
+        self, db: AsyncSession | AsyncConnection, parcel_id: UUID, *, scope: ScopeSet
     ) -> list[ParcelRelation]:
-        """Active parcels whose boundary touches this parcel. Spatial fact only."""
+        """Active parcels whose boundary touches this parcel AND lie inside `scope`.
+
+        Spatial fact only. PR2-M1: the caller's jurisdiction is part of the query, so a
+        neighbour outside it is never read, counted or returned (an empty scope returns
+        nothing). The scope is required: there is no unscoped variant.
+        """
         rows = await db.execute(
-            text(
-                """
-                SELECT n.id, n.parcel_ref,
-                       round(ST_Length(ST_Transform(
-                           ST_Intersection(ST_Boundary(p.geometry), ST_Boundary(n.geometry)),
-                           CAST(:msrid AS integer)))::numeric, 2) AS shared_m
-                  FROM parcels p
-                  JOIN parcels n
-                    ON n.id <> p.id
-                   AND n.geometry && p.geometry
-                   AND ST_Touches(n.geometry, p.geometry)
-                 WHERE p.id = CAST(:parcel_id AS uuid)
-                   AND n.status = ANY(CAST(:active AS text[]))
-                 ORDER BY n.parcel_ref
-                """
-            ),
+            _ADJACENT_SQL,
             {
                 "msrid": self._crs.measurement_srid,
                 "parcel_id": str(parcel_id),
                 "active": list(ACTIVE_PARCEL_STATUSES),
+                **scope.sql_params(),
             },
         )
         return [

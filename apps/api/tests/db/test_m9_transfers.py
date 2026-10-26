@@ -22,6 +22,7 @@ import pytest
 from app.blockchain.transfer_canonical import TRANSFER_INPUT_FIELDS
 from app.core.config import Settings, get_settings
 from app.core.security import Principal
+from app.db.schema import EXPECTED_SCHEMA_REVISION
 from app.db.seed import seed
 from app.repositories import certificates as cert_repo
 from app.repositories import transfers as repo
@@ -31,7 +32,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from tests.db.conftest import ScratchDatabase, alembic, expect_db_error, sqlstate
+from tests.db.conftest import (
+    ScratchDatabase,
+    alembic,
+    expect_db_error,
+    pre_pr2_audit_schema,
+    sqlstate,
+)
 from tests.db.m7_helpers import FakeLedger, register_case
 from tests.db.m8_helpers import MemoryStorage
 from tests.db.m9_helpers import FakeTransferLedger, add_citizen, link_owner
@@ -1403,7 +1410,9 @@ class TestUpgradeFromM8:
             finally:
                 await engine.dispose()
 
-        asyncio.run(populate())
+        # The 0011 schema predates the PR2-M1 audit context columns (0013).
+        with pre_pr2_audit_schema():
+            asyncio.run(populate())
         before = asyncio.run(snapshot_rows())
         assert before[0]["registration_anchors"] >= 2 and before[0]["citizen_profiles"] >= 2
         upgraded = alembic(url, "upgrade", "head")
@@ -1435,7 +1444,8 @@ class TestUpgradeFromM8:
                     revision = (
                         await c.execute(text("SELECT version_num FROM alembic_version"))
                     ).scalar()
-                    assert revision == "0012_m9_ownership_transfers"
+                    # Upgraded to head, which moves on with later milestones (PR2-M1: 0013).
+                    assert revision == EXPECTED_SCHEMA_REVISION
             finally:
                 await engine.dispose()
 

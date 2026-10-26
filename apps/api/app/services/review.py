@@ -36,6 +36,7 @@ from fastapi import status
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.context import ScopeSet
 from app.core.config import Settings
 from app.core.errors import DomainError
 from app.core.logging import get_logger
@@ -274,6 +275,7 @@ async def review_queue(
     descending: bool,
     page: int,
     page_size: int,
+    scope: ScopeSet,
 ) -> tuple[list[repo.QueueRow], int]:
     return await repo.review_queue(
         session,
@@ -285,6 +287,7 @@ async def review_queue(
         descending=descending,
         page=page,
         page_size=page_size,
+        scope=scope,
     )
 
 

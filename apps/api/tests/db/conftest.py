@@ -15,13 +15,16 @@ reachable (for example a host run without the stack).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from app.core.config import get_settings
@@ -205,3 +208,55 @@ def sqlstate(exc: DBAPIError) -> str | None:
 
 def constraint(exc: DBAPIError) -> str | None:
     return pg_attribute(exc, "constraint_name")
+
+
+_PR2_AUDIT_FIELDS = (
+    "actor_user_id",
+    "actor_organization_id",
+    "actor_permission",
+    "jurisdiction_district_id",
+    "previous_state",
+    "new_state",
+)
+
+
+@contextmanager
+def pre_pr2_audit_schema() -> Iterator[None]:
+    """Write audit rows with the PR1 column set while populating a pre-0013 database.
+
+    Upgrade tests populate an OLD revision with the CURRENT service code, then migrate.
+    Migration 0013 added nullable audit context columns, which an older schema lacks, so
+    during that population only the PR1 columns are written. Refuses (rather than
+    silently drops) a PR2 value, so nothing a test asserts is lost.
+    """
+    from app.repositories import audit as audit_repo
+
+    async def _pr1_insert(session: Any, **fields: Any) -> None:
+        extra = {k: fields.pop(k, None) for k in _PR2_AUDIT_FIELDS}
+        if any(v is not None for v in extra.values()):
+            raise AssertionError(f"PR2 audit context written to a pre-0013 schema: {extra}")
+        await session.execute(
+            text(
+                """
+                INSERT INTO audit_events
+                    (correlation_id, actor_subject, actor_roles, action, outcome, resource_type,
+                     resource_id, application_id, details)
+                VALUES (:correlation, :actor, CAST(:roles AS text[]), :action, :outcome, :rtype,
+                        CAST(:rid AS uuid), CAST(:app AS uuid), CAST(:details AS jsonb))
+                """
+            ),
+            {
+                "correlation": fields["correlation_id"],
+                "actor": fields["actor_subject"],
+                "roles": fields["actor_roles"],
+                "action": fields["action"],
+                "outcome": fields["outcome"],
+                "rtype": fields["resource_type"],
+                "rid": None if fields["resource_id"] is None else str(fields["resource_id"]),
+                "app": None if fields["application_id"] is None else str(fields["application_id"]),
+                "details": json.dumps(fields["details"], default=str),
+            },
+        )
+
+    with patch.object(audit_repo, "insert_audit_event", _pr1_insert):
+        yield

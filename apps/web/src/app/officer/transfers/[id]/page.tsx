@@ -8,7 +8,7 @@ import { ApiRefusal, OutcomeNotice, StatusBadge, formatDateTime } from '@/compon
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { EmptyState, KeyValue, Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import type { CertificateSummary } from '@/lib/certificates/types';
 import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
 import { transferWarningText } from '@/lib/transfers/outcomes';
@@ -176,10 +176,7 @@ export default async function TransferPage({
   if (!isUuid(id)) {
     notFound();
   }
-  await requireAnyRole(
-    ['land_officer', 'district_admin', 'national_admin'],
-    `/officer/transfers/${id}`,
-  );
+  await requirePage('officerTransfers', `/officer/transfers/${id}`);
   const query = await searchParams;
   const result = await authenticatedFetch<TransferDetail>(`/api/v1/officer/transfers/${id}`);
   if (!result.ok || result.data === null) {

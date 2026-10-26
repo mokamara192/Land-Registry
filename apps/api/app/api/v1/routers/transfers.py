@@ -57,7 +57,7 @@ from app.schemas.transfers import (
 )
 from app.services import anchoring, audit
 from app.services import transfers as service
-from app.services.authorization import Capability, capabilities_for
+from app.services.authorization import Capability
 from app.services.name_masking import mask_name
 from app.services.storage import ObjectStorageService, get_object_storage
 
@@ -168,7 +168,7 @@ _RESPONSES: dict[int | str, dict[str, str]] = {
 # Mapping
 # ---------------------------------------------------------------------------
 def _held(principal: Principal) -> set[str]:
-    return {c.value for c in capabilities_for(principal.roles)}
+    return set(principal.permissions)
 
 
 def _share(numerator: int, denominator: int) -> str:
@@ -573,7 +573,7 @@ async def cancel_transfer(
     responses=_RESPONSES,
 )
 async def transfer_queue(
-    _principal: TransferViewer,
+    principal: TransferViewer,
     session: SessionDependency,
     status: Annotated[list[str] | None, Query()] = None,
     page: Annotated[int, Query(ge=1, le=1000)] = 1,
@@ -585,7 +585,13 @@ async def transfer_queue(
         "UNDER_REVIEW",
     ]
     async with session.begin():
-        rows, total = await repo.list_queue(session, statuses, page_size, (page - 1) * page_size)
+        rows, total = await repo.list_queue(
+            session,
+            statuses,
+            page_size,
+            (page - 1) * page_size,
+            principal.authz.scope_for(Capability.TRANSFER_REVIEW, Capability.RECORD_VIEW_NATIONAL),
+        )
         anchors = {t.id: await repo.find_anchor(session, t.id) for t in rows}
     return TransferQueueResponse(
         items=[_queue_item(t, anchors[t.id]) for t in rows],

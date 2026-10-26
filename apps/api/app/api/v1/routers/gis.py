@@ -18,6 +18,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.guards import permission_guard
 from app.core.config import Settings, get_settings
 from app.core.security import Principal, require_capability
 from app.db.session import get_session
@@ -56,8 +57,12 @@ _AUTH_RESPONSES: dict[int | str, dict[str, str]] = {
     403: {"description": "The caller's role does not grant the required capability."},
 }
 
+# PR2-M1: routes addressing a parcel or survey by path use the audited permission +
+# jurisdiction guard (`app.authz.guards`). Body-addressed writes check jurisdiction
+# in the service.
 ParcelReader = Annotated[
-    Principal, Depends(require_capability(*(c.value for c in cadastre.PARCEL_READ_CAPABILITIES)))
+    Principal,
+    Depends(permission_guard("PARCEL_VIEWED", "PARCEL", *cadastre.PARCEL_READ_CAPABILITIES)),
 ]
 GeometryChecker = Annotated[
     Principal, Depends(require_capability(*(c.value for c in cadastre.GEOMETRY_CHECK_CAPABILITIES)))
@@ -70,9 +75,11 @@ SurveyCapturer = Annotated[Principal, Depends(require_capability(Capability.SURV
 SurveyReader = Annotated[
     Principal,
     Depends(
-        require_capability(
-            Capability.SURVEY_VIEW_ASSIGNED.value,
-            *(c.value for c in cadastre.SURVEY_OVERSIGHT_CAPABILITIES),
+        permission_guard(
+            "SURVEY_VIEWED",
+            "SURVEY",
+            Capability.SURVEY_VIEW_ASSIGNED,
+            *cadastre.SURVEY_OVERSIGHT_CAPABILITIES,
         )
     ),
 ]
@@ -319,16 +326,17 @@ async def get_parcel(
 @router.get(
     "/parcels/{parcel_id}/adjacent-parcels",
     response_model=AdjacentParcelsResponse,
-    summary="Active parcels sharing a boundary with this parcel",
+    summary="Active parcels sharing a boundary with this parcel, inside the caller's jurisdiction",
     responses={**_AUTH_RESPONSES, 404: {"description": "No such parcel."}},
 )
 async def adjacent_parcels(
     parcel_id: UUID,
-    _principal: ParcelReader,
+    principal: ParcelReader,
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdjacentParcelsResponse:
-    parcel, neighbours = await cadastre.adjacent_parcels(session, settings, parcel_id)
+    # PR2-M1: neighbours are filtered to the caller's jurisdiction inside the query.
+    parcel, neighbours = await cadastre.adjacent_parcels(session, settings, principal, parcel_id)
     return AdjacentParcelsResponse(
         parcelId=parcel.id,
         parcelRef=parcel.parcel_ref,

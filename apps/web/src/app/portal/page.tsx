@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
-import { requireSession } from '@/lib/auth/guard';
-import { workspaceForRoles } from '@/lib/auth/roles';
+import { requireLiveSession } from '@/lib/auth/guard';
+import { workspaceForPermissions } from '@/lib/auth/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,14 +9,15 @@ export const dynamic = 'force-dynamic';
  * Post-sign-in router.
  *
  * Every staff member signs in through the same flow and lands here; this page
- * forwards them to the workspace of their role. It grants nothing by itself:
- * the destination page checks the role again and the API checks every call.
+ * forwards them to the broadest workspace their CURRENT permissions open (PR2-M1:
+ * permissions, not role names). It grants nothing by itself: the destination page
+ * checks its permission again and the API checks every call.
  */
 export default async function PortalPage() {
-  const session = await requireSession('/portal');
-  const workspace = workspaceForRoles(session.roles);
+  const session = await requireLiveSession('/portal');
+  const workspace = workspaceForPermissions(session.capabilities);
   if (workspace === null) {
-    redirect('/not-authorised');
+    redirect('/not-authorised?reason=no_workspace');
   }
   redirect(workspace);
 }

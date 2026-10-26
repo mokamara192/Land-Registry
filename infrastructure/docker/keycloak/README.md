@@ -56,20 +56,34 @@ from `.env`:
 
 ## Roles
 
-PR1 has six roles. Five are Keycloak realm roles; the sixth is the absence of
-authentication.
+PR2-M1 (ADR-0018) has six authenticated realm roles; public access is the absence of
+authentication, not a role.
 
-| PR1 role | Keycloak realm role |
+| Role | Keycloak realm role |
 |---|---|
 | Citizen / Landowner | `citizen` |
 | Surveyor | `surveyor` |
 | Land Officer | `land_officer` |
-| District Administrator | `district_admin` |
+| District Administrator (District / Community Officer) | `district_admin` |
+| Legal, Finance and Compliance (PR2-M1) | `legal_finance_compliance` |
 | National Administrator | `national_admin` |
-| **Public User** | *none — unauthenticated access to `/api/v1/verify/*` only* |
+| **Public User** | *none — unauthenticated public verification only* |
+
+A realm role is necessary but never sufficient: the API grants a staff role's permissions
+only through an active membership with a jurisdiction scope held in PostgreSQL
+(`app.authz`). The provisioner creates the `legal_finance_compliance` role on an existing
+realm if it is missing (`reconcile_roles`).
 
 `default-roles-sl-dlrbvp` includes `citizen`, so self-registration produces a citizen and
-nothing more. Officer and administrator accounts are created by a national administrator.
+nothing more. Staff accounts come from the provisioner (synthetic users) and are
+administered through the API by a national administrator.
+
+Synthetic users (password `KEYCLOAK_DEMO_USER_PASSWORD`): `aminata.citizen`,
+`ibrahim.citizen`, `musa.surveyor`, `fatmata.officer`, `saidu.district`, `admin.national`,
+`noroles.test`, and from PR2-M1 `officer.wau`, `registrar.wau`, `officer.war`,
+`district.war`, `surveyor.wau`, `surveyor.war`, `lfc.audit`, `lfc.finance`,
+`admin.checker`. Their memberships, scopes and grants are created by the API's identity
+seed (`app/db/identity_fixtures.py`), not by Keycloak.
 
 ## Clients
 
@@ -79,6 +93,16 @@ nothing more. Officer and administrator accounts are created by a national admin
 | `sl-dlrbvp-web` | confidential | Authorization Code + PKCE, exchanged server-side | Next.js portal. The browser only ever holds an httpOnly session cookie |
 | `sl-dlrbvp-mobile` | public | Authorization Code + PKCE, no secret | React Native app. Tokens in Keychain/Keystore |
 | `sl-dlrbvp-test-harness` | confidential | Direct Access Grants | **Automated tests only.** Not an application client |
+| `sl-dlrbvp-admin-service` | confidential, service account only | Client credentials | **The API only** (PR2-M1 identity administration: enable/disable users, realm-role assignment). Its service account holds realm-management `view-users`, `query-users` and `manage-users` and nothing else; secret `KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET`, applied by the provisioner. Never given to a browser or device |
+
+### About the identity-administration service account (PR2-M1)
+
+Created and reconciled by the provisioner (`reconcile_service_account_client`), not by the
+realm import. Standard, implicit and direct-access flows are off and full scope is not
+allowed; only the service account is enabled. After reconciling, the provisioner proves the boundary
+(`verify_service_account`): a client-credentials token can list users (200) but cannot
+list clients (403). The Keycloak master administrator credential is never given to the
+API.
 
 ### About the test-harness client
 

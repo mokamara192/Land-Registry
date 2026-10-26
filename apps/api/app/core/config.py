@@ -96,6 +96,14 @@ class Settings(BaseSettings):
     keycloak_test_client_secret: SecretStr = Field(default=SecretStr(""))
     keycloak_probe_user_password: SecretStr = Field(default=SecretStr(""))
 
+    # --- Server-side identity administration (PR2-M1, ADR-0018) ---
+    # A confidential service-account client holding only the realm-management roles
+    # needed to view and manage users. Used by the API (user administration) and the
+    # identity seed, never by a browser or mobile client. Empty secret disables user
+    # administration: those endpoints answer 503 rather than guessing.
+    keycloak_admin_service_client_id: str = Field(default="sl-dlrbvp-admin-service")
+    keycloak_admin_service_client_secret: SecretStr = Field(default=SecretStr(""))
+
     # ------------------------------------------------------------------
     # Object storage (S3-compatible — see ADR-0012)
     # ------------------------------------------------------------------

@@ -31,7 +31,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from tests.db.conftest import ScratchDatabase, alembic, constraint, expect_db_error, sqlstate
+from tests.db.conftest import (
+    ScratchDatabase,
+    alembic,
+    constraint,
+    expect_db_error,
+    pre_pr2_audit_schema,
+    sqlstate,
+)
 from tests.db.m7_helpers import register_case
 from tests.db.m8_helpers import FakeCertLedger, MemoryStorage
 from tests.db.test_m7_anchoring import CRS, attempt, next_origin, snapshot
@@ -1097,7 +1104,9 @@ class TestUpgradeFromM7:
             finally:
                 await engine.dispose()
 
-        before, anchors_before = asyncio.run(populate())
+        # The 0010 schema predates the PR2-M1 audit context columns (0013).
+        with pre_pr2_audit_schema():
+            before, anchors_before = asyncio.run(populate())
         assert before["registration_anchors"] >= 1
         upgraded = alembic(url, "upgrade", "head")
         assert upgraded.returncode == 0, upgraded.stderr[-2000:]

@@ -79,6 +79,15 @@ export interface Principal {
   readonly roles: readonly string[];
   readonly primaryRole: string | null;
   readonly capabilities: readonly string[];
+  /** PR2-M1 registry account status (ACTIVE or DISABLED). */
+  readonly accountStatus?: string;
+  /** PR2-M1 active memberships with jurisdiction labels (staff only). */
+  readonly memberships?: readonly {
+    readonly organizationCode: string;
+    readonly organizationType: string;
+    readonly role: string;
+    readonly scopes: readonly string[];
+  }[];
 }
 
 /** Result that preserves the HTTP status, so 401 and 403 can be told apart. */

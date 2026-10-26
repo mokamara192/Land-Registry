@@ -203,6 +203,8 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
     if already:
         await _seed_m4_draft_if_available(conn, counts)
         await _seed_m6_cases_if_available(conn, crs, counts)
+        # PR2-M1: an already-seeded PR1 database still receives the organizations.
+        await _seed_pr2_m1_organizations_if_available(conn, counts)
         return counts
 
     parcel_ids: dict[str, str] = {}
@@ -379,6 +381,7 @@ async def seed(conn: AsyncConnection, crs: MeasurementCrs) -> dict[str, int]:
 
     await _seed_m4_draft_if_available(conn, counts)
     await _seed_m6_cases_if_available(conn, crs, counts)
+    await _seed_pr2_m1_organizations_if_available(conn, counts)
     return counts
 
 
@@ -502,6 +505,41 @@ M6_CASES: tuple[tuple[str, str, float], ...] = (
     ("APP-2026-996005", "E: registered (prototype record)", 4),
     ("APP-2026-996006", "F: survey accepted, boundary overlaps E's registered parcel", 4.5),
 )
+
+
+async def _seed_pr2_m1_organizations_if_available(
+    conn: AsyncConnection, counts: dict[str, int]
+) -> None:
+    """PR2-M1 synthetic organizations: the national registry and one district land office
+    per seed district. Accounts, memberships, scopes and grants need Keycloak subjects, so
+    they are created by `app.ops.identity_seed` after the provisioner has run."""
+    present = (
+        await conn.execute(text("SELECT to_regclass('public.organizations')"))
+    ).scalar_one_or_none()
+    if present is None:
+        return
+    from app.db.identity_fixtures import ORGANIZATIONS
+
+    for spec in ORGANIZATIONS:
+        result = await conn.execute(
+            text(
+                """
+                INSERT INTO organizations (code, name, organization_type, district_id, parent_id)
+                VALUES (:code, :name, :type,
+                        (SELECT id FROM districts WHERE code = CAST(:district AS text)),
+                        (SELECT id FROM organizations WHERE code = CAST(:parent AS text)))
+                ON CONFLICT (code) DO NOTHING
+                """
+            ),
+            {
+                "code": spec.code,
+                "name": spec.name,
+                "type": spec.organization_type,
+                "district": spec.district_code,
+                "parent": spec.parent_code,
+            },
+        )
+        counts["organizations"] = counts.get("organizations", 0) + (result.rowcount or 0)
 
 
 async def _scalar(

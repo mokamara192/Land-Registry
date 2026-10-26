@@ -1,13 +1,23 @@
-"""Role-to-capability mapping.
+"""Permission catalogue: the six roles, their baselines and their ceilings (ADR-0018).
 
-This is the server's answer to "what may this user do?", and it is what the web
-and mobile clients use to build their navigation. The clients never decide for
-themselves: a capability list they were given is a presentation hint, and every
-endpoint re-checks the role regardless.
+This is the code half of the PR2 authorization model:
 
-Capability codes mirror the `permissions` catalogue that arrives with the
-database in PR1-M3. Keeping the mapping in one module now means M3 replaces a
-single lookup with a query, rather than hunting through route handlers.
+    User -> Role -> Permissions -> Organization -> Jurisdiction -> Resource/Case
+
+* The **role** comes from the verified Keycloak token (`realm_access.roles`).
+* The **permissions** a role can ever carry are declared here: a *baseline* every
+  holder receives and a *grantable* set that an administrator may add per
+  membership. Baseline plus grantable is the role's *ceiling*; a grant outside the
+  ceiling is refused when written and ignored when read.
+* **Organization and jurisdiction** live in PostgreSQL (memberships and scopes) and
+  are applied by `app.authz`. For the staff roles, the role alone grants nothing:
+  permissions take effect only through an active membership and only inside its
+  active scopes. Citizen permissions are relationship-scoped (own records) and
+  surveyor field permissions are assignment-scoped (own assigned surveys).
+
+Permission values keep the PR1 `resource:action` syntax, so PR1 code, tests and the
+recorded `actor_capability` history stay valid. There is no `public` role: public
+access is the absence of authentication.
 """
 
 from __future__ import annotations
@@ -16,11 +26,7 @@ from enum import StrEnum
 
 
 class Capability(StrEnum):
-    """Fine-grained permission codes.
-
-    Named for the action, not the screen, so the same capability can back a
-    mobile screen and a web page without duplication.
-    """
+    """Permission codes. Named for the action, not the screen."""
 
     # Citizen
     APPLICATION_CREATE = "application:create"
@@ -38,7 +44,7 @@ class Capability(StrEnum):
     SURVEY_SYNC = "survey:sync"
     SURVEY_SUBMIT = "survey:submit"
 
-    # Land officer
+    # Land officer / registrar
     APPLICATION_REVIEW = "application:review"
     SURVEY_ASSIGN = "survey:assign"
     SURVEY_REVIEW = "survey:review"
@@ -50,7 +56,7 @@ class Capability(StrEnum):
     TRANSFER_REVIEW = "transfer:review"
     TRANSFER_APPROVE = "transfer:approve"
 
-    # District administrator
+    # District / community officer
     DISTRICT_CASELOAD_MANAGE = "district:caseload_manage"
     CASE_ASSIGN = "case:assign"
     OFFICER_ACTIVITY_VIEW = "officer:activity_view"
@@ -58,7 +64,7 @@ class Capability(StrEnum):
     DISTRICT_REPORT_VIEW = "district:report_view"
     AUDIT_VIEW_DISTRICT = "audit:view_district"
 
-    # National administrator
+    # National / system administrator
     USER_MANAGE = "user:manage"
     ROLE_MANAGE = "role:manage"
     DISTRICT_MANAGE = "district:manage"
@@ -74,114 +80,203 @@ class Capability(StrEnum):
     BLOCKCHAIN_VERIFY = "blockchain:verify"
 
     # PR1-M8 prototype certificates (officer and administrator scope).
-    # CERTIFICATE_ISSUE (land officer) and CERTIFICATE_VIEW_OWN (citizen) exist above.
     CERTIFICATE_VIEW = "certificate:view"
     #: Revocation is deliberately an administrator-only control, separate from issuance.
     CERTIFICATE_REVOKE = "certificate:revoke"
 
+    # PR2-M1 identity and access administration
+    #: See the staff directory (national: everyone; district: own district office).
+    USER_VIEW = "user:view"
+    #: Create and end memberships and their scopes (district: surveyor and land
+    #: officer memberships of the own district office only).
+    MEMBERSHIP_MANAGE = "membership:manage"
+    #: Grant and revoke optional permissions within a role ceiling.
+    GRANT_MANAGE = "grant:manage"
+    ORGANIZATION_VIEW = "organization:view"
 
-_CITIZEN: frozenset[Capability] = frozenset(
+    # PR2-M1 legal / finance / compliance modular permissions (grant-only).
+    AUDIT_READ = "audit:read"
+    REPORT_READ = "report:read"
+    COMPLIANCE_REVIEW = "compliance:review"
+    INVESTIGATION_EXPORT = "investigation:export"
+    DISPUTE_READ = "dispute:read"
+    DISPUTE_MANAGE = "dispute:manage"
+    RESTRICTION_MANAGE = "restriction:manage"
+    OBJECTION_REVIEW = "objection:review"
+    VALUATION_MANAGE = "valuation:manage"
+    FEE_ASSESS = "fee:assess"
+    PAYMENT_VERIFY = "payment:verify"
+    RECEIPT_MANAGE = "receipt:manage"
+
+
+C = Capability
+
+#: The six authenticated roles. Public access is the absence of a role, not a role.
+ROLES: tuple[str, ...] = (
+    "citizen",
+    "surveyor",
+    "land_officer",
+    "district_admin",
+    "legal_finance_compliance",
+    "national_admin",
+)
+
+#: Roles whose permissions apply only through an active membership and its scopes.
+SCOPED_ROLES: frozenset[str] = frozenset(
+    {"land_officer", "district_admin", "legal_finance_compliance", "national_admin"}
+)
+#: Roles that may hold a membership (surveyor memberships record coverage for
+#: survey assignment; surveyor field permissions stay assignment-scoped).
+MEMBERSHIP_ROLES: frozenset[str] = SCOPED_ROLES | {"surveyor"}
+
+_CITIZEN = frozenset(
     {
-        Capability.APPLICATION_CREATE,
-        Capability.APPLICATION_VIEW_OWN,
-        Capability.APPLICATION_SUBMIT,
-        Capability.DOCUMENT_UPLOAD_OWN,
-        Capability.PARCEL_VIEW_OWN,
-        Capability.CERTIFICATE_VIEW_OWN,
-        Capability.TRANSFER_REQUEST,
-        Capability.CERTIFICATE_VERIFY,
+        C.APPLICATION_CREATE,
+        C.APPLICATION_VIEW_OWN,
+        C.APPLICATION_SUBMIT,
+        C.DOCUMENT_UPLOAD_OWN,
+        C.PARCEL_VIEW_OWN,
+        C.CERTIFICATE_VIEW_OWN,
+        C.TRANSFER_REQUEST,
+        C.CERTIFICATE_VERIFY,
+    }
+)
+_SURVEYOR = frozenset(
+    {C.SURVEY_VIEW_ASSIGNED, C.SURVEY_CAPTURE, C.SURVEY_SYNC, C.SURVEY_SUBMIT, C.CERTIFICATE_VERIFY}
+)
+_LAND_OFFICER = frozenset(
+    {
+        C.APPLICATION_REVIEW,
+        C.SURVEY_ASSIGN,
+        C.SURVEY_REVIEW,
+        C.APPLICATION_REJECT,
+        C.CERTIFICATE_ISSUE,
+        C.TRANSFER_REVIEW,
+        C.CERTIFICATE_VERIFY,
+        C.BLOCKCHAIN_STATUS_VIEW,
+        C.BLOCKCHAIN_ANCHOR_REQUEST,
+        C.BLOCKCHAIN_VERIFY,
+        C.CERTIFICATE_VIEW,
+        C.ORGANIZATION_VIEW,
+    }
+)
+#: Final approval powers are grants (matrix §3.2, §3.5): only some officers hold them.
+_LAND_OFFICER_GRANTABLE = frozenset(
+    {
+        C.APPLICATION_APPROVE,
+        C.PARCEL_REGISTER,
+        C.OWNERSHIP_REGISTER,
+        C.TRANSFER_APPROVE,
+        C.DISTRICT_REPORT_VIEW,
+    }
+)
+_DISTRICT_ADMIN = frozenset(
+    {
+        C.DISTRICT_CASELOAD_MANAGE,
+        C.CASE_ASSIGN,
+        C.OFFICER_ACTIVITY_VIEW,
+        C.DISTRICT_MAP_VIEW,
+        C.DISTRICT_REPORT_VIEW,
+        C.AUDIT_VIEW_DISTRICT,
+        C.APPLICATION_REVIEW,
+        C.SURVEY_ASSIGN,
+        C.CERTIFICATE_VERIFY,
+        C.BLOCKCHAIN_STATUS_VIEW,
+        C.BLOCKCHAIN_VERIFY,
+        C.CERTIFICATE_VIEW,
+        C.USER_VIEW,
+        C.MEMBERSHIP_MANAGE,
+        C.ORGANIZATION_VIEW,
+    }
+)
+_LEGAL_FINANCE_COMPLIANCE = frozenset({C.CERTIFICATE_VERIFY, C.ORGANIZATION_VIEW})
+_LEGAL_FINANCE_COMPLIANCE_GRANTABLE = frozenset(
+    {
+        C.AUDIT_READ,
+        C.REPORT_READ,
+        C.COMPLIANCE_REVIEW,
+        C.INVESTIGATION_EXPORT,
+        C.DISPUTE_READ,
+        C.DISPUTE_MANAGE,
+        C.RESTRICTION_MANAGE,
+        C.OBJECTION_REVIEW,
+        C.VALUATION_MANAGE,
+        C.FEE_ASSESS,
+        C.PAYMENT_VERIFY,
+        C.RECEIPT_MANAGE,
+    }
+)
+_NATIONAL_ADMIN = frozenset(
+    {
+        C.USER_MANAGE,
+        C.ROLE_MANAGE,
+        C.DISTRICT_MANAGE,
+        C.REFERENCE_DATA_MANAGE,
+        C.RECORD_VIEW_NATIONAL,
+        C.BLOCKCHAIN_TX_VIEW,
+        C.AUDIT_VIEW_NATIONAL,
+        C.REPORT_VIEW_NATIONAL,
+        C.CERTIFICATE_VERIFY,
+        C.BLOCKCHAIN_STATUS_VIEW,
+        C.BLOCKCHAIN_ANCHOR_REQUEST,
+        C.BLOCKCHAIN_VERIFY,
+        C.CERTIFICATE_VIEW,
+        C.CERTIFICATE_REVOKE,
+        C.USER_VIEW,
+        C.MEMBERSHIP_MANAGE,
+        C.GRANT_MANAGE,
+        C.ORGANIZATION_VIEW,
     }
 )
 
-_SURVEYOR: frozenset[Capability] = frozenset(
-    {
-        Capability.SURVEY_VIEW_ASSIGNED,
-        Capability.SURVEY_CAPTURE,
-        Capability.SURVEY_SYNC,
-        Capability.SURVEY_SUBMIT,
-        Capability.CERTIFICATE_VERIFY,
-    }
-)
-
-_LAND_OFFICER: frozenset[Capability] = frozenset(
-    {
-        Capability.APPLICATION_REVIEW,
-        Capability.SURVEY_ASSIGN,
-        Capability.SURVEY_REVIEW,
-        Capability.APPLICATION_APPROVE,
-        Capability.APPLICATION_REJECT,
-        Capability.PARCEL_REGISTER,
-        Capability.OWNERSHIP_REGISTER,
-        Capability.CERTIFICATE_ISSUE,
-        Capability.TRANSFER_REVIEW,
-        Capability.TRANSFER_APPROVE,
-        Capability.CERTIFICATE_VERIFY,
-        Capability.BLOCKCHAIN_STATUS_VIEW,
-        Capability.BLOCKCHAIN_ANCHOR_REQUEST,
-        Capability.BLOCKCHAIN_VERIFY,
-        Capability.CERTIFICATE_VIEW,
-    }
-)
-
-_DISTRICT_ADMIN: frozenset[Capability] = frozenset(
-    {
-        Capability.DISTRICT_CASELOAD_MANAGE,
-        Capability.CASE_ASSIGN,
-        Capability.OFFICER_ACTIVITY_VIEW,
-        Capability.DISTRICT_MAP_VIEW,
-        Capability.DISTRICT_REPORT_VIEW,
-        Capability.AUDIT_VIEW_DISTRICT,
-        Capability.APPLICATION_REVIEW,
-        Capability.SURVEY_ASSIGN,
-        Capability.CERTIFICATE_VERIFY,
-        Capability.BLOCKCHAIN_STATUS_VIEW,
-        Capability.BLOCKCHAIN_VERIFY,
-        Capability.CERTIFICATE_VIEW,
-    }
-)
-
-_NATIONAL_ADMIN: frozenset[Capability] = frozenset(
-    {
-        Capability.USER_MANAGE,
-        Capability.ROLE_MANAGE,
-        Capability.DISTRICT_MANAGE,
-        Capability.REFERENCE_DATA_MANAGE,
-        Capability.RECORD_VIEW_NATIONAL,
-        Capability.BLOCKCHAIN_TX_VIEW,
-        Capability.AUDIT_VIEW_NATIONAL,
-        Capability.REPORT_VIEW_NATIONAL,
-        Capability.CERTIFICATE_VERIFY,
-        Capability.BLOCKCHAIN_STATUS_VIEW,
-        Capability.BLOCKCHAIN_ANCHOR_REQUEST,
-        Capability.BLOCKCHAIN_VERIFY,
-        Capability.CERTIFICATE_VIEW,
-        Capability.CERTIFICATE_REVOKE,
-    }
-)
-
-CAPABILITIES_BY_ROLE: dict[str, frozenset[Capability]] = {
+#: What every holder of the role receives (staff: through an active membership).
+ROLE_BASELINE: dict[str, frozenset[Capability]] = {
     "citizen": _CITIZEN,
     "surveyor": _SURVEYOR,
     "land_officer": _LAND_OFFICER,
     "district_admin": _DISTRICT_ADMIN,
+    "legal_finance_compliance": _LEGAL_FINANCE_COMPLIANCE,
     "national_admin": _NATIONAL_ADMIN,
 }
+#: What an administrator may add per membership.
+ROLE_GRANTABLE: dict[str, frozenset[Capability]] = {
+    "citizen": frozenset(),
+    "surveyor": frozenset(),
+    "land_officer": _LAND_OFFICER_GRANTABLE,
+    "district_admin": frozenset(),
+    "legal_finance_compliance": _LEGAL_FINANCE_COMPLIANCE_GRANTABLE,
+    "national_admin": frozenset(),
+}
+#: Everything the role can ever carry.
+ROLE_CEILING: dict[str, frozenset[Capability]] = {
+    role: ROLE_BASELINE[role] | ROLE_GRANTABLE[role] for role in ROLES
+}
 
-#: The five application roles. Public access is the absence of a role, not a role.
-APPLICATION_ROLES: frozenset[str] = frozenset(CAPABILITIES_BY_ROLE)
+#: The six application roles as a set.
+APPLICATION_ROLES: frozenset[str] = frozenset(ROLES)
+
+#: Order used to pick the primary role for navigation: broadest scope first.
+PRIMARY_ROLE_ORDER: tuple[str, ...] = (
+    "national_admin",
+    "district_admin",
+    "legal_finance_compliance",
+    "land_officer",
+    "surveyor",
+    "citizen",
+)
 
 
-def capabilities_for(roles: frozenset[str] | set[str] | list[str]) -> frozenset[Capability]:
-    """Union of the capabilities granted by the caller's roles.
+def parse_permission(value: str) -> Capability | None:
+    """The catalogue entry for a permission string, or None if it is not one."""
+    try:
+        return Capability(value)
+    except ValueError:
+        return None
 
-    A user with no application role gets an empty set: authentication on its own
-    grants nothing. Unknown roles (for example Keycloak's built-in
-    `offline_access`) contribute nothing rather than being an error.
-    """
-    granted: set[Capability] = set()
-    for role in roles:
-        granted |= CAPABILITIES_BY_ROLE.get(role, frozenset())
-    return frozenset(granted)
+
+def is_grantable(role: str, permission: Capability) -> bool:
+    """True when `permission` may be granted to a membership of `role`."""
+    return permission in ROLE_GRANTABLE.get(role, frozenset())
 
 
 def application_roles_of(roles: frozenset[str] | set[str] | list[str]) -> frozenset[str]:
@@ -192,11 +287,10 @@ def application_roles_of(roles: frozenset[str] | set[str] | list[str]) -> frozen
 def primary_role_of(roles: frozenset[str] | set[str] | list[str]) -> str | None:
     """The role a client should treat as primary for navigation.
 
-    A user may legitimately hold more than one role. The order here is from the
-    broadest administrative scope down, so a district administrator who is also
-    an officer lands on the administrative experience and can switch.
+    A user may legitimately hold more than one role. The order is from the broadest
+    administrative scope down. Navigation only: it grants nothing.
     """
-    for role in ("national_admin", "district_admin", "land_officer", "surveyor", "citizen"):
+    for role in PRIMARY_ROLE_ORDER:
         if role in roles:
             return role
     return None

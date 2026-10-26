@@ -5,7 +5,7 @@ import { StatusBadge } from '@/components/officer/ui';
 import { KeyValue, Panel, StatTile } from '@/components/workspace/Panel';
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import type { CertificateCounts } from '@/lib/certificates/types';
 import type { BlockchainStatus } from '@/lib/officer/types';
 import type { TransferQueue } from '@/lib/transfers/types';
@@ -25,7 +25,7 @@ interface ScopeResponse {
  * estimated here. The scope call is the real authorisation check.
  */
 export default async function AdminPage() {
-  const session = await requireAnyRole(['national_admin'], '/admin');
+  const session = await requirePage('adminOverview', '/admin');
   const [scope, ledger, certificates, transfers] = await Promise.all([
     authenticatedFetch<ScopeResponse>('/api/v1/admin/scope'),
     authenticatedFetch<BlockchainStatus>('/api/v1/blockchain/status'),
@@ -154,14 +154,40 @@ export default async function AdminPage() {
           </Panel>
 
           <Panel
-            title="Not yet implemented"
-            headingId="planned-heading"
-            description="Administrative functions outside the PR1 prototype scope. They are not available in this release."
+            title="Access administration"
+            headingId="access-heading"
+            description="Accounts, realm roles, organization memberships, jurisdiction scopes and permission grants. Every change is made by the API, server-side, and audited."
+            actions={
+              <Link className="panel__link" href="/access/users">
+                Open users and memberships
+              </Link>
+            }
           >
             <ul className="plain-list">
-              <li>User and role management</li>
-              <li>District, chiefdom and community reference data</li>
-              <li>National audit view and reports</li>
+              <li>
+                <Link href="/access/users">Users and memberships</Link>: enable or disable accounts,
+                assign roles, add or end memberships, scopes and grants.
+              </li>
+              <li>
+                <Link href="/access/organizations">Organizations</Link>: the synthetic national
+                registry and district land offices.
+              </li>
+              <li>
+                <Link href="/compliance/audit">Audit trail</Link> and{' '}
+                <Link href="/compliance/reports">registry summary</Link>, national scope.
+              </li>
+            </ul>
+          </Panel>
+
+          <Panel
+            title="Not yet implemented"
+            headingId="planned-heading"
+            description="Not available in this release. Nothing on this list is simulated."
+          >
+            <ul className="plain-list">
+              <li>Creating Keycloak accounts from the portal (accounts come from the provisioner or self-registration)</li>
+              <li>District, chiefdom and community reference-data editing</li>
+              <li>Audit export</li>
             </ul>
           </Panel>
         </div>

@@ -11,12 +11,21 @@ Prototype Release 1 (PR1). All work is part of one continuous project. Requireme
 baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
 `docs/prototype/PR1-M0-PLANNING.md`.
 
-**PR2 (Final Prototype)** is in planning. Requirements baseline:
+**PR2 (Final Prototype)** is in progress. Requirements baseline:
 `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`; plan `docs/prototype/PR2-M0-PLANNING.md`
-(milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. Until PR2-M0 is approved and
-the relevant ADRs (0018–0030, currently Proposed) are accepted, the rules and locked
-decisions below apply unchanged and no PR2 code is written. PR2 milestones follow §5 plus
-the commit governance in the PR2 prompt §58.
+(milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. PR2-M0 is COMPLETE. PR2-M1
+(identity, permissions and jurisdiction) is implemented and awaiting approval; ADR-0018
+and ADR-0019 are Accepted and the audit part of ADR-0029 is Accepted. The other PR2 ADRs
+remain Proposed, and the rules and locked decisions below apply unchanged until an ADR
+amends them. PR2 milestones follow §5 plus the commit governance in the PR2 prompt §58.
+
+**Roles (PR2-M1, ADR-0018):** six authenticated realm roles — `citizen`, `surveyor`,
+`land_officer`, `district_admin`, `legal_finance_compliance`, `national_admin`; public
+access is the absence of authentication. Never authorise by role alone: permissions come
+from the role baseline through an ACTIVE membership and ACTIVE jurisdiction scope, plus
+grants inside the role ceiling, all read from PostgreSQL per request (`app/authz/`).
+Every new staff endpoint uses `app.authz.guards.permission_guard` (or checks jurisdiction
+in the service for body-addressed records) and filters lists in SQL.
 
 ---
 

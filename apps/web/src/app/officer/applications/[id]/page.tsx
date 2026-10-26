@@ -15,7 +15,7 @@ import {
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { EmptyState, KeyValue, Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
 import { INITIAL_INTEREST_TYPES, type ApplicationReview } from '@/lib/officer/types';
 
@@ -39,7 +39,7 @@ export default async function ApplicationReviewPage({
   if (!isUuid(id)) {
     notFound();
   }
-  await requireAnyRole(['land_officer', 'district_admin'], `/officer/applications/${id}`);
+  await requirePage('officerApplication', `/officer/applications/${id}`);
   const query = await searchParams;
   const result = await authenticatedFetch<ApplicationReview>(`/api/v1/officer/applications/${id}`);
 

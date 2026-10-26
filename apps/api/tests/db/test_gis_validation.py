@@ -7,14 +7,26 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 import pytest
+from app.authz.context import ScopeSet
+from app.authz.loader import MembershipRow, ScopeRow, compute_context
 from app.gis.crs import MeasurementCrs
 from app.gis.validation import STEP_NAMES, GisValidationService, Relationship, StepStatus
+from app.services.cadastre import PARCEL_READ_CAPABILITIES
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from tests.db.gis_helpers import CELL, WAR_ORIGIN, WAU_ORIGIN, polygon, square, utm_square
+from tests.db.gis_helpers import (
+    CELL,
+    WAR_ORIGIN,
+    WAU_ORIGIN,
+    insert_parcel,
+    polygon,
+    square,
+    utm_square,
+)
 
 # A point well inside the PR1 zone, east of Freetown: UTM 28N metres.
 EASTING, NORTHING = 698_000.0, 935_000.0
@@ -349,6 +361,9 @@ class TestSpatialRelationships:
         assert report.relations == []
 
 
+NATIONAL = ScopeSet(national=True)
+
+
 class TestAdjacency:
     async def test_block_neighbours_with_edge_and_corner_contacts(
         self, seeded: AsyncConnection, gis: GisValidationService
@@ -357,7 +372,8 @@ class TestAdjacency:
             await seeded.execute(text("SELECT id FROM parcels WHERE parcel_ref = 'SL-WAU-900001'"))
         ).scalar_one()
         neighbours = {
-            n.parcel_ref: n.shared_boundary_m for n in await gis.adjacent_parcels(seeded, parcel_id)
+            n.parcel_ref: n.shared_boundary_m
+            for n in await gis.adjacent_parcels(seeded, parcel_id, scope=NATIONAL)
         }
         assert set(neighbours) == {"SL-WAU-900002", "SL-WAU-900003", "SL-WAU-900004"}
         assert neighbours["SL-WAU-900004"] == Decimal("0.00")  # corner only
@@ -371,7 +387,156 @@ class TestAdjacency:
         parcel_id = (
             await seeded.execute(text("SELECT id FROM parcels WHERE parcel_ref = 'SL-WAU-900005'"))
         ).scalar_one()
-        assert await gis.adjacent_parcels(seeded, parcel_id) == []
+        assert await gis.adjacent_parcels(seeded, parcel_id, scope=NATIONAL) == []
+
+
+class TestAdjacencyJurisdiction:
+    """PR2-M1: adjacency AND visibility AND the caller's jurisdiction, in one query.
+
+    SL-WAU-900001 has three WAU neighbours (900002 edge, 900003 edge, 900004 corner). The
+    test adds one more neighbour on its free west edge, labelled WAR, to model a parcel
+    across a district line, so every scope below sees a mixed result to filter.
+    """
+
+    async def _mixed(self, seeded: AsyncConnection) -> tuple[UUID, dict[str, UUID]]:
+        x, y = WAU_ORIGIN
+        await insert_parcel(seeded, "SL-WAR-990101", polygon(square(x - CELL, y)), district="WAR")
+        anchor = (
+            await seeded.execute(text("SELECT id FROM parcels WHERE parcel_ref = 'SL-WAU-900001'"))
+        ).scalar_one()
+        districts = {
+            r.code: r.id for r in await seeded.execute(text("SELECT id, code FROM districts"))
+        }
+        return anchor, districts
+
+    async def refs(
+        self, seeded: AsyncConnection, gis: GisValidationService, anchor: UUID, scope: ScopeSet
+    ) -> set[str]:
+        return {n.parcel_ref for n in await gis.adjacent_parcels(seeded, anchor, scope=scope)}
+
+    async def test_district_a_scope_returns_only_district_a_neighbours(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, d = await self._mixed(seeded)
+        wau = ScopeSet(districts=frozenset({d["WAU"]}))
+        assert await self.refs(seeded, gis, anchor, wau) == {
+            "SL-WAU-900002",
+            "SL-WAU-900003",
+            "SL-WAU-900004",
+        }
+
+    async def test_district_b_neighbour_is_never_returned_to_district_a(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, d = await self._mixed(seeded)
+        rows = await gis.adjacent_parcels(
+            seeded, anchor, scope=ScopeSet(districts=frozenset({d["WAU"]}))
+        )
+        assert all(r.parcel_ref != "SL-WAR-990101" for r in rows)
+        assert len(rows) == 3  # the count itself carries no trace of the WAR neighbour
+
+    async def test_district_b_scope_sees_only_its_own_neighbour(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, d = await self._mixed(seeded)
+        war = ScopeSet(districts=frozenset({d["WAR"]}))
+        assert await self.refs(seeded, gis, anchor, war) == {"SL-WAR-990101"}
+
+    async def test_national_scope_returns_both_districts(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, _ = await self._mixed(seeded)
+        assert await self.refs(seeded, gis, anchor, NATIONAL) == {
+            "SL-WAU-900002",
+            "SL-WAU-900003",
+            "SL-WAU-900004",
+            "SL-WAR-990101",
+        }
+
+    async def test_community_scope_is_narrower_than_its_district(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, d = await self._mixed(seeded)
+        other = (
+            await seeded.execute(text("SELECT id FROM communities WHERE code = 'SYN-WAU-02'"))
+        ).scalar_one()
+        # The WAU block lies in SYN-WAU-01: a SYN-WAU-02 community scope sees none of it.
+        scope = ScopeSet(communities=frozenset({(d["WAU"], other)}))
+        assert await self.refs(seeded, gis, anchor, scope) == set()
+
+    async def test_empty_scope_fails_closed(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, _ = await self._mixed(seeded)
+        assert await self.refs(seeded, gis, anchor, ScopeSet()) == set()
+
+    async def test_relation_only_scope_reads_nothing(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        """A citizen/surveyor relationship scope is not geographic: it admits no parcel."""
+        anchor, _ = await self._mixed(seeded)
+        assert await self.refs(seeded, gis, anchor, ScopeSet(relation=True)) == set()
+
+    async def test_national_role_without_an_active_scope_reads_nothing(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        """Role alone grants nothing: national_admin with a membership but no ACTIVE scope
+        (absent, inactive and malformed scope rows all look the same to the loader)."""
+        anchor, d = await self._mixed(seeded)
+        membership = MembershipRow(
+            uuid4(), uuid4(), "SLP-NR", "NATIONAL_REGISTRY", None, "national_admin"
+        )
+        malformed = ScopeRow(membership.membership_id, "NATIONAL", d["WAU"], None, None)
+        for scopes in ([], [malformed]):
+            ctx = compute_context(
+                user_account_id=uuid4(),
+                account_status="ACTIVE",
+                token_roles={"national_admin"},
+                memberships=[membership],
+                scopes=scopes,
+                grants=[],
+            )
+            scope = ctx.scope_for(*PARCEL_READ_CAPABILITIES)
+            assert scope.empty
+            assert await self.refs(seeded, gis, anchor, scope) == set()
+
+    async def test_disabled_account_reads_nothing(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, _ = await self._mixed(seeded)
+        membership = MembershipRow(
+            uuid4(), uuid4(), "SLP-NR", "NATIONAL_REGISTRY", None, "national_admin"
+        )
+        ctx = compute_context(
+            user_account_id=uuid4(),
+            account_status="DISABLED",
+            token_roles={"national_admin"},
+            memberships=[membership],
+            scopes=[ScopeRow(membership.membership_id, "NATIONAL", None, None, None)],
+            grants=[],
+        )
+        assert (
+            await self.refs(seeded, gis, anchor, ctx.scope_for(*PARCEL_READ_CAPABILITIES)) == set()
+        )
+
+    async def test_national_scope_built_by_the_loader_reads_both(
+        self, seeded: AsyncConnection, gis: GisValidationService
+    ) -> None:
+        anchor, _ = await self._mixed(seeded)
+        membership = MembershipRow(
+            uuid4(), uuid4(), "SLP-NR", "NATIONAL_REGISTRY", None, "national_admin"
+        )
+        ctx = compute_context(
+            user_account_id=uuid4(),
+            account_status="ACTIVE",
+            token_roles={"national_admin"},
+            memberships=[membership],
+            scopes=[ScopeRow(membership.membership_id, "NATIONAL", None, None, None)],
+            grants=[],
+        )
+        assert (
+            len(await self.refs(seeded, gis, anchor, ctx.scope_for(*PARCEL_READ_CAPABILITIES))) == 4
+        )
 
 
 class TestSeededSurveys:

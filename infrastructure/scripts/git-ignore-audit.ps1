@@ -219,7 +219,7 @@ Assert-Condition 'no real .env file is in the index' ($indexedEnvFiles.Count -eq
 $secretKeys = @(
     'POSTGRES_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET',
     'KEYCLOAK_TEST_CLIENT_SECRET', 'KEYCLOAK_DEMO_USER_PASSWORD', 'WEB_SESSION_SECRET',
-    'S3_SECRET_KEY'
+    'S3_SECRET_KEY', 'KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET'
 )
 $secrets = @{}
 if (Test-Path '.env') {

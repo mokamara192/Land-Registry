@@ -43,7 +43,7 @@ from app.schemas.certificates import (
 )
 from app.services import audit
 from app.services import certificates as service
-from app.services.authorization import Capability, capabilities_for
+from app.services.authorization import Capability
 from app.services.certificate_render import qr_data_uri
 from app.services.storage import ObjectStorageService, get_object_storage
 
@@ -113,7 +113,7 @@ _RESPONSES: dict[int | str, dict[str, str]] = {
 # Mapping
 # ---------------------------------------------------------------------------
 def _held(principal: Principal) -> set[str]:
-    return {c.value for c in capabilities_for(principal.roles)}
+    return set(principal.permissions)
 
 
 def _summary(c: repo.CertificateRow, issue: repo.LedgerEventRow | None) -> CertificateSummary:
@@ -534,10 +534,13 @@ async def retry_commitment(
     responses=_RESPONSES,
 )
 async def certificate_counts(
-    _principal: CertificateViewer, session: SessionDependency
+    principal: CertificateViewer, session: SessionDependency
 ) -> CertificateCountsResponse:
     async with session.begin():
-        counts = await repo.status_counts(session)
+        # PR2-M1: counts only the caller's jurisdiction.
+        counts = await repo.status_counts(
+            session, principal.authz.scope_for(Capability.CERTIFICATE_VIEW)
+        )
     return CertificateCountsResponse(counts=counts)
 
 

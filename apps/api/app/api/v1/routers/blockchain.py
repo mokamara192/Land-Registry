@@ -33,7 +33,7 @@ from app.schemas.blockchain import (
     VerificationResponse,
 )
 from app.services import anchoring, audit
-from app.services.authorization import Capability, capabilities_for
+from app.services.authorization import Capability
 
 router = APIRouter(prefix="/api/v1", tags=["blockchain-anchoring"])
 
@@ -66,8 +66,13 @@ Verifier = Annotated[
 Diagnostics = Annotated[
     Principal,
     Depends(
+        # National-wide diagnostics (status counts, recent anchors): PR2-M1 requires
+        # national scope, because the listing is not jurisdiction-filtered.
         officer_capability(
-            "BLOCKCHAIN_DIAGNOSTICS_VIEWED", "BLOCKCHAIN", Capability.BLOCKCHAIN_TX_VIEW
+            "BLOCKCHAIN_DIAGNOSTICS_VIEWED",
+            "BLOCKCHAIN",
+            Capability.BLOCKCHAIN_TX_VIEW,
+            national_only=True,
         )
     ),
 ]
@@ -100,7 +105,7 @@ def _summary(a: repo.AnchorRow) -> LedgerAnchorSummary:
 
 
 def _actions(principal: Principal, parcel_status: str, ledger_status: str) -> list[str]:
-    held = {c.value for c in capabilities_for(principal.roles)}
+    held = set(principal.permissions)
     actions: list[str] = []
     if parcel_status == "REGISTERED" and Capability.BLOCKCHAIN_ANCHOR_REQUEST.value in held:
         if ledger_status == "NOT_ANCHORED":

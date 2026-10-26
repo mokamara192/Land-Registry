@@ -36,7 +36,13 @@ import os
 import sys
 from typing import Any
 
-from desired_state import REALM, REQUIRED_DEFAULT_SCOPES, ClientSpec, UserSpec
+from desired_state import (
+    REALM,
+    REQUIRED_DEFAULT_SCOPES,
+    ROLE_DESCRIPTIONS,
+    ClientSpec,
+    UserSpec,
+)
 from kc_admin import KeycloakAdmin, KeycloakError, decode_jwt_claims, redact
 
 BASE_URL = os.environ.get("KEYCLOAK_INTERNAL_URL", "http://keycloak:8080")
@@ -68,13 +74,21 @@ def problem(message: str) -> None:
 # Roles
 # ---------------------------------------------------------------------------
 def reconcile_roles(admin: KeycloakAdmin) -> dict[str, dict[str, Any]]:
-    """Confirm the five application roles exist. The import creates them."""
+    """Confirm the six application roles exist.
+
+    The import creates them on a fresh realm. An existing realm is never re-imported, so
+    a role added later (PR2-M1 `legal_finance_compliance`) is created here once.
+    """
     existing = {role["name"]: role for role in admin.realm_roles()}
     for role_name in REALM.roles:
         if role_name in existing:
             ok(f"realm role '{role_name}' exists")
+        elif role_name in ROLE_DESCRIPTIONS:
+            admin.create_realm_role(role_name, ROLE_DESCRIPTIONS[role_name])
+            changed(f"realm role '{role_name}' created")
         else:
             problem(f"realm role '{role_name}' is missing from the realm import")
+    existing = {role["name"]: role for role in admin.realm_roles()}
 
     if "public" in existing:
         problem(
@@ -151,6 +165,119 @@ def verify_resource_server_client(admin: KeycloakAdmin, spec: ClientSpec) -> Non
     if client.get("fullScopeAllowed"):
         admin.update_client(uuid, {"fullScopeAllowed": False})
         changed(f"{spec.client_id}: disabled Full Scope Allowed")
+
+
+# ---------------------------------------------------------------------------
+# PR2-M1: the API's least-privilege service-account client
+# ---------------------------------------------------------------------------
+_SERVICE_ACCOUNT_FLAGS: dict[str, Any] = {
+    "enabled": True,
+    "protocol": "openid-connect",
+    "publicClient": False,
+    "bearerOnly": False,
+    "standardFlowEnabled": False,
+    "implicitFlowEnabled": False,
+    "directAccessGrantsEnabled": False,
+    "serviceAccountsEnabled": True,
+    "fullScopeAllowed": False,
+}
+
+
+def reconcile_service_account_client(admin: KeycloakAdmin, spec: ClientSpec) -> None:
+    """Create or correct the service-account client and its exact realm-management roles.
+
+    The API uses this client (client-credentials grant) to administer users
+    server-side. It gets exactly `spec.service_account_client_roles` of
+    `realm-management` - as role mappings of its service-account user and as client
+    scope mappings, because Full Scope Allowed is off - and no application role.
+    """
+    client = admin.find_client(spec.client_id)
+    if client is None:
+        uuid = admin.create_client(
+            {"clientId": spec.client_id, "name": spec.client_id,
+             "description": spec.description, **_SERVICE_ACCOUNT_FLAGS}
+        )
+        changed(f"{spec.client_id}: created (service account, no user flows)")
+    else:
+        uuid = str(client["id"])
+        drift = {k: v for k, v in _SERVICE_ACCOUNT_FLAGS.items() if client.get(k) != v}
+        if drift:
+            admin.update_client(uuid, drift)
+            changed(f"{spec.client_id}: corrected {', '.join(sorted(drift))}")
+        else:
+            ok(f"{spec.client_id}: service-account client flags correct")
+
+    reconcile_client_secret(admin, spec)
+
+    management = admin.find_client("realm-management")
+    if management is None:
+        problem("the realm-management client is missing")
+        return
+    management_uuid = str(management["id"])
+    available = {r["name"]: r for r in admin.client_roles(management_uuid)}
+    desired = set(spec.service_account_client_roles)
+    missing_roles = sorted(desired - set(available))
+    if missing_roles:
+        problem(f"realm-management lacks roles {missing_roles}")
+        return
+
+    user = admin.service_account_user(uuid)
+    user_id = str(user["id"])
+    actual = {r["name"] for r in admin.user_client_roles(user_id, management_uuid)}
+    to_add = sorted(desired - actual)
+    to_remove = sorted(actual - desired)
+    if to_add:
+        admin.add_user_client_roles(user_id, management_uuid,
+                                    [{"id": available[n]["id"], "name": n} for n in to_add])
+        changed(f"{spec.client_id}: service account granted {', '.join(to_add)}")
+    if to_remove:
+        admin.remove_user_client_roles(user_id, management_uuid,
+                                       [{"id": available[n]["id"], "name": n} for n in to_remove])
+        changed(f"{spec.client_id}: service account narrowed, removed {', '.join(to_remove)}")
+    final = {r["name"] for r in admin.user_client_roles(user_id, management_uuid)}
+    if final != desired:
+        problem(f"{spec.client_id}: service account holds {sorted(final)}, expected {sorted(desired)}")
+    else:
+        ok(f"{spec.client_id}: service account holds exactly {sorted(final)}")
+
+    mapped = {r["name"] for r in admin.client_client_scope_mappings(uuid, management_uuid)}
+    add_scope = sorted(desired - mapped)
+    remove_scope = sorted(mapped - desired)
+    if add_scope:
+        admin.add_client_client_scope_mappings(
+            uuid, management_uuid, [{"id": available[n]["id"], "name": n} for n in add_scope])
+        changed(f"{spec.client_id}: scope mappings granted {', '.join(add_scope)}")
+    if remove_scope:
+        admin.remove_client_client_scope_mappings(
+            uuid, management_uuid, [{"id": available[n]["id"], "name": n} for n in remove_scope])
+        changed(f"{spec.client_id}: scope mappings removed {', '.join(remove_scope)}")
+
+    held_realm = {r["name"] for r in admin.user_realm_roles(user_id)} & set(REALM.roles)
+    if held_realm:
+        problem(f"{spec.client_id}: service account must hold no application role, holds "
+                f"{sorted(held_realm)}")
+
+
+def verify_service_account(admin: KeycloakAdmin, spec: ClientSpec) -> None:
+    """Mint a real service-account token and prove least privilege by behaviour."""
+    secret = os.environ.get(spec.secret_env or "", "")
+    if not secret:
+        problem(f"{spec.secret_env} is not set; cannot verify {spec.client_id}")
+        return
+    status, payload = admin.client_credentials_grant(spec.client_id, secret)
+    if status != 200 or not isinstance(payload, dict):
+        error_code = payload.get("error") if isinstance(payload, dict) else "unknown"
+        problem(f"{spec.client_id}: service-account token refused (HTTP {status}, {error_code})")
+        return
+    token = str(payload["access_token"])
+    can_list_users = admin.get_as(token, "/users?max=1")
+    can_list_clients = admin.get_as(token, "/clients?max=1")
+    if can_list_users != 200:
+        problem(f"{spec.client_id}: cannot list users (HTTP {can_list_users})")
+    elif can_list_clients != 403:
+        problem(f"{spec.client_id}: can read clients (HTTP {can_list_clients}); not least privilege")
+    else:
+        ok(f"{spec.client_id}: real token lists users (200) and is refused clients (403)")
 
 
 # ---------------------------------------------------------------------------
@@ -429,7 +556,7 @@ def verify_real_tokens(admin: KeycloakAdmin, password: str) -> None:
         problem("KEYCLOAK_TEST_CLIENT_SECRET is not set; cannot verify real tokens")
         return
 
-    privileged = {"land_officer", "district_admin", "national_admin"}
+    privileged = {"land_officer", "district_admin", "legal_finance_compliance", "national_admin"}
 
     for user in REALM.users:
         status, payload = admin.password_grant(
@@ -527,7 +654,9 @@ def main() -> int:
 
     log("--- clients ---")
     for spec in REALM.clients:
-        if spec.interactive:
+        if spec.service_account:
+            reconcile_service_account_client(admin, spec)
+        elif spec.interactive:
             reconcile_client_scopes(admin, spec)
             reconcile_role_scope_mappings(admin, spec, roles_by_name)
             # Before the secret: update_client writes back the representation it
@@ -548,6 +677,9 @@ def main() -> int:
 
     log("--- real token verification ---")
     verify_real_tokens(admin, demo_password)
+    for spec in REALM.clients:
+        if spec.service_account:
+            verify_service_account(admin, spec)
 
     print("", flush=True)
     log(f"changes applied: {len(changes_applied)}")

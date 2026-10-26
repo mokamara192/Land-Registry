@@ -21,14 +21,19 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.context import ScopeSet, scope_sql
+
 #: Advisory lock key shared with the `sl_parcels_no_interior_overlap` trigger.
 PARCEL_SPATIAL_LOCK = "sl_dlrbvp.parcels.spatial"
 
 #: Sort keys the review queue accepts (also enforced by the router schema).
 QUEUE_SORT_KEYS: frozenset[str] = frozenset({"submittedAt", "updatedAt"})
 
+# PR2-M1: the caller's jurisdiction is part of the query, never a post-filter.
+_QUEUE_SCOPE = scope_sql("a.district_id", "a.community_id", "c.administrative_area_id")
+
 _QUEUE_COUNT_SQL = text(
-    """
+    f"""
     SELECT count(*)
       FROM registration_applications a
       LEFT JOIN districts d ON d.id = a.district_id
@@ -38,11 +43,12 @@ _QUEUE_COUNT_SQL = text(
        AND (CAST(:community AS text) IS NULL OR c.code = CAST(:community AS text))
        AND (CAST(:reference AS text) IS NULL
             OR a.reference_no LIKE CAST(:reference AS text) || '%')
-    """
+       AND {_QUEUE_SCOPE}
+    """  # noqa: S608 - _QUEUE_SCOPE is a constant fragment; values are bound
 )
 
 _QUEUE_PAGE_SQL = text(
-    """
+    f"""
     SELECT a.id, a.reference_no, a.status, a.version, d.code AS district_code,
            c.code AS community_code, a.submitted_at, a.updated_at,
            (SELECT count(*) FROM surveys s WHERE s.registration_application_id = a.id)
@@ -62,6 +68,7 @@ _QUEUE_PAGE_SQL = text(
        AND (CAST(:community AS text) IS NULL OR c.code = CAST(:community AS text))
        AND (CAST(:reference AS text) IS NULL
             OR a.reference_no LIKE CAST(:reference AS text) || '%')
+       AND {_QUEUE_SCOPE}
      ORDER BY
            CASE WHEN CAST(:sort AS text) = 'submittedAt' AND CAST(:descending AS boolean)
                 THEN a.submitted_at END DESC NULLS LAST,
@@ -73,7 +80,7 @@ _QUEUE_PAGE_SQL = text(
                 THEN a.updated_at END ASC NULLS LAST,
            a.id
      LIMIT :limit OFFSET :offset
-    """
+    """  # noqa: S608 - _QUEUE_SCOPE is a constant fragment; values are bound
 )
 
 
@@ -298,6 +305,7 @@ async def review_queue(
     descending: bool,
     page: int,
     page_size: int,
+    scope: ScopeSet,
 ) -> tuple[list[QueueRow], int]:
     if sort not in QUEUE_SORT_KEYS:
         raise ValueError(f"unsupported queue sort: {sort}")
@@ -310,6 +318,7 @@ async def review_queue(
         "reference": reference_prefix,
         "sort": sort,
         "descending": descending,
+        **scope.sql_params(),
     }
     total = (await session.execute(_QUEUE_COUNT_SQL, params)).scalar_one()
     rows = await session.execute(

@@ -61,6 +61,8 @@ $secretKeys = @(
     'KEYCLOAK_ADMIN_PASSWORD',
     'KEYCLOAK_WEB_CLIENT_SECRET',
     'KEYCLOAK_TEST_CLIENT_SECRET',
+    # PR2-M1 identity-administration service account (server-side only)
+    'KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET',
     'KEYCLOAK_DEMO_USER_PASSWORD',
     'WEB_SESSION_SECRET',
     'S3_SECRET_KEY',

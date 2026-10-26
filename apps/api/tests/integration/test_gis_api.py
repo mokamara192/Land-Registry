@@ -504,17 +504,21 @@ class TestSurveys:
         auth_header,
         created_parcel: dict[str, Any],  # type: ignore[no-untyped-def]
     ) -> None:
+        # PR2-M1: the assignee must be an eligible surveyor (an active surveyor
+        # membership covering the parcel), so the "other" surveyor is surveyor.wau,
+        # not an arbitrary subject.
+        other = client.get("/api/v1/me", headers=auth_header("surveyor_wau")).json()["subject"]
         assigned = client.post(
             "/api/v1/surveys",
             json={
                 "parcelId": created_parcel["body"]["parcel"]["id"],
                 "surveyPurpose": "VERIFICATION",
-                "assignedSurveyorSubject": "00000000-not-the-test-surveyor",
+                "assignedSurveyorSubject": other,
                 "captureMethod": "GNSS_HANDHELD",
             },
             headers=auth_header("land_officer"),
         )
-        assert assigned.status_code == 201
+        assert assigned.status_code == 201, assigned.text
         survey_id = assigned.json()["id"]
         _, path, body = M3_ENDPOINTS[7]
         refused = client.post(

@@ -14,14 +14,15 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routers.gis import _report
 from app.api.v1.routers.surveys import _point
+from app.authz.guards import permission_guard
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
-from app.core.security import AuthorizationError, CurrentPrincipal, Principal
+from app.core.security import Principal
 from app.db.session import get_session
 from app.repositories import applications as app_repo
 from app.repositories import audit as audit_repo
@@ -55,8 +56,8 @@ from app.schemas.review import (
     SurveyReviewDetailResponse,
     SurveyReviewRecordResponse,
 )
-from app.services import audit, review
-from app.services.authorization import Capability, capabilities_for
+from app.services import review
+from app.services.authorization import Capability
 from app.services.workflow import (
     REGISTRATION_REJECTABLE_STATUSES,
     REVIEW_QUEUE_STATUSES,
@@ -79,53 +80,22 @@ APPROVAL_CAPABILITIES = (
 )
 
 
-def _path_resource_id(request: Request) -> UUID | None:
-    for value in request.path_params.values():
-        try:
-            return UUID(str(value))
-        except ValueError:
-            continue
-    return None
-
-
 def officer_capability(
-    action: str, resource_type: str, *required: Capability, all_of: bool = False
+    action: str,
+    resource_type: str,
+    *required: Capability,
+    all_of: bool = False,
+    national_only: bool = False,
 ) -> Any:
-    """Capability guard that records every denial in the audit trail."""
-    allowed = frozenset(c.value for c in required)
+    """Audited permission + jurisdiction guard (PR2-M1; see `app.authz.guards`).
 
-    async def _guard(
-        request: Request, principal: CurrentPrincipal, session: SessionDependency
-    ) -> Principal:
-        held = {c.value for c in capabilities_for(principal.roles)}
-        permitted = allowed <= held if all_of else not held.isdisjoint(allowed)
-        if not permitted:
-            logger.warning(
-                "authorization_denied",
-                path=request.url.path,
-                method=request.method,
-                subject=principal.subject,
-                required_capabilities=sorted(allowed),
-            )
-            resource_id = _path_resource_id(request)
-            await audit.record_outside(
-                session,
-                principal,
-                action,
-                "DENIED",
-                resource_type,
-                resource_id,
-                # No FK: a guessed id is recorded as-is, never resolved or echoed.
-                resource_id if resource_type == "APPLICATION" else None,
-                {"requiredCapabilities": sorted(allowed), "method": request.method},
-            )
-            raise AuthorizationError(
-                "Your role does not permit this action.",
-                details={"requiredCapabilities": sorted(allowed)},
-            )
-        return principal
-
-    return _guard
+    Kept under its PR1 name because the blockchain, certificate and transfer routers
+    import it. The resource addressed by the first path UUID must lie inside the scope
+    of the permission; every refusal is written to `audit_events`.
+    """
+    return permission_guard(
+        action, resource_type, *required, all_of=all_of, national_only=national_only
+    )
 
 
 QueueReader = Annotated[
@@ -216,7 +186,7 @@ def _f(value: Decimal | float | None) -> float | None:
 
 
 def _held(principal: Principal) -> set[str]:
-    return {c.value for c in capabilities_for(principal.roles)}
+    return set(principal.permissions)
 
 
 def _application_actions(principal: Principal, status: str) -> list[str]:
@@ -377,7 +347,7 @@ def _snapshot(a: app_repo.ApplicationRow) -> ApplicantSnapshotResponse:
     responses=_AUTH_RESPONSES,
 )
 async def review_queue(
-    _principal: QueueReader,
+    principal: QueueReader,
     session: SessionDependency,
     status: Annotated[list[ReviewStatus] | None, Query()] = None,
     district_code: Annotated[
@@ -402,6 +372,8 @@ async def review_queue(
         descending=order == "desc",
         page=page,
         page_size=page_size,
+        # PR2-M1: only cases inside the caller's jurisdiction are listed or counted.
+        scope=principal.authz.scope_for(Capability.APPLICATION_REVIEW),
     )
     return QueueResponse(
         items=[

@@ -366,6 +366,85 @@ def check_page(report: Report, label: str, response: Response) -> None:
     report.check(f"{label}: no structural accessibility problem", not problems, "; ".join(problems))
 
 
+#: Officer listing pages. The default transfer queue lists only open transfers, so the
+#: decided ones are listed through the status filter; together they reach every kind.
+OFFICER_LISTING_PAGES: tuple[str, ...] = (
+    "/officer",
+    "/officer/queue",
+    "/officer/transfers",
+)
+_DISCOVERY_PAGES: tuple[str, ...] = (
+    "/officer",
+    "/officer/queue",
+    "/officer/transfers",
+    "/officer/transfers?status=APPROVED",
+    "/officer/transfers?status=REJECTED",
+)
+NATIONAL_PAGES: tuple[str, ...] = (
+    "/admin",
+    "/admin/blockchain",
+    "/access/users",
+    "/access/organizations",
+)
+COMPLIANCE_PAGES: tuple[str, ...] = (
+    "/compliance",
+    "/compliance/audit",
+    "/compliance/reports",
+)
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+#: How many application detail pages may be opened to find survey and parcel links.
+_APPLICATION_SCAN_LIMIT = 40
+
+
+def _links(body: str, kind: str) -> list[str]:
+    """Distinct `/officer/<kind>/<uuid>` links in document order."""
+    return list(dict.fromkeys(re.findall(rf'href="(/officer/{kind}/{_UUID})"', body)))
+
+
+def discover_officer_detail_pages(session: Session, web: str) -> list[tuple[str, str | None]]:
+    """One detail page of every kind, chosen deterministically.
+
+    PR1-M10 took the first link found on each listing, so the pages checked depended
+    on listing order and data, and after the PR1 UI redesign survey and parcel pages
+    silently dropped out. Here every kind is always attempted: applications and
+    transfers come from the listings (document order), surveys and parcels from the
+    first applications that carry them, certificates from the parcel page, then from
+    transfer pages. A kind that cannot be found is reported, not skipped.
+    """
+    listing = "".join(session.request(f"{web}{p}").body for p in _DISCOVERY_PAGES)
+    applications = _links(listing, "applications")
+    transfers = _links(listing, "transfers")
+    found: dict[str, str | None] = {"surveys": None, "parcels": None, "certificates": None}
+    for path in applications[:_APPLICATION_SCAN_LIMIT]:
+        body = session.request(f"{web}{path}").body
+        for kind in ("surveys", "parcels"):
+            if found[kind] is None:
+                hits = _links(body, kind)
+                found[kind] = hits[0] if hits else None
+        if found["surveys"] and found["parcels"]:
+            break
+    sources = ([found["parcels"]] if found["parcels"] else []) + transfers[:20]
+    for path in sources:
+        hits = _links(session.request(f"{web}{path}").body, "certificates")
+        if hits:
+            found["certificates"] = hits[0]
+            break
+    return [
+        ("/officer/applications/<id>", applications[0] if applications else None),
+        ("/officer/transfers/<id>", transfers[0] if transfers else None),
+        ("/officer/surveys/<id>", found["surveys"]),
+        ("/officer/parcels/<id>", found["parcels"]),
+        ("/officer/certificates/<id>", found["certificates"]),
+    ]
+
+
+def discover_access_detail_pages(session: Session, web: str) -> list[str]:
+    """The first user detail page listed in the access directory, if any."""
+    body = session.request(f"{web}/access/users").body
+    hits = list(dict.fromkeys(re.findall(rf'href="(/access/users/{_UUID})"', body)))
+    return hits[:1]
+
+
 def run_a11y(report: Report, web: str, public_id: str | None, number: str | None) -> None:
     heading("Accessibility (automated static checks): public pages")
     anon = Session()
@@ -388,30 +467,28 @@ def run_a11y(report: Report, web: str, public_id: str | None, number: str | None
         report.check("sign in through the real OIDC flow", False, str(exc))
         return
     report.check("officer and national administrator signed in through the real OIDC flow", True)
-    visited: set[str] = set()
-    queue_pages = ["/officer", "/officer/queue", "/officer/transfers"]
-    for path in queue_pages:
-        r = officer.request(f"{web}{path}")
-        check_page(report, path, r)
-        visited.add(path)
-        # One detail page of each kind, discovered from the listings.
-        for pattern in (r'href="(/officer/applications/[0-9a-f-]{36})"',
-                        r'href="(/officer/transfers/[0-9a-f-]{36})"'):
-            found = re.search(pattern, r.body)
-            if found and found.group(1) not in visited:
-                visited.add(found.group(1))
-                detail = officer.request(f"{web}{found.group(1)}")
-                check_page(report, found.group(1).rsplit("/", 1)[0] + "/<id>", detail)
-                for inner in (r'href="(/officer/surveys/[0-9a-f-]{36})"',
-                              r'href="(/officer/parcels/[0-9a-f-]{36})"',
-                              r'href="(/officer/certificates/[0-9a-f-]{36})"'):
-                    hit = re.search(inner, detail.body)
-                    if hit and hit.group(1).rsplit("/", 1)[0] not in visited:
-                        visited.add(hit.group(1).rsplit("/", 1)[0])
-                        check_page(report, hit.group(1).rsplit("/", 1)[0] + "/<id>",
-                                   officer.request(f"{web}{hit.group(1)}"))
-    for path in ("/admin", "/admin/blockchain"):
+    for path in OFFICER_LISTING_PAGES:
+        check_page(report, path, officer.request(f"{web}{path}"))
+    for label, path in discover_officer_detail_pages(officer, web):
+        if path is None:
+            # Deterministic coverage (PR2-M1): every detail-page kind must be checked.
+            # A kind that cannot be reached is a failure, never a silent skip.
+            report.check(f"{label}: a detail page is reachable for the check", False,
+                         "no link of this kind was found in the officer listings")
+        else:
+            check_page(report, label, officer.request(f"{web}{path}"))
+    for path in NATIONAL_PAGES:
         check_page(report, path, national.request(f"{web}{path}"))
+    for path in discover_access_detail_pages(national, web):
+        check_page(report, "/access/users/<id>", national.request(f"{web}{path}"))
+    try:
+        compliance = sign_in(web, "lfc.audit", password)
+    except RuntimeError as exc:
+        report.check("compliance officer signed in through the real OIDC flow", False, str(exc))
+        compliance = None
+    if compliance is not None:
+        for path in COMPLIANCE_PAGES:
+            check_page(report, path, compliance.request(f"{web}{path}"))
 
     heading("Accessibility: focus visibility in the stylesheet")
     css = (ROOT / "apps" / "web" / "src" / "app" / "globals.css").read_text(encoding="utf-8")

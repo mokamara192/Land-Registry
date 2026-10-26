@@ -13,7 +13,7 @@ import {
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { KeyValue, Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import { eligibilityProblemText } from '@/lib/certificates/outcomes';
 import type { ParcelCertificates } from '@/lib/certificates/types';
 import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
@@ -219,10 +219,7 @@ export default async function ParcelOwnershipPage({
   if (!isUuid(id)) {
     notFound();
   }
-  await requireAnyRole(
-    ['land_officer', 'district_admin', 'national_admin'],
-    `/officer/parcels/${id}`,
-  );
+  await requirePage('officerParcel', `/officer/parcels/${id}`);
   const query = await searchParams;
   const [result, ledger, certificates, transfers] = await Promise.all([
     authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),

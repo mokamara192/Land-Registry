@@ -6,7 +6,7 @@ import { StatusBadge, formatDateTime } from '@/components/officer/ui';
 import { EmptyState, KeyValue, Panel, StatTile } from '@/components/workspace/Panel';
 import { PageHeader } from '@/components/workspace/PageHeader';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
-import { requireAnyRole } from '@/lib/auth/guard';
+import { requirePage } from '@/lib/auth/guard';
 import { roleLabel } from '@/lib/auth/roles';
 import type { QueueResponse, ReviewStatus } from '@/lib/officer/types';
 import type { TransferQueue } from '@/lib/transfers/types';
@@ -58,14 +58,17 @@ const TILE_STATES: readonly {
 /**
  * Officer and district administrator overview.
  *
- * Guarded twice, deliberately. `requireAnyRole` gives a signed-out or
- * wrong-role visitor a sensible redirect; the scope call below is the actual
+ * Guarded twice, deliberately. `requirePage` gives a signed-out or
+ * unpermitted visitor a sensible redirect; the scope call below is the actual
  * authorisation check, and it would return 403 even if the guard were bypassed.
  * Every number on this page is a total returned by the API; none is computed or
  * estimated here.
  */
 export default async function OfficerPage() {
-  const session = await requireAnyRole(['land_officer', 'district_admin'], '/officer');
+  const session = await requirePage('officerOverview', '/officer');
+  const jurisdiction = [
+    ...new Set(session.memberships.flatMap((m) => m.scopes.map((s) => s.replace(/^DISTRICT:/, '')))),
+  ].sort();
   const countFor = (status: ReviewStatus) =>
     authenticatedFetch<QueueResponse>(
       `/api/v1/officer/review-queue?status=${status}&page=1&pageSize=1`,
@@ -92,8 +95,10 @@ export default async function OfficerPage() {
         intro={
           <>
             Signed in as <strong>{session.username}</strong> ·{' '}
-            {session.roles.map((r) => r.replace('_', ' ')).join(', ')}. Officer portal for
-            application review, survey decisions, registration and ownership transfers.
+            {session.roles.map((r) => r.replaceAll('_', ' ')).join(', ')}
+            {jurisdiction.length > 0 ? <> · jurisdiction {jurisdiction.join(', ')}</> : null}.
+            Officer portal for application review, survey decisions, registration and ownership
+            transfers. Lists and counts show only cases inside your jurisdiction.
           </>
         }
         actions={

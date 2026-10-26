@@ -9,18 +9,33 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-#: The five authenticated PR1 roles.
+#: The six authenticated roles (PR2-M1, ADR-0018).
 #:
 #: There is no `public` role, and there must never be one: Public is the absence
-#: of authentication, not a role. Inventing one to reach a count of six would
-#: make an unauthenticated visitor look like a privilege holder.
+#: of authentication, not a role. Job titles (registrar, cashier, auditor, QA
+#: surveyor) are permission grants held in PostgreSQL, never extra realm roles.
 APPLICATION_ROLES: tuple[str, ...] = (
     "citizen",
     "surveyor",
     "land_officer",
     "district_admin",
+    "legal_finance_compliance",
     "national_admin",
 )
+
+#: Descriptions used when the provisioner has to create a role the realm import
+#: did not (an existing realm is never re-imported).
+ROLE_DESCRIPTIONS: dict[str, str] = {
+    "legal_finance_compliance": (
+        "Legal / Finance / Compliance Officer (PR2). One role with modular permissions "
+        "granted per membership: legal, finance, valuation or audit/compliance."
+    ),
+}
+
+#: `realm-management` client roles held by the API's service account. Exactly these:
+#: view, search and manage users (enable/disable, realm-role mappings, logout).
+#: Nothing that touches clients, realm settings, roles or authorization.
+ADMIN_SERVICE_CLIENT_ROLES: tuple[str, ...] = ("view-users", "query-users", "manage-users")
 
 #: Built-in Keycloak client scopes that interactive clients must have as
 #: DEFAULT scopes.
@@ -55,6 +70,10 @@ class ClientSpec:
     #: Where the login theme's "Back to the portal" link points. None leaves the
     #: client's base URL unmanaged.
     base_url: str | None = None
+    #: PR2-M1: a confidential client that authenticates as itself (client
+    #: credentials) and holds `service_account_client_roles` of `realm-management`.
+    service_account: bool = False
+    service_account_client_roles: tuple[str, ...] = ()
 
 
 CLIENTS: tuple[ClientSpec, ...] = (
@@ -94,6 +113,18 @@ CLIENTS: tuple[ClientSpec, ...] = (
         permitted_realm_roles=APPLICATION_ROLES,
         description="PROTOTYPE ONLY: automated auth tests. Delete before any real deployment.",
     ),
+    ClientSpec(
+        client_id="sl-dlrbvp-admin-service",
+        interactive=False,
+        secret_env="KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET",
+        # Issues no user tokens: no browser flow, no password grant, no realm roles.
+        description=(
+            "PR2-M1 server-side user administration by the API (service account). "
+            "Never used by a browser or mobile client."
+        ),
+        service_account=True,
+        service_account_client_roles=ADMIN_SERVICE_CLIENT_ROLES,
+    ),
 )
 
 
@@ -101,8 +132,9 @@ CLIENTS: tuple[ClientSpec, ...] = (
 class UserSpec:
     """A synthetic test user.
 
-    These exist so PR1-M2 can be verified: every role must be shown to log in
-    and receive exactly its own permissions. The full demo dataset is PR1-M10.
+    These exist so every role can be shown to log in and receive exactly its own
+    realm role (PR1-M2), and so jurisdiction isolation can be proven with several
+    users per role across both seed districts (PR2-M1).
 
     Names are invented. `.invalid` is a reserved TLD (RFC 2606), so these
     addresses can never route anywhere.
@@ -128,6 +160,18 @@ USERS: tuple[UserSpec, ...] = (
     UserSpec("fatmata.officer", "Fatmata", "Koroma", ("land_officer",)),
     UserSpec("saidu.district", "Saidu", "Jalloh", ("district_admin",)),
     UserSpec("admin.national", "Nationa", "Admin", ("national_admin",)),
+    # PR2-M1 synthetic staff for jurisdiction, granular-permission and (later)
+    # maker-checker tests. Their memberships, scopes and grants are created by the
+    # API's identity seed (app.ops.identity_seed), not here.
+    UserSpec("officer.wau", "Abdul", "Kamara", ("land_officer",)),
+    UserSpec("registrar.wau", "Mariama", "Bah", ("land_officer",)),
+    UserSpec("officer.war", "Joseph", "Kargbo", ("land_officer",)),
+    UserSpec("district.war", "Hawa", "Fofanah", ("district_admin",)),
+    UserSpec("surveyor.wau", "Alimamy", "Conteh", ("surveyor",)),
+    UserSpec("surveyor.war", "Alusine", "Mansaray", ("surveyor",)),
+    UserSpec("lfc.audit", "Isatu", "Sankoh", ("legal_finance_compliance",)),
+    UserSpec("lfc.finance", "Foday", "Sesay", ("legal_finance_compliance",)),
+    UserSpec("admin.checker", "Checker", "Admin", ("national_admin",)),
     # Holds no application role, to prove that authentication alone grants
     # nothing. The default-roles composite includes `citizen`, so it has to be
     # stripped explicitly or this user would silently be a citizen and the

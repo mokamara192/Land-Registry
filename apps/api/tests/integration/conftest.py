@@ -30,6 +30,17 @@ ROLE_USERS: dict[str, str] = {
     "district_admin": "saidu.district",
     "national_admin": "admin.national",
     "no_roles": "noroles.test",
+    # PR2-M1 synthetic users (jurisdiction, maker-checker and LFC tests). Memberships,
+    # scopes and grants are seeded by `app.ops.identity_seed` (identity_fixtures.py).
+    "officer_wau": "officer.wau",
+    "registrar_wau": "registrar.wau",
+    "officer_war": "officer.war",
+    "district_war": "district.war",
+    "surveyor_wau": "surveyor.wau",
+    "surveyor_war": "surveyor.war",
+    "lfc_audit": "lfc.audit",
+    "lfc_finance": "lfc.finance",
+    "national_admin_checker": "admin.checker",
 }
 
 

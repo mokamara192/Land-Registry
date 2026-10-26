@@ -122,11 +122,13 @@ traced to prompt §63 (25-point definition of done) and §53 (final demonstratio
 
 | Milestone | Status |
 |---|---|
-| PR2-M0 Planning, requirements and baseline freeze | **Planning delivered — awaiting approval** (PR2-M0-COMPLETION.md) |
-| PR2-M1 … PR2-M12 | Not started |
+| PR2-M0 Planning, requirements and baseline freeze | **PR2-M0 — COMPLETE** (baseline `30aea09`, record `3008355`) |
+| PR2-M1 Identity, permissions and jurisdiction (S2-01, S2-02; closes PR1 S-12 user/role administration) | **Approved for baseline closure** (baseline SHA in PR2-M1-COMPLETION.md) |
+| PR2-M2 … PR2-M12 | Not started |
 
 ## 6. Scope change log
 
 | Date | Change | Approved by | Reason |
 |---|---|---|---|
-| 2026-10-26 | PR2 scope proposed at PR2-M0 | pending | Initial planning |
+| 2026-10-26 | PR2 scope proposed at PR2-M0 | user (PR2-M0 COMPLETE) | Initial planning |
+| 2026-10-26 | PR2-M1 delivered S2-01 and S2-02 with these boundaries: no Keycloak user creation from the API/portal (provisioner or self-registration only), no reference-data editing, no audit export (PR2-LIMITATIONS §3). The adjacent-parcel jurisdiction gap first recorded here was fixed before M1 approval | pending M1 approval | Kept M1 to identity, permissions and jurisdiction |

@@ -52,15 +52,29 @@ PENDING`, `IOS DEVICE VALIDATION PENDING`). Present the citizen and surveyor ste
 | `musa.surveyor`   | surveyor       | field survey                                          |
 | `fatmata.officer` | land_officer   | review, registration, certificates, transfer approval |
 | `saidu.district`  | district_admin | read-only administration (cannot decide)              |
-| `admin.national`  | national_admin | ledger dashboard, certificate revocation              |
+| `admin.national`  | national_admin | ledger dashboard, certificate revocation, access administration |
 | `noroles.test`    | none           | proves authentication alone grants nothing            |
+| `officer.wau`     | land_officer   | PR2-M1: WAU cases only; cannot approve (no grant)     |
+| `officer.war`     | land_officer   | PR2-M1: WAR cases only, with registrar grants         |
+| `district.war`    | district_admin | PR2-M1: WAR district; manages WAR surveyor/officer memberships |
+| `lfc.audit`       | legal_finance_compliance | PR2-M1: WAU audit trail and registry summary |
+| `lfc.finance`     | legal_finance_compliance | PR2-M1: finance grants only (workflows not built yet) |
+| `admin.checker`   | national_admin | PR2-M1: second administrator (administers `admin.national`) |
+
+PR2-M1 jurisdiction demo (synthetic): sign in as `officer.wau` and open a WAR case link
+directly — the portal shows the API's refusal (`outside_jurisdiction`) and the review
+queue lists WAU cases only. As `admin.national`, open **Users and memberships**, pick
+`lfc.finance`, grant `report:read` with a reason, then sign in as `lfc.finance`: the
+**Registry summary** opens at once; revoke it and it closes on the next page load. Every
+step appears in **Compliance → Audit trail**.
 
 Staff entry point: open http://localhost:3000 (public landing page) and choose
 **Staff sign in**. That goes straight to the SL-DLRBVP sign-in form: Keycloak's login
 page with the `sl-dlrbvp` theme, carrying the prototype banner and the placeholder
 authority label. Opening a protected page while signed out lands on the same form.
-`/sign-in` remains as the place where sign-in errors are reported. After sign-in the portal opens the workspace of the account's role (`/portal`
-forwards: `land_officer` and `district_admin` → `/officer`, `national_admin` → `/admin`;
+`/sign-in` remains as the place where sign-in errors are reported. After sign-in the portal opens the broadest workspace the account's current permissions open (`/portal`
+forwards: national administrators → `/admin`; land officers and district administrators → `/officer`;
+legal/finance/compliance → `/compliance`;
 citizens, surveyors and `noroles.test` → `/not-authorised`, because they use the mobile
 app). The header then shows the signed-in name, role, **My workspace** and **Sign out**.
 
@@ -68,10 +82,15 @@ Every staff page uses the same workspace frame: a side navigation that follows t
 a page header with breadcrumbs and status, and content panels. Detail pages keep the
 decision forms in a panel on the right.
 
-- Land officers and district administrators see **Overview**, **Review queue** and
-  **Ownership transfers**.
-- National administrators see **Overview**, **Ledger anchoring** and **Ownership
-  transfers**.
+- The navigation is built from the account's current permissions (PR2-M1), the same
+  list the page guards and the API use.
+- Land officers see **Overview**, **Review queue** and **Ownership transfers**; district
+  administrators see **Overview**, **Review queue**, **Users and memberships** and
+  **Compliance**.
+- National administrators see **Overview**, **Ledger anchoring**, **Ownership
+  transfers**, **Users and memberships**, **Organizations** and **Compliance**.
+- Legal/finance/compliance users see **Compliance** (overview, and the audit trail and
+  registry summary only when granted).
 - The overview counts are totals returned by the API.
 - A district administrator's overview states that approval decisions belong to a land
   officer. This follows the server's capabilities; the API enforces it.

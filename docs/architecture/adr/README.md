@@ -33,8 +33,8 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 | [0015](ADR-0015-fabric-gateway-adapter.md) | Internal Fabric Gateway adapter, chaincode-as-a-service and pinned Fabric stack | Accepted (Option A, with the PR1-M7 adapter boundaries) |
 | [0016](ADR-0016-prototype-certificates.md) | Prototype certificates: lifecycle, numbering, QR reference, ledger commitment and public verification | Accepted (PR1-M8, with the approved S-10 amendment) |
 | [0017](ADR-0017-ownership-transfer.md) | Prototype ownership transfer, history preservation and certificate supersession | Accepted (PR1-M9, with the approved S-11 narrowing) |
-| [0018](ADR-0018-pr2-authorization-model.md) | PR2 authorization model: six roles, permission catalogue and database-held grants | **Proposed** (PR2-M0; needed by PR2-M1) |
-| [0019](ADR-0019-organizations-and-jurisdiction-scoping.md) | Organizations, memberships and server-side jurisdiction scoping | **Proposed** (PR2-M0; needed by PR2-M1) |
+| [0018](ADR-0018-pr2-authorization-model.md) | PR2 authorization model: six roles, permission catalogue and database-held grants | **Accepted** (PR2-M1 start, with acceptance clarifications) |
+| [0019](ADR-0019-organizations-and-jurisdiction-scoping.md) | Organizations, memberships and server-side jurisdiction scoping | **Accepted** (PR2-M1 start, with acceptance clarifications) |
 | [0020](ADR-0020-parties-and-landholding-groups.md) | Parties, landholding groups and duplicate-party review | **Proposed** (PR2-M0; needed by PR2-M2, PR2-M9) |
 | [0021](ADR-0021-rights-interests-restrictions-register.md) | Rights, interests and restrictions register | **Proposed** (PR2-M0; needed by PR2-M2) |
 | [0022](ADR-0022-parcel-lifecycle-survey-qa-boundary-versions.md) | Parcel lifecycle, survey QA gate and parcel boundary versions | **Proposed** (PR2-M0; needed by PR2-M3) |
@@ -44,12 +44,13 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 | [0026](ADR-0026-document-management-v2.md) | Document management v2: case documents, verification records and sensitivity | **Proposed** (PR2-M0; needed by PR2-M4) |
 | [0027](ADR-0027-notifications-and-integration-gateway.md) | Notification engine and external integration gateway | **Proposed** (PR2-M0; needed by PR2-M4, PR2-M9) |
 | [0028](ADR-0028-blockchain-v2-and-verification-v2.md) | Blockchain v2 canonical events, verification v2 and authorized external verification | **Proposed** (PR2-M0; needed by PR2-M9, PR2-M10) |
-| [0029](ADR-0029-audit-v2-and-unified-timeline.md) | Audit v2 context and the unified parcel/case timeline | **Proposed** (PR2-M0; needed by PR2-M1, PR2-M4) |
+| [0029](ADR-0029-audit-v2-and-unified-timeline.md) | Audit v2 context and the unified parcel/case timeline | **Partially accepted** (PR2-M1: audit context columns, append-only rule, scoped audit read API); timeline and export still **Proposed** (PR2-M4, PR2-M8) |
 | [0030](ADR-0030-transfer-v2.md) | Transfer v2: recipient response, eligibility, payment and maker-checker | **Proposed** (PR2-M0; needed by PR2-M4, PR2-M7) |
 
-Proposed ADRs (0018–0030) are planning records from PR2-M0. None is implemented; each must
-be accepted before the milestone that needs it. Locked decisions in `AGENTS.md` §3 are
-unchanged until then.
+ADRs 0018–0030 are planning records from PR2-M0. ADR-0018, ADR-0019 and the PR2-M1 part
+of ADR-0029 were accepted at the start of PR2-M1; the others remain Proposed and must be
+accepted before the milestone that needs them. Locked decisions in `AGENTS.md` §3 are
+unchanged by them.
 
 ### Recorded limitations (not ADRs)
 

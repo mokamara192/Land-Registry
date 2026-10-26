@@ -211,14 +211,37 @@ Created by provisioning. All synthetic; the shared password is
 | `saidu.district` | `district_admin` | District administration |
 | `admin.national` | `national_admin` | National administration |
 | `noroles.test` | *(none)* | Proves authentication alone grants nothing |
+| `officer.wau` | `land_officer` | PR2-M1: WAU only, no approval grant |
+| `registrar.wau` | `land_officer` | PR2-M1: WAU, registrar grants (approve/register) |
+| `officer.war` | `land_officer` | PR2-M1: WAR, registrar grants |
+| `district.war` | `district_admin` | PR2-M1: WAR district administration |
+| `surveyor.wau` / `surveyor.war` | `surveyor` | PR2-M1: surveyor eligible in one district |
+| `lfc.audit` | `legal_finance_compliance` | PR2-M1: WAU, `audit:read`, `report:read`, `compliance:review` |
+| `lfc.finance` | `legal_finance_compliance` | PR2-M1: WAU, finance grants only |
+| `admin.checker` | `national_admin` | PR2-M1: second national administrator |
+
+PR2-M1: a staff role grants nothing until the user has an active membership with a
+jurisdiction scope. The compose one-shot `identity-seed` (`python -m
+app.ops.identity_seed`, after `keycloak-init`) creates the registry accounts,
+memberships, scopes and grants of the synthetic staff from
+`apps/api/app/db/identity_fixtures.py`. It is idempotent: a second run reports nothing
+created. Re-run it after re-provisioning Keycloak:
+
+```powershell
+docker compose --profile core run --rm --no-deps identity-seed
+```
+
+The provisioner needs `KEYCLOAK_ADMIN_SERVICE_CLIENT_SECRET` in `.env` (the API's
+server-side identity-administration client; generate a strong value, never reuse the
+placeholder).
 
 Officers and administrators start at http://localhost:3000 and choose **Staff sign in**,
 which goes straight to the username and password form. That form is Keycloak's own page,
 styled by the `sl-dlrbvp` login theme (`infrastructure/docker/keycloak/themes/`), so the
 portal never sees a password (ADR-0005). One sign-in serves every staff role; the
-portal then opens the role's workspace (`/officer` for land officers and district
-administrators, `/admin` for national administrators). Citizens and
-surveyors use the mobile app.
+portal then opens the broadest workspace the account's CURRENT permissions open
+(`/admin`, `/officer`, `/compliance` or `/access/users`). Citizens and surveyors use the
+mobile app.
 
 ### Rebuilding the realm
 
