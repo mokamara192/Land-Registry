@@ -2,7 +2,7 @@
 
 **Status:** Implemented and verified on the local stack; **approved for baseline closure**
 (2026-10-26). Not pushed. PR2-M2 not started and not authorised.
-**PR2-M1 baseline commit:** `PENDING-PR2-M1-BASELINE-SHA`
+**PR2-M1 baseline commit:** `d565d426b0f2a5845ac8b4a3f784f07602f06472`
 **Base (parent of the baseline):** `main` at `5f5adba0292482a864576d764b11b276cb3ceb21`
 (docs-only PR1 M10 SHA correction on top of the PR2-M0 record `3008355` / baseline
 `30aea09`).
