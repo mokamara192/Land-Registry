@@ -1,0 +1,132 @@
+# PR2-SCOPE — Authoritative scope for Prototype Release 2 (Final Prototype)
+
+**Status:** PROPOSED at PR2-M0 (2026-10-26). Becomes the baseline when PR2-M0 is approved.
+Changes after that require explicit approval and an entry in §6.
+**Requirements baseline:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`.
+**Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md). **Builds on:** PR1-RC1
+([PR1-SCOPE.md](PR1-SCOPE.md), [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md)).
+
+> **PROTOTYPE.** PR2 does not legally register land, does not issue legally binding Sierra
+> Leone titles, does not replace any authorised institution, makes no binding legal
+> determination and adjudicates no dispute. All data is synthetic. Certificates keep
+> **"PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE"** and **"SL-DLRBVP Prototype Registry
+> Authority"**. Every uncertain legal, cadastral, institutional or regulatory rule is
+> **LEGAL VALIDATION REQUIRED**.
+
+## 1. Principle
+
+PR2 is an extension of PR1, not a rewrite. Every PR1 capability, record, anchor, QR
+reference and certificate stays valid (§4). The locked stack is unchanged (AGENTS.md §3).
+
+## 2. In scope
+
+Priority per prompt §51: **P0** mandatory, **P1** if P0 is stable, **P2** only if P0 and
+P1 remain stable. Milestone = planned PR2 milestone (PR2-M0-PLANNING §12).
+
+### 2.1 P0 — mandatory final prototype
+
+| # | Capability | Requirement summary (prompt §) | Milestone | ADR |
+|---|---|---|---|---|
+| S2-01 | Six-role authorization | Six realm roles + public; permission catalogue; grants within role ceiling; SoD rules (§4–§11) | M1 | 0018 |
+| S2-02 | Organization and jurisdiction scoping | Users, organizations, memberships, scopes; server-side object, list, report and export filtering; cross-district denial (§12) | M1 | 0019 |
+| S2-03 | Enhanced citizen portal | Dashboard, timeline, notifications, rights, certificates, transfers (incl. incoming), corrections, complaints, objections, fees and receipts, group representation (§5, §36, §48) | M7 (built up from M2) | 0018 |
+| S2-04 | Survey QA | QA between field capture and registry review; return for correction; certification grant; SoD-2 (§6, §19) | M3 | 0022 |
+| S2-05 | Family/community landholding framework | Landholding classifications; groups, members, representatives (history), consent/acknowledgement evidence (§13–§14) | M2 | 0020 |
+| S2-06 | Rights/interests framework | General rights register with types, holders, status, dates, source, approval, history; PR1 ownership preserved (§15) | M2 | 0021 |
+| S2-07 | Public notice | Configurable notice per service type, generalised public details, objection window, effect on workflow (§20) | M5 | 0024 |
+| S2-08 | Objection and dispute management | Objections; dispute cases with parties, subjects, evidence, mediation/hearing events, decisions, referrals, closure, appeal placeholder (§21) | M5 | 0024 |
+| S2-09 | Restrictions | Court/administrative/dispute restrictions and encumbrance placeholders; apply, release (MC), expire; history (§15, §22) | M2 (record), M5 (blocking) | 0021, 0024 |
+| S2-10 | Transaction eligibility | Automatic checks before registration, transfer and rights transactions with a persisted PASS/FAIL/UNAVAILABLE result (§22) | M5 | 0024 |
+| S2-11 | Maker-checker | Configurable two-person approval for sensitive actions; payload-bound requests (§23) | M4 | 0023 |
+| S2-12 | Workflow engine and tasks | Central code-defined transitions with guards and effects; cases; tasks; SLA tracking (§24–§26) | M4 | 0023 |
+| S2-13 | Fee and payment framework | Assessment, invoice, payment attempt, confirmation, receipt, reconciliation; mock mobile money, bank reference, cashier, waiver; no card data (§27) | M6 | 0025 |
+| S2-14 | Stronger GIS | Officer cadastral workspace: national/district map, search, boundaries, layers, status overlays, neighbours, overlap, history, controlled GeoJSON export; CRS policy unchanged (§18) | M3 | 0022 |
+| S2-15 | Geometry versioning | Parcel boundary versions with reason, survey, approver, hashes, audit; no overwrite (§17) | M3 | 0022 |
+| S2-16 | Correction workflow | Clerical, boundary and rights-holder corrections with evidence, review, approval, new version, history kept (§31) | M3 (boundary), M4 | 0022, 0023 |
+| S2-17 | Improved transfers | Recipient confirmation, eligibility, restriction and dispute checks, payment check, maker-checker, notifications; PR1 whole-interest scope kept (§32) | M4, M7 | 0030 |
+| S2-18 | Dashboards | Citizen, surveyor, land officer, district, legal/finance/compliance (permission-driven widgets), national (§36) | M7, M8 | — |
+| S2-19 | Notifications | Event-driven in-app delivery; email-ready and SMS-ready channels as MOCK/DISABLED adapters; templates (§34) | M4 (outbox), M7 | 0027 |
+| S2-20 | Reporting | Listed reports with controlled CSV/PDF export, jurisdiction-filtered (§37) | M8 | 0029 |
+| S2-21 | Data quality | Data-quality rules and dashboard; no unexplained violation ignored (§38) | M8 | — |
+| S2-22 | Enhanced public verification | Verification v2 page and statuses; UNAVAILABLE ≠ INVALID; owner masked (§11, §45) | M10 | 0028 |
+| S2-23 | Complete audit history | Audit v2 context; unified parcel/case timeline; audit read API (§33, §47) | M1 (audit), M4 (timeline) | 0029 |
+| S2-24 | Document management and verification | Case documents, versions, sensitivity, access rules, verification records separate from originals (§29–§30) | M4 | 0026 |
+| S2-25 | Blockchain v2 | New hash-only canonical events where justified; chaincode 1.3.0 seq 4; PR1 anchors still verify (§44) | M10 | 0028 |
+
+S2-24 and S2-25 are not in the prompt's P0 list by name but are required by P0 items
+(document verification gates workflows; "complete audit history" and the M10 milestone
+need ledger events). Recorded as decision D-06.
+
+### 2.2 P1 — strongly recommended
+
+| # | Capability | Milestone | ADR |
+|---|---|---|---|
+| S2-30 | Valuation workflow (assessor-entered values, no formula) | M6 | 0025 |
+| S2-31 | Appointments and scheduling (survey, inspection, citizen, mediation, hearing, community meeting) | M7 | 0023 |
+| S2-32 | Legacy record digitization (scan → metadata → index → QA → link → verify → approve; never automatically authoritative) | M9 | 0023, 0026 |
+| S2-33 | Duplicate person/entity review (no auto-merge) | M9 | 0020 |
+| S2-34 | Risk/fraud indicators (LOW/MEDIUM/HIGH/CRITICAL, human review, never decides ownership) | M8 | — |
+| S2-35 | Advanced district analytics | M8 | — |
+| S2-36 | External integration gateway (REAL/SANDBOX/MOCK/DISABLED; MOCK never shown as live) | M9 | 0027 |
+| S2-37 | Authorized external verification (service-account clients, limited facts, no PII) | M9 | 0028 |
+
+### 2.3 P2 — enhancement only
+
+Deeper analytics, richer map exports, additional mock integrations, advanced performance
+dashboards, additional low-bandwidth enhancements. Not planned into any milestone; taken
+up only by explicit approval after M11.
+
+### 2.4 Cross-cutting (every milestone)
+
+Security (§46, §60 gates), audit (§47), low-bandwidth design (§49: pagination, compressed
+images, lazy map loading, retry queues, connection status), accessibility (§50, no WCAG
+claim), one shared React Native app with role-aware navigation (§48, ADR-0001/0011),
+backward compatibility (§55), non-destructive migrations (§54).
+
+## 3. Out of scope
+
+| Item | Status |
+|---|---|
+| Partial-share transfers, inheritance/succession, multiple sellers/buyers, subdivision/amalgamation workflows, mortgages/leases/easements as full lifecycles | **OUT OF PR2 / LEGAL VALIDATION REQUIRED** unless separately approved (prompt §32). Mortgage/lien and easement exist only as placeholder right types |
+| Real integrations (identity registry, courts, payment providers, SMS/e-mail providers, revenue, planning, environment, mining, agriculture) | MOCK or DISABLED adapters only |
+| Real money, card payments | Never |
+| Automated adjudication, automated ownership decisions from risk scores | Never |
+| Statutory durations, thresholds, formulas, taxes | Configurable synthetic values, **LEGAL VALIDATION REQUIRED** |
+| Kubernetes, HA, multi-region, production PKI/HSM, production Fabric topology | Out (locked) |
+| Production readiness, legal authority, government approval, national deployment readiness | Never claimed (prompt §64) |
+| Real personal data | Never |
+
+**Prohibited (unchanged from PR1):** Flutter or separate native apps, text coordinate
+storage, Ethereum/public chains, tokens/NFTs/cryptocurrency, simulated ledger responses,
+personal data on-chain, client-side overlap or validity logic, hard-coded secrets, real
+authority branding, unnecessary microservices, undocumented architecture changes.
+
+## 4. Backward-compatibility commitments
+
+PR1 data must remain valid after every PR2 migration:
+
+- registrations, ownership interests and ownership history unchanged in place;
+- transfers, certificates (numbers, QR references, PDFs and their SHA-256) unchanged;
+- every PR1 registration, certificate and transfer anchor verifies identically
+  (`app.ops.ledger_scan` 0 failing before and after each migration);
+- survey and application records keep their states; new states are additive;
+- migrations are incremental from `0012_m9_ownership_transfers`, preserve records, are
+  reversible where practical, and are tested on a seeded copy before the live database.
+
+## 5. Acceptance
+
+PR2 acceptance criteria AC2-01 … AC2-40: [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §14,
+traced to prompt §63 (25-point definition of done) and §53 (final demonstration).
+
+## 5a. Milestone status
+
+| Milestone | Status |
+|---|---|
+| PR2-M0 Planning, requirements and baseline freeze | **Planning delivered — awaiting approval** (PR2-M0-COMPLETION.md) |
+| PR2-M1 … PR2-M12 | Not started |
+
+## 6. Scope change log
+
+| Date | Change | Approved by | Reason |
+|---|---|---|---|
+| 2026-10-26 | PR2 scope proposed at PR2-M0 | pending | Initial planning |

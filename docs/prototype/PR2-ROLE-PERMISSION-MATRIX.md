@@ -1,0 +1,269 @@
+# PR2 role and permission matrix
+
+**Status:** PROPOSED at PR2-M0 (2026-10-26). Not implemented. Becomes binding when ADR-0018
+and ADR-0019 are accepted and PR2-M1 is approved.
+**Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §4–§12, §43.
+**Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §4–§5.
+
+> **PROTOTYPE.** Role names describe prototype responsibilities, not real Sierra Leone
+> job titles, mandates or delegations. Which office may legally approve, register, restrict
+> or revoke anything: **LEGAL VALIDATION REQUIRED**.
+
+## 1. Authorization model
+
+```
+User (Keycloak subject)
+  → Role            one of six realm roles, asserted by the token (ADR-0005)
+  → Permissions     role baseline + optional grants within the role ceiling (PostgreSQL)
+  → Organization    membership in a national registry, district land office, community body…
+  → Jurisdiction    NATIONAL | DISTRICT | ADMINISTRATIVE AREA (chiefdom/ward) | COMMUNITY
+  → Case            relationship to the resource (assigned, party, representative, owner)
+```
+
+A request is allowed only if **every** layer passes, evaluated server-side in the API
+service layer (ADR-0006). UI hiding is presentation only.
+
+| Layer | Source of truth | PR1 today |
+|---|---|---|
+| Role | Keycloak realm role in the verified token | Same (5 roles) |
+| Permission | Code-defined catalogue; role baseline in code; optional grants in PostgreSQL | Code-only `CAPABILITIES_BY_ROLE`; no per-user grants |
+| Organization | PostgreSQL `organizations`, `user_memberships` (new) | Absent; no `users` table |
+| Jurisdiction | PostgreSQL `membership_scopes` (new) over `districts`, `administrative_areas`, `communities` | Absent; `districtCode` is a filter, not a boundary |
+| Case relation | Resource columns and relation tables (applicant, assignee, party, representative) | Applicant, assigned surveyor, transfer requester/recipient |
+
+Rules:
+
+- **Six authenticated roles only.** Job titles (registrar, cashier, mediator, auditor, QA
+  surveyor) are permission grants, never new Keycloak roles.
+- **Role is a ceiling.** A grant outside the role's grantable set is refused at write time
+  and ignored at read time.
+- **Permission names** keep the PR1 `resource:action` syntax so existing code, tests and the
+  `application_events.actor_capability` history stay valid. The PR2 prompt's dotted names
+  map one to one (`dispute.read` → `dispute:read`).
+- **Naming collision resolved:** PR1 `survey:review` is the land officer's registry review of
+  a survey and keeps that meaning. The prompt's surveyor-side `survey.review` (technical QA)
+  becomes `survey:qa_review`; `survey.return_for_correction` → `survey:qa_return`;
+  `survey.certify` → `survey:certify`.
+- **No public role.** Public is the absence of authentication (as in PR1
+  `desired_state.py`).
+- **External institutions** verify through scoped API clients (service accounts), not a
+  seventh role (§6, ADR-0028).
+
+## 2. The six roles
+
+| # | Keycloak role (technical id) | Display name | PR1 origin | Change |
+|---|---|---|---|---|
+| 1 | `citizen` | Citizen / Landholder | `citizen` | Relationship-scoped rights widen (groups, disputes, payments, recipient response) |
+| 2 | `surveyor` | Surveyor | `surveyor` | Adds optional QA and certification grants |
+| 3 | `land_officer` | Land Officer / Registrar | `land_officer` | Approval powers become grants; jurisdiction-scoped |
+| 4 | `district_admin` | District / Community Officer | `district_admin` | **Re-scoped**: community verification added; strongly jurisdiction-scoped |
+| 5 | `legal_finance_compliance` | Legal / Finance / Compliance Officer | **new** | One role, modular grants (legal, finance, valuation, audit) |
+| 6 | `national_admin` | National / System Administrator | `national_admin` | Adds organization, jurisdiction, workflow, template, flag and integration administration |
+
+Decision D-01 (PR2-M0-PLANNING §16): technical ids `district_admin` and `national_admin`
+are kept, display names change. Renaming would invalidate PR1 tokens, tests and the
+`actor_roles` recorded in 2,589+ audit rows. The new role id `legal_finance_compliance`
+is proposed and needs approval.
+
+## 3. Matrix
+
+Legend:
+
+- **B** baseline: every user holding the role has it.
+- **G** grantable: given per membership by an administrator (audited); within the role ceiling.
+- **R** relationship-scoped: effective only for resources the user is a party to
+  (applicant, holder, representative, transfer party, dispute party, objector, payer).
+- **A** assignment-scoped: effective only for tasks or surveys assigned to the user.
+- **J** jurisdiction-scoped: effective only inside the membership's jurisdiction.
+- **N** national scope (membership scope `NATIONAL`).
+- **MC** subject to maker-checker when the policy for the action is enabled (ADR-0023).
+- **—** never.
+
+Columns: **CIT** citizen · **SUR** surveyor · **LO** land_officer · **DCO** district_admin
+(District/Community Officer) · **LFC** legal_finance_compliance · **NA** national_admin ·
+**PUB** unauthenticated public.
+
+### 3.1 Identity, profile, notifications
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `profile:manage_own` | B | B | B | B | B | B | — | new |
+| `notification:view_own` | B | B | B | B | B | B | — | new (PR1 table, no API) |
+| `appointment:book_own` | B·R | — | — | — | — | — | — | new |
+| `appointment:manage` | — | B·A | B·J | B·J | G·J | — | — | new |
+
+### 3.2 Applications, cases, documents
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `application:create` / `application:view_own` / `application:submit` | B·R | — | — | — | — | — | — | PR1 citizen |
+| `document:upload_own` | B·R | — | — | — | — | — | — | PR1 citizen |
+| `application:screen` / `application:return` | — | — | B·J | — | — | — | — | new |
+| `application:review` | — | — | B·J | B·J (view) | — | N (view) | — | PR1 LO + district_admin |
+| `application:recommend` | — | — | B·J | — | — | — | — | new |
+| `application:approve` / `parcel:register` / `ownership:register` | — | — | G·J·MC | — | — | — | — | PR1 LO baseline → grant (migrated, §5) |
+| `application:reject` | — | — | B·J | — | — | — | — | PR1 LO |
+| `case:view` | R (own) | A | B·J | B·J | G·J | N | — | new |
+| `case:assign` / `case:escalate` | — | — | G·J | B·J | — | N | — | PR1 declared, unused |
+| `timeline:view` | R (own, redacted) | A | B·J | B·J | G·J | N | — | new |
+| `document:view` (case evidence) | R (own) | A | B·J | B·J | G·J | N | — | PR1 per-surface checks |
+| `document:view_sensitive` | — | — | G·J | G·J | G·J | G·N | — | new |
+| `document:verify` | — | — | B·J | B·J (community evidence) | G·J | — | — | new |
+
+### 3.3 Surveys and GIS
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `survey:view_assigned` / `survey:capture` / `survey:sync` / `survey:submit` | — | B·A | — | — | — | — | — | PR1 surveyor |
+| `survey:appointment_view_own` | B·R | — | — | — | — | — | — | new |
+| `survey:qa_review` / `survey:qa_return` | — | G·J (never own capture) | — | — | — | — | — | new |
+| `survey:certify` | — | G·J (never own capture) | — | — | — | — | — | new |
+| `survey:assign` | — | — | B·J | B·J | — | — | — | PR1 LO + district_admin |
+| `survey:review` (registry review of a QA-approved survey) | — | — | B·J | — | — | — | — | PR1 LO |
+| `gis:map_view` | — | A | B·J | B·J | G·J | N | — | PR1 `district:map_view` |
+| `gis:export` (controlled GeoJSON/print) | — | — | G·J | G·J | — | G·N | — | new |
+| `parcel:view_own` | B·R | — | — | — | — | — | — | PR1 citizen |
+| `parcel:view` | — | A | B·J | B·J | G·J | N | limited public projection | new |
+| `parcel:boundary_correct` | — | — | G·J·MC | — | — | — | — | new |
+
+### 3.4 Landholding groups, rights, restrictions
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `group:act_as_representative` | B·R (active representative record only) | — | — | — | — | — | — | new |
+| `group:manage` (register group, members, representatives) | — | — | B·J | B·J | — | — | — | new |
+| `community:verify` (local claim verification, meeting evidence, comments) | — | — | — | B·J | — | — | — | new |
+| `right:view_own` | B·R | — | — | — | — | — | — | new |
+| `right:view` | — | — | B·J | B·J | G·J | N | flag only (§3.9) | new |
+| `right:register` / `right:end` | — | — | G·J·MC | — | — | — | — | generalises PR1 `ownership:register` |
+| `restriction:view` | — | — | B·J | B·J | G·J | N | existence flag only | new |
+| `restriction:apply` | — | — | G·J·MC | — | G·J (`restriction:manage`) | — | — | new |
+| `restriction:release` | — | — | — | — | G·J·MC (`restriction:manage`) | — | — | new |
+
+### 3.5 Transfers, certificates, corrections
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `transfer:request` | B·R | — | — | — | — | — | — | PR1 citizen |
+| `transfer:respond` (accept/decline as recipient) | B·R | — | — | — | — | — | — | new |
+| `transfer:review` / `transfer:recommend` | — | — | B·J | — | — | — | — | PR1 `transfer:review` |
+| `transfer:approve` | — | — | G·J·MC | — | — | — | — | PR1 LO baseline → grant (migrated) |
+| `certificate:view_own` | B·R | — | — | — | — | — | — | PR1 citizen |
+| `certificate:verify` | B | B | B | B | B | B | public endpoints | PR1 |
+| `certificate:view` | — | — | B·J | B·J | G·J | N | — | PR1 |
+| `certificate:issue` | — | — | B·J | — | — | — | — | PR1 LO |
+| `certificate:reissue` | — | — | G·J·MC | — | — | — | — | new |
+| `certificate:revoke` | — | — | — | — | — | B·N·MC | — | PR1 NA only |
+| `correction:request` | B·R | — | B·J | B·J | — | — | — | new |
+| `correction:review` | — | — | B·J | — | — | — | — | new |
+| `correction:approve` | — | — | G·J·MC | — | — | — | — | new |
+
+### 3.6 Public notice, objections, disputes
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `notice:view` (published notices, generalised parcel details) | B | B | B | B | B | B | public endpoint where approved | new |
+| `notice:initiate` / `notice:manage` | — | — | B·J | — | — | — | — | new |
+| `objection:submit` | B (authenticated) | — | — | — | — | — | **D-07** | new |
+| `objection:review` | — | — | B·J | B·J (local) | G·J | — | — | new |
+| `complaint:submit` / `dispute:submit_evidence` | B·R | — | — | — | — | — | — | new |
+| `dispute:read` | R (own, redacted) | — | B·J | B·J (statistics + local) | G·J | N (statistics) | — | new |
+| `dispute:manage` (open, assign mediator, record mediation, decisions, referral, close) | — | — | — | — | G·J | — | — | new |
+
+### 3.7 Workflow, tasks, maker-checker
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `task:view_own` | — | B | B | B | B | B | — | new |
+| `task:view_jurisdiction` / `sla:view` | — | — | G·J | B·J | G·J | N | — | PR1 `district:caseload_manage` (declared, unused) |
+| `task:assign` | — | — | G·J | B·J | — | — | — | PR1 `case:assign` (declared, unused) |
+| `officer:activity_view` | — | — | — | B·J | G·J (compliance) | N | — | PR1 declared, unused |
+| Checker of an MC action | — | — | holds the action's permission, scope covers the case, ≠ maker | | | | — | new |
+
+### 3.8 Fees, payments, valuation
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `fee:view_own` / `payment:view_own` / `receipt:view_own` / `payment:pay_own` | B·R | — | — | — | — | — | — | new |
+| `payment:view` (case payment state) | — | — | B·J | B·J | G·J | N | — | new |
+| `fee:assess` / `payment:verify` / `receipt:manage` / `payment:reconcile` | — | — | — | — | G·J | — | — | new |
+| `fee:waive` | — | — | — | — | G·J·MC | — | — | new |
+| `fee_schedule:manage` | — | — | — | — | — | B·N·MC | — | new |
+| `valuation:request` | B·R | — | B·J | — | — | — | — | new |
+| `valuation:manage` | — | — | — | — | G·J | — | — | new |
+
+### 3.9 Audit, compliance, reporting, data quality
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `audit:view_district` | — | — | — | B·J | G·J (`audit:read`) | — | — | PR1 declared, unused |
+| `audit:view_national` | — | — | — | — | G·N (`audit:read`) | B·N | — | PR1 declared, unused |
+| `compliance:review` / `integrity:review` | — | — | — | — | G·J | B·N | — | new |
+| `report:view_district` | — | — | G·J | B·J | G·J (`reports:read`) | — | — | PR1 `district:report_view` |
+| `report:view_national` | — | — | — | — | G·N | B·N | — | PR1 |
+| `report:export` (CSV/PDF) | — | — | — | G·J | G·J | B·N | — | new |
+| `investigation:export` | — | — | — | — | G·J·MC | — | — | new |
+| `data_quality:view` / `risk:review` | — | — | G·J | B·J | G·J | B·N | — | new |
+
+### 3.10 Legacy records, duplicates, integrations
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `legacy:digitize` | — | — | G·J | G·J | — | — | — | new |
+| `legacy:review` / `legacy:approve` | — | — | G·J·MC | — | — | — | — | new |
+| `party:duplicate_review` | — | — | G·J | — | — | G·N | — | new |
+| `integration:view` | — | — | — | — | — | B·N | — | new |
+| `integration:manage` (mode REAL/SANDBOX/MOCK/DISABLED) | — | — | — | — | — | B·N·MC | — | new |
+
+### 3.11 Administration and system
+
+| Permission | CIT | SUR | LO | DCO | LFC | NA | PUB | PR1 |
+|---|---|---|---|---|---|---|---|---|
+| `user:manage` / `role:manage` (memberships, grants) | — | — | — | — | — | B·N (never own membership) | — | PR1 declared, unused |
+| `organization:manage` / `jurisdiction:manage` | — | — | — | — | — | B·N | — | new |
+| `district:manage` / `reference_data:manage` | — | — | — | G·J (district reference data) | — | B·N | — | PR1 NA |
+| `workflow_config:manage` / `notification_template:manage` / `feature_flag:manage` | — | — | — | — | — | B·N·MC | — | new |
+| `record:view_national` | — | — | — | — | G·N | B·N | — | PR1 NA |
+| `system:health_view` | — | — | — | — | — | B·N | — | new (PR1 page uses role) |
+| `blockchain:status_view` / `blockchain:verify` | — | — | B·J | B·J | G·J | B·N | public verification only | PR1 |
+| `blockchain:anchor_request` | — | — | B·J | — | — | B·N | — | PR1 |
+| `blockchain:tx_view` | — | — | — | — | G·N | B·N | — | PR1 NA |
+
+**Not granted to anyone, by design:** direct edit of a registered parcel, a right, an
+ownership interest, a certificate, a ledger record or an audit row. Changes go through the
+correction, rights, boundary or revocation workflows (prompt §10, §31). The PR1 database
+guards that already forbid this remain in force.
+
+## 4. Separation-of-duties rules (server-enforced)
+
+| Rule | Statement | PR1 basis |
+|---|---|---|
+| SoD-1 | The checker of a maker-checker action is never its maker | new |
+| SoD-2 | The surveyor who captured a survey revision cannot QA-review or certify it | new |
+| SoD-3 | A staff user who is a party to a case (applicant, holder, transfer party, dispute party, representative) cannot decide, approve, check or QA it | Extends `services/review.py:155-170` |
+| SoD-4 | No user can create, widen or extend their own membership, scope or grant | new |
+| SoD-5 | A grant outside the role ceiling is refused | new |
+| SoD-6 | Restriction release requires a different user from the one who applied it, when its policy is enabled | new |
+| SoD-7 | A national administrator has no permission that edits authoritative land records directly | PR1 database guards |
+
+Linking a staff user to a `persons` row for SoD-3 uses `user_accounts.person_id` (synthetic
+data only). Where no link exists, the PR1 subject comparison still applies.
+
+## 5. Migration of PR1 capabilities
+
+| PR1 behaviour | PR2 effect | Backward-compatibility rule |
+|---|---|---|
+| `land_officer` holds approve/register/transfer-approve as baseline | Becomes grantable | Migration grants them to every existing `land_officer` membership, so the PR1 demo officer keeps working |
+| `district_admin` views but does not decide (PR1 M6 decision) | Unchanged for decisions; gains community verification and scoped task assignment | — |
+| No district scoping | Every staff membership gets an explicit scope | Seeded staff memberships: PR1 officer → `WAU`+`WAR` district scopes (both seed districts), so PR1 scenarios still pass; cross-district tests use new single-district users (plan §5, risk R-16) |
+| `national_admin` holds `certificate:revoke` | Unchanged; maker-checker optional | Policy disabled by default so PR1 revocation tests still pass |
+| Capability checks scattered between routers and services | One `authorize(principal, permission, resource)` entry point | Existing `require_capability` stays as the coarse gate |
+
+## 6. Authorized external verification (no seventh role)
+
+Institutions verify limited facts through a confidential **service-account client** in
+Keycloak (client-credentials grant), one per synthetic institution, carrying a client scope
+such as `external-verify`. The API maps the client to an `integration_clients` row that
+lists the facts it may query: certificate validity, parcel registration state, restriction
+existence, integrity match. Responses use the public projection rules (ADR-0010) plus only
+the approved extra facts; no PII. Rate-limited and audited per client. Details: ADR-0028.

@@ -1,0 +1,270 @@
+# PR2 workflow catalogue
+
+**Status:** PROPOSED at PR2-M0 (2026-10-26). Not implemented. Each workflow becomes binding
+in the milestone that implements it, after its ADR is accepted.
+**Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §16–§35.
+**Engine design:** ADR-0023. **Permissions:** [PR2-ROLE-PERMISSION-MATRIX.md](PR2-ROLE-PERMISSION-MATRIX.md).
+
+> **PROTOTYPE.** State names, durations, consent rules and approval levels below are
+> prototype workflow design. Statutory process, notice periods, approval thresholds and
+> the legal effect of any state: **LEGAL VALIDATION REQUIRED**. Durations and thresholds
+> are configurable values, never hard-coded statutory facts.
+
+## 1. How workflows are defined
+
+Every workflow is a versioned, code-defined state machine in one place, `app/workflow/`
+(ADR-0023). The PR1 matrices move there; the PostgreSQL guard triggers stay as defence in
+depth, so a bug in the service layer still cannot produce an illegal transition.
+
+Each transition declares:
+
+| Field | Meaning |
+|---|---|
+| `from` / `to` | States |
+| `roles` / `permission` | Role ceiling and the permission the actor needs (matrix §3) |
+| `scope` | Relationship, assignment or jurisdiction rule (matrix §1) |
+| `requires_documents` | Document types that must be `VERIFIED` (configurable per service type) |
+| `requires_checks` | Eligibility checks that must pass (§12) |
+| `requires_payment` | Fee items that must be `PAID` or `WAIVED` (configurable) |
+| `requires_survey` | Survey state, e.g. `QA_APPROVED` |
+| `requires_clear_objections` | No open objection / dispute on the subject |
+| `maker_checker` | Policy key; when enabled the transition creates an approval request instead of executing |
+| `reason_required` | Free-text reason mandatory (stored off-chain, never on Fabric) |
+| `notifications` | Event codes emitted to the notification outbox |
+| `audit_action` | `audit_events.action` written in the same transaction |
+| `task_effects` | Tasks opened, completed or cancelled |
+| `sla_clock` | SLA clock started, paused or stopped |
+
+Configurable values (`workflow_settings`, versioned, audited, administrator-managed with
+maker-checker): maker-checker on/off per policy key, SLA durations, notice durations,
+required documents and fee items per service type. Code defines **which** rules exist; data
+sets **their values**.
+
+## 2. Catalogue
+
+| # | Workflow | Milestone | PR1 basis | ADR |
+|---|---|---|---|---|
+| W-01 | First registration (application → registered parcel and right) | M3, M4, M5, M6 | PR1 application + survey + review | 0022, 0023, 0024 |
+| W-02 | Survey field capture and QA | M3 | PR1 M5 survey | 0022 |
+| W-03 | Public notice and objections | M5 | — | 0024 |
+| W-04 | Dispute case | M5 | — | 0024 |
+| W-05 | Restriction lifecycle | M2 (record), M5 (blocking) | — | 0021, 0024 |
+| W-06 | Transfer v2 | M4 (maker-checker), M7 (recipient response) | PR1 M9 transfer | 0030 |
+| W-07 | Correction / rectification | M3 (boundary), M4 (clerical, rights-holder) | vocabulary only | 0022, 0023 |
+| W-08 | Landholding group registration and representation | M2 | — | 0020 |
+| W-09 | Fee, payment, receipt, reconciliation | M6 | — | 0025 |
+| W-10 | Valuation | M6 (P1) | — | 0025 |
+| W-11 | Certificate issue, reissue, revoke, supersede | M4 (maker-checker), M10 | PR1 M8/M9 | 0016, 0023, 0028 |
+| W-12 | Maker-checker approval request | M4 | — | 0023 |
+| W-13 | Task and SLA | M4 | — | 0023 |
+| W-14 | Document verification | M4 | — | 0026 |
+| W-15 | Legacy record digitization | M9 (P1) | — | 0023, 0026 |
+| W-16 | Duplicate person/entity review | M9 (P1) | — | 0020 |
+| W-17 | Appointment | M7 (P1) | — | 0023 |
+| W-18 | Membership, scope and grant administration | M1 | — | 0018, 0019 |
+
+## 3. W-01 First registration
+
+PR1 path (kept): `DRAFT ⇄ READY_FOR_SUBMISSION → SUBMITTED → UNDER_REVIEW →
+SURVEY_CORRECTION_REQUESTED / SURVEY_ACCEPTED → REGISTERED | REJECTED`.
+
+PR2 path (additive; new states in **bold**):
+
+```
+DRAFT ⇄ READY_FOR_SUBMISSION → SUBMITTED
+  → **SCREENING** → **RETURNED_INCOMPLETE** → (citizen resubmits) → SUBMITTED
+  → UNDER_REVIEW                        (survey assigned; W-02 runs)
+  → SURVEY_CORRECTION_REQUESTED ⇄ …
+  → SURVEY_ACCEPTED                     (registry review of a QA_APPROVED survey)
+  → **COMMUNITY_REVIEW**                (when the landholding type or policy requires it)
+  → **PUBLIC_NOTICE**                   (when the service type requires it; W-03)
+  → **REGISTRY_DECISION_PENDING**       (maker recommended; checker pending, W-12)
+  → REGISTERED | REJECTED
+```
+
+| Transition | Permission | Guards |
+|---|---|---|
+| SUBMITTED → SCREENING | `application:screen` | J |
+| SCREENING → RETURNED_INCOMPLETE | `application:return` | reason; notifies citizen |
+| SCREENING → UNDER_REVIEW | `application:screen` | required documents present; fee assessed (when configured) |
+| SURVEY_ACCEPTED → COMMUNITY_REVIEW | system (policy) | landholding type FAMILY/COMMUNITY or policy flag |
+| COMMUNITY_REVIEW → PUBLIC_NOTICE or REGISTRY_DECISION_PENDING | `community:verify` | DCO in scope; meeting evidence uploaded; outcome recorded |
+| SURVEY_ACCEPTED or COMMUNITY_REVIEW → PUBLIC_NOTICE | `notice:initiate` | notice configured for the service type |
+| SURVEY_ACCEPTED → REGISTRY_DECISION_PENDING | `application:recommend` | no community review or notice configured |
+| PUBLIC_NOTICE → REGISTRY_DECISION_PENDING | system at notice end | no open objection, or every objection decided |
+| → REGISTERED | `application:approve` + `parcel:register` + `ownership:register` | eligibility PASS; payment PAID/WAIVED when required; survey `QA_APPROVED` and registry-accepted; MC policy `registration.final` |
+| any non-terminal → REJECTED | `application:reject` | reason |
+
+Compatibility: every PR1 state keeps its meaning and its database guard. PR1 applications
+that are already `REGISTERED` or `REJECTED` are untouched. Open PR1 applications continue on
+the PR1 path unless an officer moves them; new states are only entered by new transitions.
+Approval and registration remain one transaction (PR1 M6 decision); maker-checker adds a
+pending request **before** that transaction, not a resting "approved" state.
+
+## 4. W-02 Survey field capture and QA
+
+```
+ASSIGNED → IN_PROGRESS → SUBMITTED_FOR_REVIEW
+  → **QA_IN_REVIEW** → **QA_RETURNED** → (new revision, PR1 successor rule) → …
+                     → **QA_APPROVED** [→ certified flag when `survey:certify`]
+  → ACCEPTED | REJECTED | CORRECTION_REQUESTED      (PR1 registry review, LO)
+```
+
+- **Field Capture → Survey QA → Registry Review → Authoritative Parcel** (prompt §6). A
+  survey cannot reach `ACCEPTED` without a `QA_APPROVED` QA record (server and trigger).
+- QA checks recorded per review: point count, self-intersection, area/perimeter
+  recomputation in EPSG:32628, overlap, accuracy metadata vs configured tolerance, evidence
+  completeness, adjacent-parcel analysis. Spatial checks reuse `app/gis/validation.py`.
+- SoD-2: the capturing surveyor cannot QA or certify the same revision.
+- PR1 surveys already `ACCEPTED` are grandfathered with `qa_basis = 'PR1_PRE_QA'` and are
+  shown as such; nothing is back-dated as QA-approved.
+
+## 5. W-03 Public notice and objections
+
+```
+Notice:    DRAFT → PUBLISHED → CLOSED → (EXTENDED → CLOSED) | WITHDRAWN
+Objection: SUBMITTED → UNDER_REVIEW → UPHELD | DISMISSED | REFERRED_TO_DISPUTE | WITHDRAWN
+```
+
+- Duration: `workflow_settings` value per service type. **LEGAL VALIDATION REQUIRED** — no
+  statutory period is assumed.
+- The published notice shows a generalised parcel description (community, approximate
+  area, notice reference); no owner name, coordinates or documents (ADR-0010 rules).
+- Effect: an open objection blocks `PUBLIC_NOTICE → REGISTRY_DECISION_PENDING`; an upheld
+  objection returns the application to UNDER_REVIEW or rejects it (officer choice, reason
+  required); `REFERRED_TO_DISPUTE` opens W-04.
+- Who may object (authenticated citizen only, or also unauthenticated public): decision D-07.
+
+## 6. W-04 Dispute case
+
+```
+OPENED → TRIAGED → (MEDIATION ⇄ HEARING_SCHEDULED) → DECISION_RECORDED
+       → (REFERRED_EXTERNALLY) → CLOSED  ;  any → WITHDRAWN (by complainant, before decision)
+```
+
+- Parties: complainant(s), respondent(s), affected parcels, affected rights.
+- Opening a dispute may apply a dispute restriction (W-05) that blocks selected
+  transactions; the restriction is released only through W-05.
+- Decisions are recorded prototype outcomes with uploaded decision documents; the system
+  never adjudicates (prompt §21). Appeal reference is a placeholder field.
+- Full history: append-only `dispute_events`.
+
+## 7. W-05 Restriction lifecycle
+
+```
+PROPOSED → ACTIVE → RELEASE_PENDING (MC) → RELEASED   ;   ACTIVE → EXPIRED (by date, job)
+```
+
+Each restriction records type (COURT, ADMINISTRATIVE, DISPUTE, MORTGAGE_LIEN placeholder,
+GOVERNMENT_NOTICE placeholder), basis document, the transaction kinds it blocks, effective
+and end dates. Released and expired restrictions remain in history.
+
+## 8. W-06 Transfer v2
+
+PR1 (kept): `SUBMITTED → UNDER_REVIEW → APPROVED | REJECTED`, `SUBMITTED → CANCELLED`.
+
+PR2 (additive):
+
+```
+SUBMITTED → **AWAITING_RECIPIENT** → **RECIPIENT_ACCEPTED** | **RECIPIENT_DECLINED**
+RECIPIENT_ACCEPTED → UNDER_REVIEW → **APPROVAL_PENDING** (MC) → APPROVED | REJECTED
+```
+
+Approval still runs the PR1 atomic close-and-open, transfer anchor, certificate
+supersession and replacement certificate (ADR-0017), and adds the eligibility evaluation
+(§12) and payment check. Partial shares, inheritance and multiple parties remain
+**OUT OF PR2 / LEGAL VALIDATION REQUIRED** unless separately approved. ADR-0030.
+
+## 9. W-07 Correction / rectification
+
+```
+REQUESTED → UNDER_REVIEW → APPROVAL_PENDING (MC) → APPLIED | REJECTED  ;  REQUESTED → WITHDRAWN
+```
+
+| Kind | Effect when APPLIED | Never |
+|---|---|---|
+| CLERICAL | New version of the descriptive field; previous value kept in history | Changes a holder, share or boundary |
+| BOUNDARY | New parcel boundary version from a QA-approved survey (ADR-0022) | Overwrites the previous geometry |
+| RIGHTS_HOLDER | Ends the incorrect right (`end_reason = CORRECTION`) and opens a corrected one | Is used for a change of ownership by agreement (that is a transfer) |
+
+A material ownership change requested as CLERICAL is refused by the service (prompt §31).
+Certificates affected by an applied correction are superseded and reissued through the
+PR1 pipeline.
+
+## 10. W-08 Landholding group
+
+```
+Group:          PROPOSED → COMMUNITY_VERIFIED → ACTIVE → INACTIVE
+Member:         ACTIVE → ENDED
+Representative: NOMINATED → ACKNOWLEDGED → ACTIVE → ENDED   (history kept)
+```
+
+Consent and acknowledgement records are evidence attachments with who/when/what; no
+statutory threshold is hard-coded (prompt §14). A citizen acts for a group only while an
+`ACTIVE` representative record exists.
+
+## 11. W-09 Fees and payments
+
+```
+Assessment: DRAFT → ISSUED (invoice reference) → PAID | PARTIALLY_PAID | WAIVED | CANCELLED
+Attempt:    INITIATED → PENDING → CONFIRMED | FAILED | EXPIRED
+Receipt:    ISSUED (immutable; reversal is a separate record)
+Reconciliation run: OPEN → MATCHED | EXCEPTIONS
+```
+
+Methods: mock mobile money (adapter mode MOCK, labelled), bank reference, cashier/manual,
+waiver/exemption (MC policy `fee.waiver`). No card data is ever accepted. Amounts and fee
+items are synthetic configuration. **LEGAL VALIDATION REQUIRED** for every real fee.
+
+## 12. Transaction eligibility (used by W-01, W-05, W-06, W-07)
+
+A single service evaluates and persists a result; the decision row references it:
+
+| Check | Result values |
+|---|---|
+| CURRENT_OWNERSHIP | PASS / FAIL |
+| ACTIVE_DISPUTE | PASS / FAIL |
+| COURT_RESTRICTION / ADMINISTRATIVE_RESTRICTION | PASS / FAIL |
+| MORTGAGE_LIEN (placeholder) | PASS / FAIL / NOT_APPLICABLE |
+| UNRESOLVED_OBJECTION | PASS / FAIL |
+| PENDING_CORRECTION | PASS / FAIL |
+| COMPETING_TRANSACTION | PASS / FAIL |
+| CERTIFICATE_STATUS | PASS / FAIL |
+| BLOCKCHAIN_INTEGRITY | PASS / FAIL / **UNAVAILABLE** |
+| PAYMENT | PASS / FAIL / NOT_REQUIRED |
+
+Overall: `ELIGIBLE` only when no check is FAIL or UNAVAILABLE. UNAVAILABLE is reported as
+"cannot verify now", never as FAIL (UNAVAILABLE ≠ INVALID); it blocks completion the way PR1
+transfer approval already refuses `NOT_ANCHORED` / `LEDGER_UNAVAILABLE`.
+
+## 13. W-12 Maker-checker
+
+```
+PENDING → APPROVED (executes the action atomically) | REJECTED | CANCELLED (by maker) | EXPIRED
+```
+
+- The request stores the action, target, a canonical payload and its SHA-256; the checker
+  approves exactly that payload. A changed target state (version mismatch) refuses
+  execution and expires the request.
+- Candidate policy keys (prompt §23): `registration.final`, `correction.ownership`,
+  `transfer.sensitive`, `certificate.revoke`, `override.manual`, `restriction.release`,
+  `boundary.correction`, plus `fee.waiver`, `config.change`, `integration.mode_change`.
+- Default values in the seeded configuration: decision D-05.
+
+## 14. W-13 Tasks and SLA
+
+```
+Task: OPEN → ASSIGNED → IN_PROGRESS → COMPLETED | CANCELLED ; any open → ESCALATED (flag)
+```
+
+SLA policies per stage (screening, survey assignment, survey completion, technical
+review, public notice, registration review, transfer review, dispute handling). Clocks
+start, pause (waiting on citizen) and stop on workflow transitions. Breach detection runs
+in the jobs worker. Values are configurable and labelled **not statutory**.
+
+## 15. W-14 Document verification
+
+`PENDING → VERIFIED | REJECTED | EXPIRED | REPLACED`, recorded as separate verification
+rows (verifier, date, reason, notes); the original object and its SHA-256 are never
+changed. VERIFIED means "checked by a prototype officer", not externally authenticated
+(prompt §30).

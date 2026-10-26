@@ -11,6 +11,13 @@ Prototype Release 1 (PR1). All work is part of one continuous project. Requireme
 baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
 `docs/prototype/PR1-M0-PLANNING.md`.
 
+**PR2 (Final Prototype)** is in planning. Requirements baseline:
+`SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`; plan `docs/prototype/PR2-M0-PLANNING.md`
+(milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. Until PR2-M0 is approved and
+the relevant ADRs (0018–0030, currently Proposed) are accepted, the rules and locked
+decisions below apply unchanged and no PR2 code is written. PR2 milestones follow §5 plus
+the commit governance in the PR2 prompt §58.
+
 ---
 
 ## 2. Prototype rules (non-negotiable)
