@@ -10,7 +10,7 @@ does not start until explicit approval.
 
 ## Baseline commit
 
-PR2-M0 baseline: **`PENDING-PR2-M0-BASELINE-SHA`** (recorded after approval of
+PR2-M0 baseline: **`30aea09bdeea68046702a5c43ebfe59137257cda`** (recorded after approval of
 `docs: complete PR2 M0 planning and baseline freeze`, in a separate documentation-only
 commit, because a commit cannot contain its own SHA).
 
