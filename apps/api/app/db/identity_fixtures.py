@@ -55,6 +55,10 @@ REGISTRAR_GRANTS: tuple[str, ...] = (
     "parcel:register",
     "ownership:register",
     "transfer:approve",
+    # PR2-M2 rights register (grant-only; maker-checker arrives with PR2-M4)
+    "right:register",
+    "right:end",
+    "restriction:apply",
 )
 
 
@@ -106,7 +110,16 @@ STAFF: tuple[StaffSpec, ...] = (
                 DLO_WAU,
                 "legal_finance_compliance",
                 ("WAU",),
-                ("audit:read", "report:read", "compliance:review"),
+                (
+                    "audit:read",
+                    "report:read",
+                    "compliance:review",
+                    # PR2-M2: read the register; record and release restrictions
+                    "group:view",
+                    "right:view",
+                    "restriction:view",
+                    "restriction:manage",
+                ),
             ),
         ),
     ),

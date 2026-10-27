@@ -1,4 +1,5 @@
 import { ACCESS_OUTCOME_TEXT } from '@/lib/access/outcomes';
+import { REGISTER_OUTCOME_TEXT } from '@/lib/register/outcomes';
 import { CERTIFICATE_OUTCOME_TEXT } from '@/lib/certificates/outcomes';
 import { TRANSFER_OUTCOME_TEXT } from '@/lib/transfers/outcomes';
 
@@ -66,6 +67,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   ...TRANSFER_OUTCOME_TEXT,
   // PR2-M1 access-administration codes (no overlapping keys either).
   ...ACCESS_OUTCOME_TEXT,
+  // PR2-M2 rights-register codes.
+  ...REGISTER_OUTCOME_TEXT,
 };
 
 export function outcomeText(code: string): string {

@@ -53,6 +53,14 @@ KIND_BY_RESOURCE_TYPE: dict[str, ResourceKind] = {
     "BLOCKCHAIN": ResourceKind.PARCEL,
     "CERTIFICATE": ResourceKind.CERTIFICATE,
     "OWNERSHIP_TRANSFER": ResourceKind.TRANSFER,
+    # PR2-M2: member, representative and consent routes are addressed through their group
+    # (the group id is the first path UUID); restriction routes pass `kind=` explicitly.
+    "LANDHOLDING_GROUP": ResourceKind.LANDHOLDING_GROUP,
+    "GROUP_MEMBER": ResourceKind.LANDHOLDING_GROUP,
+    "GROUP_REPRESENTATIVE": ResourceKind.LANDHOLDING_GROUP,
+    "GROUP_CONSENT": ResourceKind.LANDHOLDING_GROUP,
+    "LAND_RIGHT": ResourceKind.LAND_RIGHT,
+    "PARCEL_CLASSIFICATION": ResourceKind.PARCEL,
 }
 
 

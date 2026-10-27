@@ -93,6 +93,22 @@ Known PR2-M1 limitations: user creation in Keycloak is not offered by the API or
 portal (accounts come from the provisioner or self-registration); the web portal's
 sign-in snapshot stays in the session, but guards and navigation use the live `/me`.
 
+### Landholding groups and the rights register (PR2-M2)
+
+| Threat / requirement | Control | Evidence |
+|---|---|---|
+| Register access by role alone | New permissions `group:view`, `group:manage`, `right:view`, `right:register`, `right:end`, `restriction:view`, `restriction:apply` (+ existing `restriction:manage`) apply only through an active membership and scope; writes to the register are grants (registrar / LFC) | `tests/test_pr2m2_unit.py` |
+| Cross-district BOLA on groups, members, representatives, consent, rights, restrictions | `permission_guard` resolves the group (`LANDHOLDING_GROUP`) or the right's parcel (`LAND_RIGHT`, `PARCEL`) before the handler: 403 `outside_jurisdiction` + DENIED audit; unknown ids 404. Member / representative / consent routes are addressed through their group and the child is looked up inside it. Body-addressed records (district of a new group, a group named as holder, a right or parcel named in consent evidence) are checked again with `covers()` | `test_pr2m2_register.py` `TestDistrictIsolation` |
+| Enumeration through lists, counts, search and related records | Group list and count, person search, parcel lookup and the rights a group holds are filtered **in SQL** by the caller's scope; a parcel lookup outside scope is the same 404 as an unknown reference; person search returns only persons linked to an in-scope parcel interest, submitted application or group | `TestDistrictIsolation` |
+| Citizen / surveyor / public access to group or right data | None of the permissions exists for them: 403 (`forbidden`) on every register route, 401 without a token; the portal's `/register` pages redirect them to `/not-authorised`. No public projection of groups, members, representatives, consent evidence or rights history exists (ADR-0010 unchanged) | `TestPrivacy`, `web_m1_access_checks.py` |
+| Silent rewrite of history | Members, representatives, rights and classifications only end (triggers); events, restriction details and consent records are append-only (`sl_forbid_mutation`); no route edits or deletes | `tests/db/test_pr2m2_land_rights.py` |
+| Divergence between PR1 ownership and the register | The OWNERSHIP right is written by the database in the PR1 transaction; the guard refuses a mismatched or prematurely ended link; 14 integrity invariants report divergence (never repair it) | DB tests, `integrity_check` |
+| Restriction mistaken for an enforced block | `enforcement = 'RECORDED_ONLY'` (CHECK) and notices in API and UI; no code path reads a restriction to refuse a transaction | `test_m9_fabric_transfers.py` (transfer approved and anchored with a recorded restriction) |
+| PII in audit and logs | Audit details carry references, codes and ids; never member names | `services/land_rights.py` |
+
+Known PR2-M2 limitations: no maker-checker on register writes (PR2-M4); evidence is a
+reference, not a verified document; see `PR2-LIMITATIONS.md` §4.
+
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the
   capability from the verified Keycloak token's roles; `X-Roles`, query parameters and

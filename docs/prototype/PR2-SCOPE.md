@@ -123,12 +123,14 @@ traced to prompt §63 (25-point definition of done) and §53 (final demonstratio
 | Milestone | Status |
 |---|---|
 | PR2-M0 Planning, requirements and baseline freeze | **PR2-M0 — COMPLETE** (baseline `30aea09`, record `3008355`) |
-| PR2-M1 Identity, permissions and jurisdiction (S2-01, S2-02; closes PR1 S-12 user/role administration) | **Approved for baseline closure** (baseline SHA in PR2-M1-COMPLETION.md) |
-| PR2-M2 … PR2-M12 | Not started |
+| PR2-M1 Identity, permissions and jurisdiction (S2-01, S2-02; closes PR1 S-12 user/role administration) | **PR2-M1 — COMPLETE** (baseline `d565d42`, record `c7cb4bf`) |
+| PR2-M2 Landholding groups and rights registry (S2-03, S2-04 register part) | **Implemented — awaiting approval** (report `PR2-M2-COMPLETION.md`; not committed) |
+| PR2-M3 … PR2-M12 | Not started (PR2-M3 not authorized) |
 
 ## 6. Scope change log
 
 | Date | Change | Approved by | Reason |
 |---|---|---|---|
 | 2026-10-26 | PR2 scope proposed at PR2-M0 | user (PR2-M0 COMPLETE) | Initial planning |
+| 2026-10-26 | PR2-M2 delivered the landholding-group and rights-register part of S2-03/S2-04 with these boundaries: restrictions are RECORDED ONLY (enforcement PR2-M5); consent records are evidence only (no threshold); no maker-checker on register writes (PR2-M4); group ownership cannot exceed the whole with the PR1 owner, so on a PR1-registered parcel a group holds non-ownership rights; evidence is a reference, not an uploaded document (documents v2, PR2-M4); no citizen view of rights (PR2-M7); no mobile change (PR2-LIMITATIONS §4) | pending M2 approval | Kept M2 to the register and its data model |
 | 2026-10-26 | PR2-M1 delivered S2-01 and S2-02 with these boundaries: no Keycloak user creation from the API/portal (provisioner or self-registration only), no reference-data editing, no audit export (PR2-LIMITATIONS §3). The adjacent-parcel jurisdiction gap first recorded here was fixed before M1 approval | pending M1 approval | Kept M1 to identity, permissions and jurisdiction |

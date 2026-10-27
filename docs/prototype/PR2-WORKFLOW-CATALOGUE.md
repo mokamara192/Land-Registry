@@ -159,6 +159,15 @@ Each restriction records type (COURT, ADMINISTRATIVE, DISPUTE, MORTGAGE_LIEN pla
 GOVERNMENT_NOTICE placeholder), basis document, the transaction kinds it blocks, effective
 and end dates. Released and expired restrictions remain in history.
 
+**As implemented in PR2-M2 (record part only):** `ACTIVE → RELEASED`, no PROPOSED,
+RELEASE_PENDING or EXPIRED state, no maker-checker (PR2-M4) and no blocking. A restriction
+is a `land_rights` row of a restriction type (`RESTRICTION`, `COURT_RESTRICTION`,
+`ADMINISTRATIVE_RESTRICTION`, `ENCUMBRANCE`, `MORTGAGE_LIEN`) with `restriction_details`
+(basis COURT / ADMINISTRATIVE / MORTGAGE_LIEN / GOVERNMENT_NOTICE / OTHER, source authority
+and reference, optional affected right on the same parcel, optional expiry date that nothing
+acts on yet) and `enforcement = 'RECORDED_ONLY'`. Recorded with `restriction:apply` or
+`restriction:manage`, released with `restriction:manage`. A DISPUTE basis waits for W-04.
+
 ## 8. W-06 Transfer v2
 
 PR1 (kept): `SUBMITTED → UNDER_REVIEW → APPROVED | REJECTED`, `SUBMITTED → CANCELLED`.
@@ -202,6 +211,15 @@ Representative: NOMINATED → ACKNOWLEDGED → ACTIVE → ENDED   (history kept)
 Consent and acknowledgement records are evidence attachments with who/when/what; no
 statutory threshold is hard-coded (prompt §14). A citizen acts for a group only while an
 `ACTIVE` representative record exists.
+
+**As implemented in PR2-M2:** group `ACTIVE` on registration (no PROPOSED /
+COMMUNITY_VERIFIED step; `community:verify` is not implemented; INACTIVE exists in the
+database with no route). Member `ACTIVE → ENDED`. Representative `ACTIVE → ENDED` (no
+NOMINATED / ACKNOWLEDGED step); a replacement ends the current PRIMARY and appoints the new
+one in one transaction. Consent records are append-only evidence with response
+ACKNOWLEDGED / CONSENTED / DECLINED and are never counted. Every change needs
+`group:manage` in the group's jurisdiction and is audited. Citizens do not act for groups
+yet (PR2-M7).
 
 ## 11. W-09 Fees and payments
 

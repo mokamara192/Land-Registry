@@ -342,6 +342,181 @@ CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
+#: PR2-M2 rights-register invariants (ADR-0021 Option A). Reported, never repaired:
+#: `app.ops.land_rights_reconcile` only ever adds a missing PR1 link, and only on request.
+LAND_RIGHTS_CHECKS: tuple[tuple[str, str, str], ...] = (
+    (
+        "ownership_interest_without_land_right",
+        "Every PR1 ownership interest has a linked OWNERSHIP land right.",
+        """
+        SELECT o.id::text AS ref FROM ownership_interests o
+         WHERE NOT EXISTS (SELECT 1 FROM land_rights r
+                            WHERE r.source_ownership_interest_id = o.id)
+        """,
+    ),
+    (
+        "ownership_right_without_pr1_source",
+        "Every OWNERSHIP land right links an existing PR1 ownership interest.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          LEFT JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+         WHERE r.right_type_code = 'OWNERSHIP' AND o.id IS NULL
+        """,
+    ),
+    (
+        "duplicate_ownership_right_link",
+        "No PR1 ownership interest is linked by more than one land right.",
+        """
+        SELECT r.source_ownership_interest_id::text AS ref FROM land_rights r
+         WHERE r.source_ownership_interest_id IS NOT NULL
+         GROUP BY r.source_ownership_interest_id HAVING count(*) > 1
+        """,
+    ),
+    (
+        "ownership_right_parcel_mismatch",
+        "A linked OWNERSHIP right is on the same parcel as its PR1 interest.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+         WHERE r.parcel_id IS DISTINCT FROM o.parcel_id
+        """,
+    ),
+    (
+        "ownership_right_holder_mismatch",
+        "A linked OWNERSHIP right has the same holder and holder type as its PR1 interest.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+         WHERE r.person_id IS DISTINCT FROM o.person_id
+            OR r.institution_id IS DISTINCT FROM o.institution_id
+            OR r.landholding_group_id IS NOT NULL
+            OR r.holder_type IS DISTINCT FROM
+               (CASE WHEN o.person_id IS NOT NULL THEN 'PERSON' ELSE 'INSTITUTION' END)
+        """,
+    ),
+    (
+        "ownership_right_status_mismatch",
+        "A linked OWNERSHIP right is ACTIVE exactly while its PR1 interest is current, with "
+        "the same start and end dates.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+         WHERE (r.status = 'ACTIVE') IS DISTINCT FROM o.is_current
+            OR r.status = 'RELEASED'
+            OR r.effective_from IS DISTINCT FROM o.start_date
+            OR r.effective_to IS DISTINCT FROM o.end_date
+        """,
+    ),
+    (
+        "ownership_right_share_mismatch",
+        "A linked OWNERSHIP right carries the PR1 interest type and share unchanged.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+         WHERE r.share_numerator IS DISTINCT FROM o.share_numerator
+            OR r.share_denominator IS DISTINCT FROM o.share_denominator
+            OR r.pr1_interest_type IS DISTINCT FROM o.interest_type
+        """,
+    ),
+    (
+        "invalid_holder_type_combination",
+        "Every land right has exactly the holder its right type allows.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN right_types t ON t.code = r.right_type_code
+         WHERE NOT (
+                (r.holder_type IS NULL
+                    AND num_nonnulls(r.person_id, r.institution_id, r.landholding_group_id) = 0)
+             OR (r.holder_type = 'PERSON' AND r.person_id IS NOT NULL
+                    AND num_nonnulls(r.institution_id, r.landholding_group_id) = 0)
+             OR (r.holder_type = 'INSTITUTION' AND r.institution_id IS NOT NULL
+                    AND num_nonnulls(r.person_id, r.landholding_group_id) = 0)
+             OR (r.holder_type = 'LANDHOLDING_GROUP' AND r.landholding_group_id IS NOT NULL
+                    AND num_nonnulls(r.person_id, r.institution_id) = 0))
+            OR (t.holder_rule = 'PARTY' AND r.holder_type NOT IN ('PERSON', 'INSTITUTION'))
+            OR (t.holder_rule = 'PARTY' AND r.holder_type IS NULL)
+            OR (t.holder_rule = 'GROUP' AND r.holder_type IS DISTINCT FROM 'LANDHOLDING_GROUP')
+            OR (t.holder_rule = 'ANY' AND r.holder_type IS NULL)
+        """,
+    ),
+    (
+        "land_right_without_created_event",
+        "Every land right has exactly one CREATED history event.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+         WHERE (SELECT count(*) FROM land_right_events e
+                 WHERE e.land_right_id = r.id AND e.event_type = 'CREATED') <> 1
+        """,
+    ),
+    (
+        "ended_right_without_end_event",
+        "Every ENDED or RELEASED land right has exactly one matching end event, and an ACTIVE "
+        "right has none.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+         WHERE (SELECT count(*) FROM land_right_events e
+                 WHERE e.land_right_id = r.id AND e.event_type IN ('ENDED', 'RELEASED'))
+               <> CASE WHEN r.status = 'ACTIVE' THEN 0 ELSE 1 END
+        """,
+    ),
+    (
+        "restriction_invalid_relation",
+        "Every restriction has its details on the same parcel; details belong only to "
+        "restrictions; a named affected right is a non-restriction on the same parcel.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+          JOIN right_types t ON t.code = r.right_type_code
+          LEFT JOIN restriction_details d ON d.land_right_id = r.id
+          LEFT JOIN land_rights a ON a.id = d.affected_right_id
+          LEFT JOIN right_types at ON at.code = a.right_type_code
+         WHERE (t.is_restriction AND d.land_right_id IS NULL)
+            OR (NOT t.is_restriction AND d.land_right_id IS NOT NULL)
+            OR (d.land_right_id IS NOT NULL AND d.parcel_id IS DISTINCT FROM r.parcel_id)
+            OR (d.affected_right_id IS NOT NULL
+                AND (a.parcel_id IS DISTINCT FROM r.parcel_id OR at.is_restriction))
+            OR (d.land_right_id IS NOT NULL AND d.enforcement <> 'RECORDED_ONLY')
+        """,
+    ),
+    (
+        "more_than_one_active_primary_representative",
+        "A landholding group has at most one ACTIVE PRIMARY representative.",
+        """
+        SELECT g.group_ref AS ref FROM landholding_groups g
+          JOIN landholding_group_representatives x ON x.group_id = g.id
+         WHERE x.status = 'ACTIVE' AND x.representative_category = 'PRIMARY'
+         GROUP BY g.group_ref HAVING count(*) > 1
+        """,
+    ),
+    (
+        "duplicate_active_group_member",
+        "A person is an ACTIVE member of a landholding group at most once.",
+        """
+        SELECT g.group_ref || ':' || m.person_id::text AS ref FROM landholding_group_members m
+          JOIN landholding_groups g ON g.id = m.group_id
+         WHERE m.status = 'ACTIVE'
+         GROUP BY g.group_ref, m.person_id HAVING count(*) > 1
+        """,
+    ),
+    (
+        "register_entry_without_audit",
+        "Every rights-register entry and every landholding group has its creation audit event.",
+        """
+        SELECT r.right_ref AS ref FROM land_rights r
+         WHERE r.origin = 'RIGHTS_REGISTER'
+           AND NOT EXISTS (SELECT 1 FROM audit_events e
+                            WHERE e.resource_id = r.id AND e.outcome = 'SUCCESS'
+                              AND e.action IN ('LAND_RIGHT_CREATED', 'RESTRICTION_RECORDED'))
+        UNION ALL
+        SELECT g.group_ref AS ref FROM landholding_groups g
+         WHERE NOT EXISTS (SELECT 1 FROM audit_events e
+                            WHERE e.resource_id = g.id AND e.outcome = 'SUCCESS'
+                              AND e.action = 'LANDHOLDING_GROUP_CREATED')
+        """,
+    ),
+)
+
+CHECKS = CHECKS + LAND_RIGHTS_CHECKS
+
 #: Counts reported for context (not checks).
 SUMMARY_QUERIES: dict[str, str] = {
     "parcels_registered": "SELECT count(*) FROM parcels WHERE status = 'REGISTERED'",
@@ -358,6 +533,15 @@ SUMMARY_QUERIES: dict[str, str] = {
     "transfer_anchors_anchored": "SELECT count(*) FROM transfer_anchors WHERE status = 'ANCHORED'",
     "blockchain_attempts": "SELECT count(*) FROM blockchain_transactions",
     "audit_events": "SELECT count(*) FROM audit_events",
+    "ownership_interests_total": "SELECT count(*) FROM ownership_interests",
+    "land_rights_pr1_linked": (
+        "SELECT count(*) FROM land_rights WHERE source_ownership_interest_id IS NOT NULL"
+    ),
+    "land_rights_register_active": (
+        "SELECT count(*) FROM land_rights WHERE origin = 'RIGHTS_REGISTER' AND status = 'ACTIVE'"
+    ),
+    "landholding_groups": "SELECT count(*) FROM landholding_groups",
+    "restrictions_recorded": "SELECT count(*) FROM restriction_details",
 }
 
 

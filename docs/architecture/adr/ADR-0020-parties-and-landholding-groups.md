@@ -1,7 +1,9 @@
 # ADR-0020 — Parties, landholding groups and duplicate-party review
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Decision due before PR2-M2 implementation
-(duplicate review: PR2-M9).
+**Status:** **Accepted** for PR2-M2 (2026-10-26) within the boundaries in "Acceptance
+boundaries (PR2-M2)" below. Item 7 (duplicate-party review) stays **Proposed**, deferred to
+PR2-M9. Item 5 (a citizen acting for a group) is accepted as a rule but not implemented in
+PR2-M2 (citizen experience, PR2-M7). Proposed at PR2-M0.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0017, ADR-0019, ADR-0021.
 
@@ -51,3 +53,28 @@ landholding (prompt §13–§14) and representatives who act for a group.
   extends to groups).
 - Data minimisation: no national ID, phone or address columns are added; contact data for
   duplicate detection stays synthetic and optional.
+
+## Acceptance boundaries (PR2-M2)
+
+Accepted only within these boundaries:
+
+1. A landholding group represents a family, a community, or another group classification
+   configured in `landholding_classifications` (`applies_to_groups`). The classification is
+   descriptive metadata; no workflow or legal effect follows from its value.
+2. A group has members (persons) and representatives (persons). Membership and
+   representation are **historised**: a row is ended, never edited, reopened or deleted, and
+   a change of representative ends the old row and inserts a new one in one transaction.
+   One active PRIMARY representative per group is a data rule, not a legal rule.
+3. Supporting evidence (a reference and a note) and consent / acknowledgment records may be
+   stored. Consent records are append-only **evidence only**: the system never counts them,
+   never derives "consent achieved" from them, and holds no threshold field.
+4. Duplicate-party resolution (item 7) is deferred to PR2-M9. Nothing merges parties.
+5. No unvalidated legal rule is hard-coded. The parcel landholding classification (item 6)
+   is held in its own historised table, `parcel_landholding_classifications`, instead of a
+   column on `parcels`, so no PR1 parcel row is ever updated by PR2-M2.
+
+The following remain **LEGAL VALIDATION REQUIRED** and are not implemented as rules:
+consent percentage; quorum; customary succession; inheritance rules; representation
+thresholds; gender-specific statutory decision rules; the legal effect of group consent;
+the legal definition of family and community land; the legal effect of group membership;
+representative authority.

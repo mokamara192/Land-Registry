@@ -25,6 +25,10 @@ class ResourceKind(StrEnum):
     PARCEL = "parcel"
     TRANSFER = "transfer"
     CERTIFICATE = "certificate"
+    #: PR2-M2: a group is where it was registered (district, optional community).
+    LANDHOLDING_GROUP = "landholding_group"
+    #: PR2-M2: a right (or restriction) is where its parcel is.
+    LAND_RIGHT = "land_right"
 
 
 _SQL: dict[ResourceKind, str] = {
@@ -67,6 +71,19 @@ _SQL: dict[ResourceKind, str] = {
           JOIN parcels p ON p.id = x.parcel_id
           LEFT JOIN communities c ON c.id = p.community_id
          WHERE x.id = CAST(:id AS uuid)
+    """,
+    ResourceKind.LANDHOLDING_GROUP: """
+        SELECT g.district_id, g.community_id, c.administrative_area_id
+          FROM landholding_groups g
+          LEFT JOIN communities c ON c.id = g.community_id
+         WHERE g.id = CAST(:id AS uuid)
+    """,
+    ResourceKind.LAND_RIGHT: """
+        SELECT p.district_id, p.community_id, c.administrative_area_id
+          FROM land_rights r
+          JOIN parcels p ON p.id = r.parcel_id
+          LEFT JOIN communities c ON c.id = p.community_id
+         WHERE r.id = CAST(:id AS uuid)
     """,
 }
 

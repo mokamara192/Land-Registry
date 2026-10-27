@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/workspace/PageHeader';
 import { KeyValue, Panel } from '@/components/workspace/Panel';
 import { authenticatedFetch } from '@/lib/auth/apiClient';
 import { requirePage } from '@/lib/auth/guard';
+import { mayOpen } from '@/lib/auth/permissions';
 import { eligibilityProblemText } from '@/lib/certificates/outcomes';
 import type { ParcelCertificates } from '@/lib/certificates/types';
 import { isUuid, newIdempotencyKey } from '@/lib/officer/actions';
@@ -219,7 +220,8 @@ export default async function ParcelOwnershipPage({
   if (!isUuid(id)) {
     notFound();
   }
-  await requirePage('officerParcel', `/officer/parcels/${id}`);
+  const session = await requirePage('officerParcel', `/officer/parcels/${id}`);
+  const mayOpenRights = mayOpen(session.capabilities, 'registerParcelRights');
   const query = await searchParams;
   const [result, ledger, certificates, transfers] = await Promise.all([
     authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),
@@ -263,6 +265,16 @@ export default async function ParcelOwnershipPage({
           `Registered ${formatDateTime(parcel.registeredAt)}`,
           `Ledger ${parcel.ledgerStatus.replaceAll('_', ' ').toLowerCase()}`,
         ]}
+        actions={
+          mayOpenRights ? (
+            <Link
+              className="button button--secondary"
+              href={`/register/parcels/${parcel.id}` as Route}
+            >
+              Rights register
+            </Link>
+          ) : undefined
+        }
       />
       <p className="notice">
         <strong>PROTOTYPE — NOT A LEGALLY BINDING LAND TITLE.</strong> {notice}

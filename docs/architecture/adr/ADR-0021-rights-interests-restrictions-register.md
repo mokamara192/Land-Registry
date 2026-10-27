@@ -1,6 +1,7 @@
 # ADR-0021 — Rights, interests and restrictions register
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Decision due before PR2-M2 implementation.
+**Status:** **Accepted — Option A** for PR2-M2 (2026-10-26), with the clarifications in
+"Acceptance clarifications (PR2-M2)" below. Proposed at PR2-M0.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0003, ADR-0007, ADR-0016, ADR-0017, ADR-0020, ADR-0024, ADR-0028.
 
@@ -60,3 +61,32 @@ document, creator, approval reference and history (prompt §15).
 - Certificates (ADR-0016) keep their snapshot schemas; a PR2 certificate snapshot that lists
   restrictions or group holders needs a new snapshot schema version (decided in PR2-M10).
 - New ledger events RIGHT_REGISTERED / RIGHT_ENDED / RESTRICTION_* (ADR-0028).
+
+## Acceptance clarifications (PR2-M2)
+
+- **Option A is accepted.** `ownership_interests` remains the PR1-compatible ownership model
+  and the source for PR1 registration, transfer, certificate and anchor logic. It is not
+  deleted, replaced, widened or rewritten. `land_rights` is the extensible PR2 rights
+  abstraction.
+- **Link, not copy-and-switch.** Every `ownership_interests` row has exactly one
+  `land_rights` row of right type `OWNERSHIP` with `source_ownership_interest_id` set
+  (unique). Migration 0014 backfills the existing rows; afterwards a trigger on
+  `ownership_interests` (AFTER INSERT, and AFTER UPDATE when an interest closes) opens or
+  ends the linked right in the same transaction as the PR1 write. PR1 service code is not
+  changed. The `land_rights` guard refuses a linked row that disagrees with its PR1 source,
+  and refuses to end a linked right while its PR1 interest is still current.
+- `OWNERSHIP` is reserved for PR1-linked rows. Group-held ownership uses
+  `FAMILY_COMMUNITY_OWNERSHIP` and exists only in `land_rights`.
+- **Holder:** exactly one of person, institution or landholding group, or none for a right
+  type whose holder rule is `OPTIONAL` (restrictions). Enforced by CHECK and trigger.
+- **Status:** `ACTIVE`, `ENDED` (non-restriction) or `RELEASED` (restriction). Only
+  `ACTIVE` → `ENDED`/`RELEASED`; no edit, reopen or delete. History is written by the
+  database into `land_right_events`.
+- **Restrictions are recorded only.** Each restriction carries `restriction_details` with
+  `enforcement = 'RECORDED_ONLY'`. Nothing in PR2-M2 blocks a transaction because of a
+  restriction; that is PR2-M5 (ADR-0024).
+- **Not in PR2-M2:** maker-checker on `right:register` and `restriction:release` (PR2-M4),
+  certificate v2 (PR2-M10), ledger events for rights (PR2-M10), transfer of non-PR1 rights.
+- Right types, their legal effect, priority between rights and between encumbrances,
+  mortgage / lien, easement and customary-right effects, and the legal force of a
+  restriction: **LEGAL VALIDATION REQUIRED**.

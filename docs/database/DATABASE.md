@@ -376,3 +376,56 @@ scope rule, scope shape and same-district FKs, end/revoke-only history, no delet
 status-change facts, audit columns and resource types, downgrade refusal, populated
 `0012 → 0013` upgrade with identical PR1 row counts). The live dev database was backed up
 (`pg_dump -Fc`) before its upgrade; before/after counts are in `PR2-M1-COMPLETION.md`.
+
+## PR2-M2. Landholding groups and the rights register — migration `0014_pr2m2_land_rights`
+
+> PROTOTYPE. Groups and rights are synthetic. The legal definition of family and community
+> land, membership, representative authority, consent, right types, priority between
+> rights and encumbrances, mortgage/lien and easement effects and the legal force of a
+> restriction: **LEGAL VALIDATION REQUIRED**. Decisions: ADR-0020 (Accepted within its
+> PR2-M2 boundaries), ADR-0021 (Accepted, Option A) and the PR2-M2 slice of ADR-0029.
+
+Forward-only Alembic `0014_pr2m2_land_rights` (revises `0013_pr2m1_identity_access`; id
+within `varchar(32)`). Downgrade is refused (rights history is evidence). **No PR1 row is
+inserted, updated or deleted.** On PR1 tables the migration adds exactly one trigger
+(`ownership_interests_sync_land_right`) and widens the `audit_events_resource_type` CHECK;
+no column is added to `parcels` or `ownership_interests`.
+
+| Table | Purpose / principal rules |
+|---|---|
+| `landholding_classifications` | Reference data: `INDIVIDUAL`, `FAMILY`, `COMMUNITY`, `STATE_PUBLIC` (parcels) and `FAMILY`, `COMMUNITY`, `OTHER_GROUP` (groups). `legal_effect_note` defaults to LEGAL VALIDATION REQUIRED. Code immutable; never deleted. Descriptive only. |
+| `right_types` | Reference data: `OWNERSHIP` (PR1 mirror only), `FAMILY_COMMUNITY_OWNERSHIP` (group holder, share), `OCCUPANCY_USE`, `LEASEHOLD`, `EASEMENT` (placeholder), `RESTRICTION`, `COURT_RESTRICTION` (placeholder), `ADMINISTRATIVE_RESTRICTION`, `ENCUMBRANCE` (placeholder), `MORTGAGE_LIEN` (placeholder). `holder_rule` PARTY / GROUP / ANY / OPTIONAL; `is_restriction` ⇔ category RESTRICTION/ENCUMBRANCE/MORTGAGE_LIEN; shares only for ownership categories. Code and semantics immutable; never deleted. |
+| `landholding_groups` | `group_ref` `LHG-YYYY-NNNNNN` (sequence), name, classification (must apply to groups — trigger), district (FK) and optional community (same-district composite FK), status `ACTIVE` (only `ACTIVE → INACTIVE` with reason; no route uses it), evidence reference / note, `is_synthetic` true. Never edited or deleted. |
+| `landholding_group_members` | group × person × descriptive category (`MEMBER`, `HOUSEHOLD_HEAD`, `ELDER`, `OTHER`), start / end date, evidence, end facts. One `ACTIVE` row per (group, person) (partial unique index). Only `ACTIVE → ENDED`; never edited, reopened or deleted (trigger `sl_group_party_guard`). Requires an ACTIVE group. |
+| `landholding_group_representatives` | As members, category `PRIMARY` / `ALTERNATE`; at most one ACTIVE PRIMARY per group and one ACTIVE row per (group, person). A replacement ends the old row and inserts the new one. |
+| `group_consent_records` | Append-only (`sl_forbid_mutation`) consent / acknowledgment EVIDENCE: subject (`LAND_RIGHT`, `PARCEL`, `GROUP_ADMINISTRATION`, `OTHER` with exactly the matching reference), respondent (member XOR representative, composite FK forces the same group, must be ACTIVE — trigger), response `ACKNOWLEDGED` / `CONSENTED` / `DECLINED`, date, evidence, note. No threshold, quorum or outcome column. |
+| `land_rights` | The register. `right_ref` `LR-NNNNNNNN`; parcel; right type; holder: `holder_type` NULL with no reference, or exactly the reference of PERSON / INSTITUTION / LANDHOLDING_GROUP (`land_rights_holder_shape` CHECK) and the type's holder rule (trigger); status `ACTIVE`, `ENDED` (rights) or `RELEASED` (restrictions), only from ACTIVE, with end date / time / actor / reason (CHECK); effective dates; share (bounds CHECK; required exactly when the type allows one — trigger); `origin` `PR1_BACKFILL` / `PR1_SYNC` / `RIGHTS_REGISTER`. **PR1 link:** `right_type_code = 'OWNERSHIP'` ⇔ `source_ownership_interest_id` set (CHECK), unique per interest (partial unique index), and the row must equal its PR1 interest in parcel, holder, interest type, share, dates and current/ended state (trigger), and can end only after its interest has closed. A register entry (non-PR1) needs a REGISTERED parcel and an ACTIVE holder group. `land_rights_ownership_share_total` (deferred) refuses ownership-category shares above the whole, counting PR1 freehold mirrors; it never fires on a PR1 write. Never edited or deleted. Jurisdiction is derived from the parcel. |
+| `land_right_events` | Append-only right history written by the database (`land_rights_record_event`): `CREATED`, `ENDED`, `RELEASED`, with effective date, `occurred_at` (backfilled PR1 interests keep their PR1 times), `recorded_at`, actor, origin and reason. Composite FK `(land_right_id, parcel_id)`. |
+| `restriction_details` | Append-only facts of a restriction right: basis (`COURT`, `ADMINISTRATIVE`, `MORTGAGE_LIEN`, `GOVERNMENT_NOTICE`, `OTHER`), source authority and reference, optional affected right (composite FK forces the same parcel; must be an ACTIVE non-restriction — trigger), optional expiry date (not acted on), **`enforcement = 'RECORDED_ONLY'` (CHECK)**. A restriction right without details fails at commit (deferred trigger). |
+| `parcel_landholding_classifications` | The parcel's landholding classification as a historised record (one ACTIVE per parcel; only `ACTIVE → ENDED`), so no PR1 parcel row is updated. |
+| `audit_events` (altered) | Resource types gain `LANDHOLDING_GROUP`, `GROUP_MEMBER`, `GROUP_REPRESENTATIVE`, `GROUP_CONSENT`, `LAND_RIGHT`, `RESTRICTION`, `PARCEL_CLASSIFICATION`. |
+
+**Backfill and sync.** The migration inserts one `OWNERSHIP` right per existing
+`ownership_interests` row (current → ACTIVE, closed → ENDED with the PR1 end date, closer
+and reason; origin `PR1_BACKFILL`; CREATED and, where closed, ENDED events). Afterwards
+`ownership_interests_sync_land_right` (AFTER INSERT, and AFTER UPDATE when an interest
+closes) opens or ends the linked right inside the same PR1 transaction (registration
+approval, transfer approval, seed), origin `PR1_SYNC`; if the linked right is missing the
+PR1 write fails rather than diverging. PR1 service code, anchors and certificate snapshots
+are unchanged. `python -m app.ops.land_rights_reconcile` re-verifies the pair read-only;
+`--apply` only adds a missing link (idempotent) and never edits an existing right.
+
+**Integrity** (`app.ops.integrity_check.LAND_RIGHTS_CHECKS`, 14 invariants added to the 30):
+interest without link, OWNERSHIP without PR1 source, duplicate link, parcel / holder /
+status-and-date / share mismatch, holder-type combination, right without exactly one
+CREATED event, end event count, restriction relations (details, same parcel, affected
+right, RECORDED_ONLY), more than one ACTIVE PRIMARY representative, duplicate ACTIVE
+member, register entry or group without its creation audit event.
+
+Verification: `tests/db/test_pr2m2_land_rights.py` (clean install, reference data, triggers,
+no PR1 column change, refused downgrade, seeded `0013 → 0014` upgrade with identical PR1
+row fingerprints and a complete, consistent backfill, sync on close, linked-right guard,
+reconciliation idempotency, holder exclusivity and rules, share rule and total, register
+lifecycle and append-only history, restrictions, groups, members, representatives,
+consent, classification, invariants reporting divergence). Live upgrade evidence:
+`PR2-M2-COMPLETION.md`.

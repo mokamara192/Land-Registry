@@ -8,4 +8,4 @@ the two cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_REVISION = "0013_pr2m1_identity_access"
+EXPECTED_SCHEMA_REVISION = "0014_pr2m2_land_rights"

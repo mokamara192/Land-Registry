@@ -295,3 +295,28 @@ district is national-only; no self-administration (SoD-4); no approver of their 
 Matrix tests: `tests/test_pr2m1_authz_unit.py`, `tests/integration/test_authorization_matrix.py`,
 `tests/integration/test_pr2m1_jurisdiction.py`; portal↔API agreement:
 `infrastructure/scripts/web_m1_access_checks.py`.
+
+## 8. As implemented in PR2-M2 (landholding groups and rights registry)
+
+Additions to §7 (executable catalogue `apps/api/app/services/authorization.py`). Every one is
+jurisdiction-scoped through the caller's active memberships; lists and searches are filtered
+in SQL.
+
+| Permission | Implemented holders | Notes |
+|---|---|---|
+| `group:view` (new; read groups, members, representatives, consent evidence) | LO, DCO baseline; NA baseline (national); LFC grantable | Not in the §3.4 proposal; added so group reads are separable from `group:manage` |
+| `group:manage` | LO, DCO baseline | Register a group; add / end members; appoint / replace / end representatives; record consent evidence |
+| `right:view` | LO, DCO, NA baseline; LFC grantable | Non-restriction rights, their history and the parcel classification |
+| `right:register`, `right:end` | LO grantable (registrar) | Never `OWNERSHIP` (PR1 mirror). `right:register` also sets the parcel landholding classification. **MC deferred to PR2-M4** |
+| `restriction:view` | LO, DCO, NA baseline; LFC grantable | |
+| `restriction:apply` (record) | LO grantable (registrar); LFC through `restriction:manage` | RECORDED ONLY |
+| release a restriction | LFC through `restriction:manage` only | No separate `restriction:release` code in PR2-M2. **MC deferred to PR2-M4** |
+| `group:act_as_representative`, `right:view_own`, `community:verify` | Not implemented | Citizen experience PR2-M7; community verification later |
+
+Citizens, surveyors and the public hold none of these: every register route answers them
+403 (401 without a token). National administration reads groups, rights and restrictions
+nationally and writes none. Synthetic grants: `registrar.wau`, `officer.war` and
+`fatmata.officer` hold `right:register`, `right:end`, `restriction:apply`; `lfc.audit` holds
+`group:view`, `right:view`, `restriction:view`, `restriction:manage`
+(`apps/api/app/db/identity_fixtures.py`). Tests: `tests/test_pr2m2_unit.py`,
+`tests/integration/test_pr2m2_register.py`, `infrastructure/scripts/web_m1_access_checks.py`.

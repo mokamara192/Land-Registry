@@ -57,7 +57,8 @@ PENDING`, `IOS DEVICE VALIDATION PENDING`). Present the citizen and surveyor ste
 | `officer.wau`     | land_officer   | PR2-M1: WAU cases only; cannot approve (no grant)     |
 | `officer.war`     | land_officer   | PR2-M1: WAR cases only, with registrar grants         |
 | `district.war`    | district_admin | PR2-M1: WAR district; manages WAR surveyor/officer memberships |
-| `lfc.audit`       | legal_finance_compliance | PR2-M1: WAU audit trail and registry summary |
+| `lfc.audit`       | legal_finance_compliance | PR2-M1: WAU audit trail and registry summary; PR2-M2: reads the register, records and releases restrictions |
+| `registrar.wau`   | land_officer   | PR2-M1/M2: WAU registrar grants, incl. `right:register`, `right:end`, `restriction:apply` |
 | `lfc.finance`     | legal_finance_compliance | PR2-M1: finance grants only (workflows not built yet) |
 | `admin.checker`   | national_admin | PR2-M1: second administrator (administers `admin.national`) |
 
@@ -533,6 +534,32 @@ file check (`MISMATCH` for an altered file).
 **Proves:** AC-20, and the practical value of anchoring.
 
 ---
+
+### Demo PR2-M2 — landholding groups, rights register and restrictions
+
+PROTOTYPE, synthetic data; not a legally binding land title. Needs migration `0014` and
+the identity seed (grants for `registrar.wau`, `lfc.audit`).
+
+1. As `officer.wau`: **Groups and rights → Landholding groups → Register a group**
+   (`/register/groups`): FAMILY, district WAU, an evidence reference. Open it; **Find a
+   person** ("Synthetic"), add two members, appoint a PRIMARY representative.
+2. Appoint another person with **Replace the current PRIMARY representative**: the first
+   representative stays in the table as ENDED with the reason; the history lists both.
+3. Record consent evidence from a member. The notice states it is never counted.
+4. Open a registered WAU parcel (`/officer/parcels/<id>` → **Rights register**, or
+   `/register` and enter the reference). The PR1 owner appears as an **OWNERSHIP** right
+   (PR1 ownership) that cannot be ended here.
+5. As `registrar.wau`: register an **Occupancy / use** right held by the group, then end it
+   (it stays, with CREATED and ENDED events). **Family / community ownership** on this
+   parcel is refused (`ownership_share_exceeded`): the PR1 owner holds the whole.
+6. Record an **Administrative restriction** affecting the OWNERSHIP right: shown as
+   *recorded only*; it does not block a PR1 transfer. As `lfc.audit`, release it.
+7. As `officer.war`: the WAU group and parcel register are refused
+   (`outside_jurisdiction`) and the WAU group is absent from the WAR list. A citizen is
+   sent to `/not-authorised`.
+
+Automated equivalent: `tests/integration/test_pr2m2_register.py`, and the transfer with a
+recorded restriction on the real ledger in `tests/integration/test_m9_fabric_transfers.py`.
 
 ## 5. Closing points
 

@@ -410,6 +410,100 @@ class TestRealTransferLedger:
             f"replacementTx={new_issue.fabric_tx_id} replacementBlock={new_issue.block_number}"
         )
 
+    async def test_pr2m2_ownership_rights_follow_the_transfer_and_restrictions_do_not_block(
+        self, factory, gateway, storage
+    ) -> None:  # type: ignore[no-untyped-def]
+        """PR2-M2 scenario 9 on the real ledger: the PR1 transfer closes and opens the PR1
+        interests and, in the same transaction, the linked OWNERSHIP rights; a recorded
+        restriction on the parcel does not block it (enforcement is PR2-M5)."""
+        case = await certified_case(factory, gateway, storage)
+        async with factory() as s, s.begin():
+            before = (
+                await s.execute(
+                    text(
+                        "SELECT r.id, r.source_ownership_interest_id FROM land_rights r "
+                        "WHERE r.parcel_id = CAST(:p AS uuid) AND r.status = 'ACTIVE'"
+                    ),
+                    {"p": case["parcel"]},
+                )
+            ).all()
+            assert len(before) == 1 and before[0].source_ownership_interest_id is not None
+            restriction = (
+                await s.execute(
+                    text(
+                        "INSERT INTO land_rights (parcel_id, right_type_code, effective_from, "
+                        "origin, created_by_subject) VALUES (CAST(:p AS uuid), "
+                        "'ADMINISTRATIVE_RESTRICTION', current_date, 'RIGHTS_REGISTER', "
+                        "'m9-integration-officer') RETURNING id"
+                    ),
+                    {"p": case["parcel"]},
+                )
+            ).scalar_one()
+            await s.execute(
+                text(
+                    "INSERT INTO restriction_details (land_right_id, parcel_id, basis, "
+                    "source_authority, source_reference, affected_right_id) VALUES "
+                    "(:r, CAST(:p AS uuid), 'ADMINISTRATIVE', 'SL-DLRBVP Prototype Registry "
+                    "Authority', 'SYN-ORDER-M9', :a)"
+                ),
+                {"r": restriction, "p": case["parcel"], "a": before[0].id},
+            )
+        old = await certificate(factory, case["certificate"])
+        t = await approved_transfer(factory, gateway, storage, case)
+        assert (await deliver_transfer(factory, gateway, t.id)).status == "ANCHORED"
+        async with factory() as s:
+            done = await transfers.complete_transfer(
+                s, cfg(), gateway, storage, OFFICER, t.id, process_now=True
+            )
+        assert done.certificate is not None
+        if done.status != "ISSUED":
+            assert (await deliver_certificate(factory, gateway, done.certificate.id)).status == (
+                "ANCHORED"
+            )
+        async with factory() as s, s.begin():
+            rows = (
+                await s.execute(
+                    text(
+                        """
+                        SELECT r.id, r.status, r.source_ownership_interest_id, r.person_id,
+                               r.effective_to, o.is_current, o.person_id AS owner,
+                               o.end_date, o.closed_by_transfer_id, o.transfer_id,
+                               (SELECT array_agg(e.event_type ORDER BY e.recorded_at)
+                                  FROM land_right_events e WHERE e.land_right_id = r.id) AS events
+                          FROM land_rights r
+                          JOIN ownership_interests o ON o.id = r.source_ownership_interest_id
+                         WHERE r.parcel_id = CAST(:p AS uuid)
+                        """
+                    ),
+                    {"p": case["parcel"]},
+                )
+            ).all()
+            still = (
+                await s.execute(
+                    text("SELECT status FROM land_rights WHERE id = :r"), {"r": restriction}
+                )
+            ).scalar_one()
+        by_interest = {r.source_ownership_interest_id: r for r in rows}
+        old_right = by_interest[t.from_interest_id]
+        new_right = by_interest[t.to_interest_id]
+        assert old_right.status == "ENDED" and not old_right.is_current
+        assert old_right.closed_by_transfer_id == t.id
+        assert old_right.effective_to == old_right.end_date
+        assert old_right.events == ["CREATED", "ENDED"]
+        assert new_right.status == "ACTIVE" and new_right.is_current
+        assert new_right.transfer_id == t.id and new_right.person_id == new_right.owner
+        assert new_right.person_id == UUID(case["recipient"]["person"])
+        assert new_right.events == ["CREATED"]
+        assert still == "ACTIVE"  # recorded only: not enforced, not ended by the transfer
+        async with factory() as s:
+            report = await transfers.verify_transfer(s, cfg(), gateway, OFFICER, t.id)
+        assert report.result == "MATCH" and all(report.checks.values()), report.checks
+        assert (await certificate(factory, old.id)).status == "SUPERSEDED"
+        new = await certificate(factory, done.certificate.id)
+        assert new.status == "ISSUED" and new.supersedes_certificate_id == old.id
+        new_view = await public(factory, gateway, storage, new.public_verification_id)
+        assert new_view.result == "VALID" and new_view.integrity == "MATCH"
+
     async def test_unknown_outcome_reconciled_without_second_write(
         self, factory, gateway, storage
     ) -> None:  # type: ignore[no-untyped-def]

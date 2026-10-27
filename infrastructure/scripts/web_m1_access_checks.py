@@ -27,6 +27,7 @@ import argparse
 import json
 import sys
 import urllib.error
+from datetime import datetime, timezone
 import urllib.parse
 import urllib.request
 
@@ -44,7 +45,13 @@ PAGES: dict[str, str | None] = {
     "/compliance": None,
     "/compliance/audit": "/api/v1/compliance/audit-events?page=1&pageSize=1",
     "/compliance/reports": "/api/v1/compliance/registry-summary",
+    # PR2-M2 rights register
+    "/register": "/api/v1/land-register/reference",
+    "/register/groups": "/api/v1/landholding-groups?page=1&pageSize=1",
 }
+
+#: PR2-M2 register pages (admitted together with /register and /register/groups).
+REGISTER_PAGES = {"/register", "/register/groups"}
 
 #: username -> (expected /portal destination, pages that must admit the user).
 USERS: dict[str, tuple[str, set[str]]] = {
@@ -59,10 +66,17 @@ USERS: dict[str, tuple[str, set[str]]] = {
             "/compliance",
             "/compliance/audit",
             "/compliance/reports",
+            *REGISTER_PAGES,
         },
     ),
-    "fatmata.officer": ("/officer", {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations"}),
-    "officer.wau": ("/officer", {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations"}),
+    "fatmata.officer": (
+        "/officer",
+        {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations", *REGISTER_PAGES},
+    ),
+    "officer.wau": (
+        "/officer",
+        {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations", *REGISTER_PAGES},
+    ),
     "saidu.district": (
         "/officer",
         {
@@ -73,9 +87,13 @@ USERS: dict[str, tuple[str, set[str]]] = {
             "/compliance",
             "/compliance/audit",
             "/compliance/reports",
+            *REGISTER_PAGES,
         },
     ),
-    "lfc.audit": ("/compliance", {"/compliance", "/compliance/audit", "/compliance/reports", "/access/organizations"}),
+    "lfc.audit": (
+        "/compliance",
+        {"/compliance", "/compliance/audit", "/compliance/reports", "/access/organizations", *REGISTER_PAGES},
+    ),
     "lfc.finance": ("/compliance", {"/compliance", "/access/organizations"}),
     "aminata.citizen": ("/not-authorised", set()),
     "musa.surveyor": ("/not-authorised", set()),
@@ -235,6 +253,79 @@ def run(report: Report, web: str, api: str, keycloak: str) -> None:
     except urllib.error.HTTPError as exc:
         code = exc.code
     report.check("a cross-site form POST is refused (403)", code == 403, f"HTTP {code}")
+    run_register(report, web, api, password, tokens)
+
+
+def run_register(
+    report: Report, web: str, api: str, password: str, tokens: dict[str, str]
+) -> None:
+    """PR2-M2: direct POSTs to the register forms cannot bypass the API, and a group page
+    for another district renders no group data."""
+    heading("PR2-M2 rights register: direct POST and cross-district attempts")
+    wau = tokens["officer.wau"]
+    _, groups = api_status(api, "/api/v1/landholding-groups?pageSize=1&status=ACTIVE", wau)
+    items = groups.get("items", [])
+    report.check("a WAU landholding group exists (from the integration suite)", bool(items))
+    if not items:
+        return
+    group = items[0]
+    _, persons = api_status(api, "/api/v1/land-register/persons?q=Synthetic", wau)
+    person = (persons.get("items") or [{"id": "00000000-0000-4000-8000-000000000000"}])[0]["id"]
+    _, before = api_status(api, f"/api/v1/landholding-groups/{group['id']}", wau)
+    today = datetime.now(timezone.utc).date().isoformat()  # noqa: UP017 - Python 3.10 host
+    for username in ("officer.war", "lfc.finance", "aminata.citizen"):
+        session = sign_in(web, username, password)
+        status, location = post_form(
+            session,
+            web,
+            f"/register/groups/{group['id']}/actions",
+            {"action": "ADD_MEMBER", "personId": person, "category": "MEMBER", "startDate": today},
+        )
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)
+        report.check(
+            f"{username}: direct POST to add a member to a WAU group is refused by the API",
+            status == 303 and "error" in query and "result" not in query,
+            f"HTTP {status} -> {location}",
+        )
+        page = session.request(f"{web}/register/groups/{group['id']}")
+        report.check(
+            f"{username}: the WAU group page shows no group data",
+            group["groupRef"] not in page.body and group["name"] not in page.body,
+            f"HTTP {page.status}",
+        )
+    _, after = api_status(api, f"/api/v1/landholding-groups/{group['id']}", wau)
+    report.check(
+        "the WAU group's members are unchanged after the attempts",
+        len(after.get("members", [])) == len(before.get("members", [])),
+        f"{len(before.get('members', []))} -> {len(after.get('members', []))}",
+    )
+    officer = sign_in(web, "officer.wau", password)
+    status, location = post_form(
+        officer,
+        web,
+        "/register/parcels/00000000-0000-4000-8000-0000000000ac/actions",
+        {"action": "END_RIGHT", "rightId": person, "effectiveTo": today, "reason": "probe"},
+    )
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)
+    report.check(
+        "officer.wau (no right:end grant): a direct end-right POST is refused by the API",
+        status == 303 and "error" in query,
+        f"HTTP {status} -> {location}",
+    )
+    status, _ = post_form(officer, web, "/register/groups/not-a-uuid/actions", {"action": "ADD_MEMBER"})
+    report.check("a malformed group id is a 404 from the portal", status == 404, f"HTTP {status}")
+    foreign = urllib.request.Request(  # noqa: S310
+        f"{web}/register/groups/create",
+        data=b"name=csrf+probe&classificationCode=FAMILY",
+        method="POST",
+        headers={"Origin": "http://attacker.invalid", "Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with officer.opener.open(foreign, timeout=30) as resp:  # noqa: S310
+            code = resp.status
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+    report.check("a cross-site register form POST is refused (403)", code == 403, f"HTTP {code}")
 
 
 def main(argv: list[str] | None = None) -> int:

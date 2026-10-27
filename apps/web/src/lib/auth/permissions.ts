@@ -36,7 +36,19 @@ export const P = {
   districtReportView: 'district:report_view',
   reportViewNational: 'report:view_national',
   complianceReview: 'compliance:review',
+  // PR2-M2 landholding groups and the rights register
+  groupView: 'group:view',
+  groupManage: 'group:manage',
+  rightView: 'right:view',
+  rightRegister: 'right:register',
+  rightEnd: 'right:end',
+  restrictionView: 'restriction:view',
+  restrictionApply: 'restriction:apply',
+  restrictionManage: 'restriction:manage',
 } as const;
+
+/** Mirrors the API guard of GET /api/v1/parcels/{id}/land-rights. */
+export const REGISTER_READ_PERMISSIONS: readonly string[] = [P.rightView, P.restrictionView];
 
 /** Mirrors `app.services.compliance.AUDIT_PERMISSIONS`. */
 export const AUDIT_PERMISSIONS: readonly string[] = [
@@ -106,6 +118,12 @@ export const PAGE_PERMISSIONS = {
   complianceAudit: AUDIT_PERMISSIONS,
   /** GET /api/v1/compliance/registry-summary */
   complianceReports: REPORT_PERMISSIONS,
+  /** PR2-M2 register overview: any group or register read permission. */
+  registerOverview: [P.groupView, ...REGISTER_READ_PERMISSIONS],
+  /** GET /api/v1/landholding-groups, /landholding-groups/{id} */
+  registerGroups: [P.groupView],
+  /** GET /api/v1/parcels/{id}/land-rights, /land-register/parcels */
+  registerParcelRights: REGISTER_READ_PERMISSIONS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type PageKey = keyof typeof PAGE_PERMISSIONS;
@@ -118,7 +136,7 @@ export function mayOpen(held: readonly string[], page: PageKey): boolean {
   return holdsAny(held, PAGE_PERMISSIONS[page]);
 }
 
-export type Workspace = '/admin' | '/officer' | '/compliance' | '/access/users';
+export type Workspace = '/admin' | '/officer' | '/compliance' | '/access/users' | '/register';
 
 /**
  * Where /portal sends a signed-in user: the broadest workspace their CURRENT
@@ -137,6 +155,9 @@ export function workspaceForPermissions(held: readonly string[]): Workspace | nu
   }
   if (mayOpen(held, 'accessUsers')) {
     return '/access/users';
+  }
+  if (mayOpen(held, 'registerOverview')) {
+    return '/register';
   }
   return null;
 }
@@ -209,6 +230,27 @@ export function navGroupsFor(held: readonly string[]): NavGroup[] {
   }
   if (registry.length > 0) {
     groups.push({ label: 'Registry work', items: registry });
+  }
+
+  const register: NavItem[] = [];
+  if (mayOpen(held, 'registerOverview')) {
+    register.push({
+      href: '/register',
+      label: 'Rights register',
+      icon: 'database',
+      matches: ['/register/parcels/'],
+    });
+  }
+  if (mayOpen(held, 'registerGroups')) {
+    register.push({
+      href: '/register/groups',
+      label: 'Landholding groups',
+      icon: 'district',
+      matches: ['/register/groups/'],
+    });
+  }
+  if (register.length > 0) {
+    groups.push({ label: 'Groups and rights', items: register });
   }
 
   const access: NavItem[] = [];

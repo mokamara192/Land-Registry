@@ -358,13 +358,12 @@ class TestAuditV2:
 
 
 class TestMigrationPolicy:
-    def test_head_is_0013_and_downgrade_is_refused(self, fresh_database: ScratchDatabase) -> None:
-        assert EXPECTED_SCHEMA_REVISION == "0013_pr2m1_identity_access"
+    def test_0013_refuses_downgrade(self, fresh_database: ScratchDatabase) -> None:
         url = fresh_database.url
-        assert alembic(url, "upgrade", "head").returncode == 0
+        assert alembic(url, "upgrade", "0013_pr2m1_identity_access").returncode == 0
         refused = alembic(url, "downgrade", "0012_m9_ownership_transfers")
         assert refused.returncode != 0
-        assert "intentionally refuses downgrade" in refused.stderr
+        assert "PR2-M1 intentionally refuses downgrade" in refused.stderr
 
     def test_populated_m9_database_upgrades_without_touching_pr1_rows(
         self, fresh_database: ScratchDatabase

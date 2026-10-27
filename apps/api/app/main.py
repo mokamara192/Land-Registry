@@ -30,6 +30,7 @@ from app.api.v1.routers import blockchain as blockchain_router
 from app.api.v1.routers import certificates as certificates_router
 from app.api.v1.routers import gis as gis_router
 from app.api.v1.routers import health as health_router
+from app.api.v1.routers import land_rights as land_rights_router
 from app.api.v1.routers import officer as officer_router
 from app.api.v1.routers import public as public_router
 from app.api.v1.routers import surveys as surveys_router
@@ -174,6 +175,9 @@ def create_app() -> FastAPI:
     # /admin/grants*, /admin/organizations, /admin/reference/*) and compliance reads
     # (/compliance/*).
     app.include_router(access_router.router)
+    # PR2-M2: landholding groups and the land-rights register (/landholding-groups*,
+    # /parcels/{id}/land-rights, /parcels/{id}/restrictions, /land-rights/*, /land-register/*).
+    app.include_router(land_rights_router.router)
 
     return app
 

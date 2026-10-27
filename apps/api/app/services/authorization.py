@@ -108,6 +108,26 @@ class Capability(StrEnum):
     PAYMENT_VERIFY = "payment:verify"
     RECEIPT_MANAGE = "receipt:manage"
 
+    # PR2-M2 landholding groups and the rights register (matrix §3.4). Every one is
+    # jurisdiction-scoped through the caller's memberships; none is held by citizens,
+    # surveyors or the public.
+    #: Read landholding groups, their members, representatives and consent evidence.
+    GROUP_VIEW = "group:view"
+    #: Register a group; add / end members; appoint / end representatives; record consent
+    #: evidence.
+    GROUP_MANAGE = "group:manage"
+    #: Read the rights register of a parcel (non-restriction rights and their history).
+    RIGHT_VIEW = "right:view"
+    #: Register a new right (never OWNERSHIP, which mirrors PR1); set the parcel's
+    #: landholding classification. Grant-only (registrar).
+    RIGHT_REGISTER = "right:register"
+    #: End a registered right (never a PR1-linked OWNERSHIP right). Grant-only.
+    RIGHT_END = "right:end"
+    #: Read restrictions on a parcel.
+    RESTRICTION_VIEW = "restriction:view"
+    #: Record a restriction (recorded only; not enforced until PR2-M5). Grant-only.
+    RESTRICTION_APPLY = "restriction:apply"
+
 
 C = Capability
 
@@ -158,6 +178,11 @@ _LAND_OFFICER = frozenset(
         C.BLOCKCHAIN_VERIFY,
         C.CERTIFICATE_VIEW,
         C.ORGANIZATION_VIEW,
+        # PR2-M2
+        C.GROUP_VIEW,
+        C.GROUP_MANAGE,
+        C.RIGHT_VIEW,
+        C.RESTRICTION_VIEW,
     }
 )
 #: Final approval powers are grants (matrix §3.2, §3.5): only some officers hold them.
@@ -168,6 +193,10 @@ _LAND_OFFICER_GRANTABLE = frozenset(
         C.OWNERSHIP_REGISTER,
         C.TRANSFER_APPROVE,
         C.DISTRICT_REPORT_VIEW,
+        # PR2-M2 rights register (matrix §3.4; maker-checker arrives with PR2-M4)
+        C.RIGHT_REGISTER,
+        C.RIGHT_END,
+        C.RESTRICTION_APPLY,
     }
 )
 _DISTRICT_ADMIN = frozenset(
@@ -187,6 +216,11 @@ _DISTRICT_ADMIN = frozenset(
         C.USER_VIEW,
         C.MEMBERSHIP_MANAGE,
         C.ORGANIZATION_VIEW,
+        # PR2-M2: district / community officers register and keep groups; read rights
+        C.GROUP_VIEW,
+        C.GROUP_MANAGE,
+        C.RIGHT_VIEW,
+        C.RESTRICTION_VIEW,
     }
 )
 _LEGAL_FINANCE_COMPLIANCE = frozenset({C.CERTIFICATE_VERIFY, C.ORGANIZATION_VIEW})
@@ -204,6 +238,10 @@ _LEGAL_FINANCE_COMPLIANCE_GRANTABLE = frozenset(
         C.FEE_ASSESS,
         C.PAYMENT_VERIFY,
         C.RECEIPT_MANAGE,
+        # PR2-M2 (read grants; restriction:manage above records and releases restrictions)
+        C.GROUP_VIEW,
+        C.RIGHT_VIEW,
+        C.RESTRICTION_VIEW,
     }
 )
 _NATIONAL_ADMIN = frozenset(
@@ -226,6 +264,10 @@ _NATIONAL_ADMIN = frozenset(
         C.MEMBERSHIP_MANAGE,
         C.GRANT_MANAGE,
         C.ORGANIZATION_VIEW,
+        # PR2-M2: national read of groups, rights and restrictions (never writes)
+        C.GROUP_VIEW,
+        C.RIGHT_VIEW,
+        C.RESTRICTION_VIEW,
     }
 )
 

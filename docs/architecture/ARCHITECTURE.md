@@ -265,3 +265,31 @@ token (Keycloak, verified)          PostgreSQL (per request)
   notice. Neither is a security boundary.
 - Synthetic organizations come from `app.db.seed`; synthetic staff memberships from the
   compose one-shot `identity-seed` after `keycloak-init`.
+
+## 11. Landholding groups and the rights register (PR2-M2)
+
+> PROTOTYPE. ADR-0020 (Accepted within its PR2-M2 boundaries), ADR-0021 (Accepted,
+> Option A), ADR-0029 PR2-M2 audit slice. Legal meaning of groups, rights and
+> restrictions: LEGAL VALIDATION REQUIRED.
+
+```
+PR1 (unchanged)                       PR2 register (land_rights)
+parcels ─ ownership_interests ──trigger──► OWNERSHIP right (1:1, same transaction)
+          (registration, transfer)         FAMILY_COMMUNITY_OWNERSHIP / OCCUPANCY_USE / LEASEHOLD /
+                                           EASEMENT ──► holder: person | institution | landholding group
+                                           restriction types + restriction_details (RECORDED_ONLY)
+landholding_groups ─ members / representatives (historised) ─ consent evidence (append-only)
+parcel_landholding_classifications (historised)        land_right_events (append-only, by trigger)
+```
+
+- One modular-monolith slice: router `land_rights.py` → service `land_rights` →
+  repository `land_rights`, same `permission_guard` and `scope_sql` as PR2-M1. New resolver
+  kinds `LANDHOLDING_GROUP` (group district/community) and `LAND_RIGHT` (the right's parcel).
+- PR1 registration, transfer, certificate and anchor code is not changed: the database
+  keeps the OWNERSHIP right in step with `ownership_interests` and refuses divergence.
+  Certificates still snapshot PR1 ownership; the ledger receives nothing new.
+- Restrictions are recorded only; no service reads them to refuse a transaction until
+  PR2-M5 (ADR-0024). Consent evidence is never counted.
+- Web: `/register` (parcel lookup, reference data), `/register/groups`,
+  `/register/groups/{id}`, `/register/parcels/{id}`, with same-origin form POST route
+  handlers; a "Rights register" link on the PR1 parcel page. No mobile change.

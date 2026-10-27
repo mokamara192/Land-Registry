@@ -438,6 +438,42 @@ the caller's scope for the parcel-read permissions; the filter is part of the Po
 adjacency query, so an out-of-scope neighbour never appears in the list, its length, an
 identifier or a reference (fixed in PR2-M1; the response contract is unchanged).
 
+### PR2-M2 — landholding groups and the rights register
+
+Router `app/api/v1/routers/land_rights.py`; service `land_rights`; repository
+`land_rights`. Staff only: citizens, surveyors and the public hold none of these
+permissions (403 / 401). Every route uses the audited `permission_guard`, which resolves
+the addressed group, parcel or right's jurisdiction first (403 `outside_jurisdiction`
+outside scope; 404 for an id that does not exist). Lists and searches are filtered in SQL.
+Bodies forbid unknown fields; dates cannot be in the future; every change is audited with
+previous / new state. **Restrictions are RECORDED ONLY**: no route here, and nothing else
+in PR2-M2, blocks a transaction because of one. **Consent records are evidence only.**
+
+| Method | Path | Permission (scope) | Behaviour |
+|---|---|---|---|
+| GET | `/api/v1/land-register/reference` | any of `group:view`, `right:view`, `restriction:view` | Classifications and right types (`registrable` false for OWNERSHIP), notices |
+| GET | `/api/v1/land-register/parcels?ref=SL-XXX-NNNNNN` | `right:view` or `restriction:view` | Parcel id by reference inside the caller's scope; outside scope and unknown are the same 404 |
+| GET | `/api/v1/land-register/persons?q=` | `group:manage` or `right:register` | Up to 20 synthetic persons (id, display name) linked to a parcel interest, submitted application or group inside the caller's scope |
+| GET | `/api/v1/landholding-groups?q=&status=&classification=&page=&pageSize=` | `group:view` | Groups inside the caller's scope (SQL) with active member / representative counts |
+| POST | `/api/v1/landholding-groups` | `group:manage` (district of the body) | `{name, classificationCode, districtId, communityId?, evidenceReference?, evidenceNote?}`. 422 `classification_not_for_groups`, `community_outside_district`; 403 outside scope |
+| GET | `/api/v1/landholding-groups/{id}` | `group:view` | Group, members and representatives (every status), consent evidence, `heldRights` (only on parcels in the caller's `right:view` scope; null without `right:view`), derived `history` |
+| POST | `/api/v1/landholding-groups/{id}/members` | `group:manage` | `{personId, category, startDate, evidenceReference?, note?}`; 409 `member_already_active`, `group_not_active` |
+| POST | `/api/v1/landholding-groups/{id}/members/{memberId}/end` | `group:manage` | `{endDate, reason}`; the row stays; 409 `already_ended` |
+| POST | `/api/v1/landholding-groups/{id}/representatives` | `group:manage` | `{personId, category: PRIMARY\|ALTERNATE, startDate, replacesRepresentativeId?, replacementReason?}`; with `replacesRepresentativeId` the current representative is ended and the new one appointed in one transaction; 409 `primary_representative_exists` |
+| POST | `/api/v1/landholding-groups/{id}/representatives/{repId}/end` | `group:manage` | `{endDate, reason}` |
+| POST | `/api/v1/landholding-groups/{id}/consent-records` | `group:manage` (and the named right / parcel in scope) | `{subjectKind, landRightId?, parcelId?, subjectReference?, respondentKind, memberId?\|representativeId?, response, respondedOn, evidenceReference?, note?}`; respondent must be ACTIVE in this group |
+| GET | `/api/v1/parcels/{id}/land-rights` | `right:view` or `restriction:view` | `rights` (null without `right:view`), `restrictions` (null without `restriction:view`), `classifications`, `events` (every right's history), notices |
+| POST | `/api/v1/parcels/{id}/land-rights` | `right:register` (grant) | `{rightTypeCode, holderType?, holderId?, effectiveFrom, shareNumerator?, shareDenominator?, sourceInstrumentReference?, note?}`. 422 `ownership_is_pr1` (OWNERSHIP), `use_restriction_endpoint`, `holder_not_allowed`, `share_rule`; 409 `register_parcel_not_registered`, `ownership_share_exceeded`; a group holder must be in the caller's scope (403) |
+| POST | `/api/v1/parcels/{id}/restrictions` | `restriction:apply` or `restriction:manage` | `{rightTypeCode (restriction type), basis, sourceAuthority, sourceReference, affectedRightId?, effectiveFrom, expiresOn?, holderType?, holderId?, note?}`; `enforcement` is always `RECORDED_ONLY` |
+| POST | `/api/v1/parcels/{id}/landholding-classification` | `right:register` | `{classificationCode, basisNote}`; ends the current classification and records the new one; 409 `classification_unchanged` |
+| GET | `/api/v1/land-rights/{id}` | `right:view` (rights) / `restriction:view` (restrictions) | One right with its events |
+| POST | `/api/v1/land-rights/{id}/end` | `right:end` (grant) | `{effectiveTo, reason}`; 409 `pr1_linked_right` (OWNERSHIP mirrors end only through PR1), `use_release`, `already_ended` |
+| POST | `/api/v1/land-rights/{id}/release` | `restriction:manage` | `{effectiveTo, reason}`; restrictions only |
+
+PR1 routes are unchanged. A PR1 registration or transfer now also opens / ends the linked
+`OWNERSHIP` right in the same transaction (database trigger); PR1 responses, anchors and
+certificate snapshots are unchanged.
+
 ### Ledger anchoring — PR1-M7 implemented
 
 Officer/admin only. No public or citizen ledger endpoint exists (citizens get

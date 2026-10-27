@@ -445,6 +445,24 @@ def discover_access_detail_pages(session: Session, web: str) -> list[str]:
     return hits[:1]
 
 
+#: PR2-M2 rights-register pages (officer with group:view / right:view).
+REGISTER_PAGES: tuple[str, ...] = ("/register", "/register/groups")
+
+
+def discover_register_detail_pages(session: Session, web: str) -> list[tuple[str, str | None]]:
+    """The first group detail page, and the parcel register reached from a parcel page."""
+    groups = re.findall(rf'href="(/register/groups/{_UUID})"', session.request(f"{web}/register/groups").body)
+    parcel = None
+    for label, path in discover_officer_detail_pages(session, web):
+        if label == "/officer/parcels/<id>" and path is not None:
+            hits = re.findall(rf'href="(/register/parcels/{_UUID})"', session.request(f"{web}{path}").body)
+            parcel = hits[0] if hits else None
+    return [
+        ("/register/groups/<id>", groups[0] if groups else None),
+        ("/register/parcels/<id>", parcel),
+    ]
+
+
 def run_a11y(report: Report, web: str, public_id: str | None, number: str | None) -> None:
     heading("Accessibility (automated static checks): public pages")
     anon = Session()
@@ -475,6 +493,14 @@ def run_a11y(report: Report, web: str, public_id: str | None, number: str | None
             # A kind that cannot be reached is a failure, never a silent skip.
             report.check(f"{label}: a detail page is reachable for the check", False,
                          "no link of this kind was found in the officer listings")
+        else:
+            check_page(report, label, officer.request(f"{web}{path}"))
+    for path in REGISTER_PAGES:
+        check_page(report, path, officer.request(f"{web}{path}"))
+    for label, path in discover_register_detail_pages(officer, web):
+        if path is None:
+            report.check(f"{label}: a register page is reachable for the check", False,
+                         "no link of this kind was found")
         else:
             check_page(report, label, officer.request(f"{web}{path}"))
     for path in NATIONAL_PAGES:

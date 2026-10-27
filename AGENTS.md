@@ -13,11 +13,20 @@ baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
 
 **PR2 (Final Prototype)** is in progress. Requirements baseline:
 `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`; plan `docs/prototype/PR2-M0-PLANNING.md`
-(milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. PR2-M0 is COMPLETE. PR2-M1
-(identity, permissions and jurisdiction) is implemented and awaiting approval; ADR-0018
-and ADR-0019 are Accepted and the audit part of ADR-0029 is Accepted. The other PR2 ADRs
-remain Proposed, and the rules and locked decisions below apply unchanged until an ADR
-amends them. PR2 milestones follow §5 plus the commit governance in the PR2 prompt §58.
+(milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. PR2-M0 and PR2-M1 are
+COMPLETE. PR2-M2 (landholding groups and rights registry) is implemented and awaiting
+approval; PR2-M3 is not authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
+boundaries) and ADR-0021 (Option A) are Accepted, and the PR2-M1 and PR2-M2 audit slices of
+ADR-0029 are Accepted. The other PR2 ADRs remain Proposed, and the rules and locked
+decisions below apply unchanged until an ADR amends them.
+
+**Rights register (PR2-M2, ADR-0021):** `ownership_interests` stays the PR1 ownership model
+and is never replaced; each interest has exactly one `OWNERSHIP` row in `land_rights`,
+written by the database in the PR1 transaction. Never register or end `OWNERSHIP` through
+the register, never change certificate snapshots or ledger payloads for it, and never
+treat a recorded restriction as blocking (that is PR2-M5) or a consent record as a count.
+
+PR2 milestones follow §5 plus the commit governance in the PR2 prompt §58.
 
 **Roles (PR2-M1, ADR-0018):** six authenticated realm roles — `citizen`, `surveyor`,
 `land_officer`, `district_admin`, `legal_finance_compliance`, `national_admin`; public

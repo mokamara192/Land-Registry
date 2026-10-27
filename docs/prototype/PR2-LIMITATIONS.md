@@ -55,3 +55,21 @@ Binding detail: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md).
 | Legal/finance/compliance permissions other than audit search and the registry summary (fees, payments, receipts, disputes, restrictions, objections, valuation, investigation export) | Grantable and enforced, but their workflows arrive in later milestones; nothing is simulated |
 | The web portal's session cookie keeps the sign-in snapshot | Guards and navigation use the live `/api/v1/me` on every render; the API remains the boundary |
 | Mobile role routing for the sixth role | Pure-function Jest test only: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+
+## 4. Added by PR2-M2 (landholding groups and rights registry)
+
+| Limitation | Notes |
+|---|---|
+| Restrictions are **recorded only** | `restriction_details.enforcement = 'RECORDED_ONLY'` (CHECK). Nothing blocks a transfer or other transaction because of a restriction; enforcement and eligibility arrive with PR2-M5 (ADR-0024). Legal force of a restriction: **LEGAL VALIDATION REQUIRED** |
+| Consent / acknowledgment records are evidence only | Never counted; no threshold, quorum or "consent achieved" exists. Consent percentage, quorum, representation thresholds, gender-specific statutory rules and the legal effect of consent: **LEGAL VALIDATION REQUIRED** |
+| No maker-checker on `right:register`, `right:end`, `restriction:apply`, `restriction:release` | The matrix marks them MC; the workflow engine is PR2-M4. Until then a single registrar holding the grant acts alone (audited) |
+| Group ownership cannot coexist with a whole PR1 owner | `land_rights_ownership_share_total` refuses ownership-category shares above the whole. Every PR1-registered parcel has a whole PR1 owner, so in PR2-M2 a group holds non-ownership rights (occupancy/use, leasehold, easement) on such a parcel; group ownership of newly registered land arrives with the PR2 registration workflow (PR2-M4). Priority between rights: **LEGAL VALIDATION REQUIRED** |
+| Only PR1 OWNERSHIP mirrors follow PR1 transfers | Other rights, restrictions and group-held rights are not transferred or ended by a PR1 transfer; group ownership transfer, partial shares, inheritance and mortgage conveyance are out of scope |
+| Supporting evidence is a reference and a note | No document upload or verification for groups, members, representatives, rights or consent (documents v2, PR2-M4) |
+| Persons cannot be created from the register | Members, representatives and holders are existing synthetic persons; the person search returns only persons linked to a parcel interest, a submitted application or a group in the caller's jurisdiction |
+| No citizen view of rights or groups (`right:view_own`, `group:act_as_representative`) | Citizens get 403 on every register route; citizen experience is PR2-M7 |
+| No API to inactivate a group or edit reference data | `landholding_groups` supports ACTIVE → INACTIVE in the database; no route uses it. Classifications and right types are configured by migration |
+| Certificates and the ledger are unchanged | No certificate v2 (restrictions or group holders on a certificate) and no ledger event for rights (PR2-M10). PR1 anchors and certificates are verified unchanged |
+| Duplicate-party review | Deferred to PR2-M9 (ADR-0020 item 7); nothing merges parties |
+| Mobile | No mobile change in PR2-M2 |
+| Legal meaning | Family land, community land, membership, representative authority, succession and inheritance, priority between rights and encumbrances, mortgage/lien, easement and customary-right effects: **LEGAL VALIDATION REQUIRED** |

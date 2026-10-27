@@ -1,7 +1,8 @@
 # ADR-0029 — Audit v2 context and the unified parcel / case timeline
 
 **Status:** **Partially accepted** (PR2-M1 start, 2026-10-26): decision items 1 (M1 subset,
-see below), 2 and 4 (without `investigation:export`) are Accepted. Item 3 (unified
+see below), 2 and 4 (without `investigation:export`) are Accepted. The PR2-M2 audit slice
+(below) is Accepted at PR2-M2 start (2026-10-26). Item 3 (unified
 timeline), the `case_id`, `session_ref_hash` and `client_ip_hash` columns and the export
 package remain **Proposed** (due before PR2-M4 / PR2-M8). Proposed at PR2-M0.
 **Deciders:** PR2 project team; approver.
@@ -50,6 +51,25 @@ audit read API and no unified timeline.
   `audit:view_national`. A PR1 row without `jurisdiction_district_id` takes its district
   from its application, else it is visible to national scope only. Details are returned as
   stored (they never contain document contents or tokens). No export in PR2-M1.
+
+## Accepted PR2-M2 audit slice
+
+Only this slice is accepted at PR2-M2; nothing else in this ADR is widened.
+
+- **New resource types:** `LANDHOLDING_GROUP`, `GROUP_MEMBER`, `GROUP_REPRESENTATIVE`,
+  `GROUP_CONSENT`, `LAND_RIGHT`, `RESTRICTION`, `PARCEL_CLASSIFICATION`.
+- **Audited changes**, each with the M1 v2 context (actor account, permission, resolved
+  district, previous and new state, correlation id): `LANDHOLDING_GROUP_CREATED`,
+  `GROUP_MEMBER_ADDED`, `GROUP_MEMBER_ENDED`, `GROUP_REPRESENTATIVE_APPOINTED`,
+  `GROUP_REPRESENTATIVE_ENDED`, `GROUP_CONSENT_RECORDED`, `LAND_RIGHT_CREATED`,
+  `LAND_RIGHT_ENDED`, `RESTRICTION_RECORDED`, `RESTRICTION_RELEASED`,
+  `PARCEL_CLASSIFICATION_SET`. Refusals are audited as before (`DENIED`, `CONFLICT`,
+  `PRECONDITION_FAILED`).
+- PR1-linked `OWNERSHIP` rights are opened and ended by the database together with the
+  PR1 interest; the PR1 action that caused the change (registration approval, transfer
+  approval) keeps its own audit row, and `land_right_events` records the right's history.
+- No personal data beyond what the M1 audit already stores: group and right references,
+  codes and ids, never member names.
 
 ## Consequences
 
