@@ -1,7 +1,8 @@
 # PR2-M2 — Landholding Groups & Rights Registry: completion report
 
-**Status:** Implemented and verified on the local stack; **awaiting approval**. Not
-committed, not pushed. PR2-M3 is not authorized and no PR2-M3 work is included.
+**Status:** **PR2-M2 — COMPLETE AND FROZEN.** Implementation baseline
+`604aed51ff1157004839ff7d849358c9d97a8965` (on `origin/main`); baseline closure in §12.
+**PR2-M3 is NOT AUTHORIZED** and requires separate approval; no PR2-M3 work is included.
 
 > PROTOTYPE on synthetic data. Not a legally binding land title. The legal definition of
 > family and community land, group membership, representative authority, consent,
@@ -15,7 +16,8 @@ Evidence files are outside Git in `C:\sl-dlrbvp-m5-results\` (`pr2m2-*`, `m2f-a-
 
 | Item | Value |
 |---|---|
-| Starting commit | `c7cb4bf` (PR2-M1 SHA record) on PR2-M1 baseline `d565d426b0f2a5845ac8b4a3f784f07602f06472` |
+| Starting commit | `c7cb4bf0bb397e2ff6015cd1fb75c75bdbac8b0f` (PR2-M1 SHA record) on PR2-M1 baseline `d565d426b0f2a5845ac8b4a3f784f07602f06472` |
+| **PR2-M2 implementation baseline** | `604aed51ff1157004839ff7d849358c9d97a8965` (subject `PR2`), parent `c7cb4bf0bb397e2ff6015cd1fb75c75bdbac8b0f`; published on `origin/main` |
 | Migration before | `0013_pr2m1_identity_access` |
 | Migration after | `0014_pr2m2_land_rights` (22 chars, within `varchar(32)`) |
 | ADR gate | ADR-0020 **Accepted** within its PR2-M2 boundaries (duplicate review still Proposed, PR2-M9); ADR-0021 **Accepted, Option A**; ADR-0029 **PR2-M2 audit slice Accepted** only. Index updated |
@@ -163,7 +165,7 @@ Database-level proofs of the same rules: `tests/db/test_pr2m2_land_rights.py` (2
 | F3 | First integration run: all 19 tests of `test_pr2m2_register.py` errored at setup (module-scoped fixture used the function-scoped `auth_header`) | Fixture builds headers from the session-scoped `token_factory`; 20/20 pass |
 | F4 | First web release checks 65/66 and portal checks 301/302: no group existed for the group-detail page and the bypass section, a consequence of F3 | Passed after F3 (66/66, 312/312). The checks fail rather than skip when a page kind is missing |
 | F5 | The first launch of the deployment harness never executed (the terminal stayed at a continuation prompt) | Nothing ran against the stack; relaunched |
-| F6 | **PR2-M1 deployment gap found during M2 deployment:** before this deployment the anchor worker was running a superseded API image (an untagged older image, recorded in the PR2-M1 closure diagnostics). The worker waits while the schema revision differs from the one it expects, so it most likely sat idle since migration 0013: the ledger scan showed 19 registrations and 4 transfers NOT_ANCHORED. The PR2-M1 deployment harness did not recreate the worker (the SETUP procedure does) | The PR2-M2 harness recreates the worker; the backlog was anchored within minutes and every record verifies MATCH. Not verified: the old worker's own log (its container was replaced) |
+| F6 | **Anchor backlog found during the M2 deployment.** Observed: the pre-migration ledger scan showed 19 registrations and 4 transfers NOT_ANCHORED; before the deployment the anchor worker was running an older, untagged API image (PR2-M1 closure diagnostics); the PR2-M1 deployment harness had not recreated the worker (the SETUP procedure does). **Suspected, not proven:** the worker waits while the database schema revision differs from the one its image expects, so it may have been idle since migration 0013. | After the PR2-M2 harness recreated the worker, the backlog was anchored and the end-of-verification ledger scan showed 0 NOT_ANCHORED and 0 failing records. **Status: backlog resolved; root cause UNCONFIRMED** — the old worker's logs were unavailable (its container was replaced). The current ledger scan (§12) shows the ledger is consistent now; it does not establish the worker's historical behaviour |
 | F7 | Design: four new outcome codes collided with existing portal wording (`parcel_not_registered`, `parcel_not_found`, `forbidden`, `reason_required`) | Renamed to `register_parcel_not_registered` or reused existing wording before the first run |
 | F8 | Design boundary: every PR1-registered parcel has a whole PR1 owner, so group *ownership* cannot be added to one without exceeding the whole | Kept as a data rule (`ownership_share_exceeded`), proven in API and DB tests; group ownership is representable where shares allow (DB test) and a group holds non-ownership rights on registered parcels. Recorded as a limitation |
 
@@ -208,7 +210,61 @@ no dump, PDF, key, log or build output is in the change set.
 | Section | Content |
 |---|---|
 | Done and verified | Migration 0014, backfill 153/153 with identical PR1 fingerprints and ledger scan before/after, register API, `/register` portal, 14 integrity invariants, reconciliation helper; unit + DB 528/528, integration 541 passed / 19 phase skips / 0 failed, web 66/66 and 312/312, E2E 48/48 and 103/103, health 48/48, integrity 44/44, ledger scan 0 failing, secret 53/53, git-ignore 41/41, ruff clean |
-| Not verified | Mobile (unchanged, not re-run); screen-reader / manual accessibility; legal correctness of any rule; the old anchor worker's log behind F6 |
-| Blocked / outstanding | PR2-M2 approval; then the baseline commit and SHA-record commit |
-| Findings | F1–F8 above; F6 is a PR2-M1 deployment gap discovered and corrected here |
-| Next action | Your review and approval of PR2-M2 |
+| Not verified | Mobile (no mobile change in M2; mobile gates not re-run); screen-reader / manual accessibility testing; legal and institutional validation of every rule; the root cause of F6 (old worker logs unavailable) |
+| Blocked / outstanding | No outstanding PR2-M2 implementation or verification blockers. The limitations in §9 and §12 remain |
+| Findings | F1–F8 above; F6 backlog resolved, root cause unconfirmed |
+| Next action | None within PR2-M2. PR2-M3 requires separate authorization |
+
+## 12. Baseline closure
+
+| Item | Value |
+|---|---|
+| **PR2-M2 implementation baseline** | `604aed51ff1157004839ff7d849358c9d97a8965` — subject `PR2`, parent `c7cb4bf0bb397e2ff6015cd1fb75c75bdbac8b0f`, on `origin/main`. It contains the 49-file change set of §10 (29 modified, 20 added). It was committed and pushed by the project operator, outside the agent's guarded commit procedure and with the subject `PR2` rather than a descriptive message; it is accepted as the baseline as is (not amended or rewritten) |
+| SHA-record commit | The documentation-only commit `docs: record PR2 M2 baseline SHA` records this baseline SHA in this report. Its parent is `604aed51ff1157004839ff7d849358c9d97a8965`, it changes only `docs/prototype/PR2-M2-COMPLETION.md`, and it was not pushed by the closure task. A commit cannot contain its own SHA; that SHA is given in the closure report to the operator |
+| Closure decision | **PR2-M2 — COMPLETE AND FROZEN** |
+| Outstanding PR2-M2 blockers | None (implementation or verification) |
+| PR2-M3 | **NOT AUTHORIZED**; requires separate approval |
+
+**Latest verification on the baseline** (run by the project operator on 2026-10-27 with
+`docker compose exec api python -m app.ops.integrity_check` and
+`docker compose exec api python -m app.ops.ledger_scan`; recorded here as operator-supplied
+evidence, not re-run for this documentation change). These are distinct from the
+migration, reconciliation, test-suite and deployment evidence of §3, §4 and §7
+(2026-10-26).
+
+| Integrity check figure | Value |
+|---|---|
+| Schema revision | `0014_pr2m2_land_rights` |
+| Checked at | `2026-10-27T14:58:24+00:00` |
+| Parcels registered | 138 |
+| Ownership interests: current / closed / total | 143 / 41 / 184 |
+| Ownership history rows | 225 |
+| Registration anchors anchored | 138 |
+| Certificates issued / revoked / superseded | 49 / 24 / 40 |
+| Transfers approved / transfer anchors anchored | 40 / 40 |
+| Blockchain attempts | 630 |
+| Audit events | 6,844 |
+| PR1-linked land rights | 184 |
+| Active rights-register entries (non-PR1) | 1 |
+| Landholding groups | 2 |
+| Recorded restrictions | 1 |
+| Result | **INTEGRITY CHECK PASSED - 44/44**, 0 violations |
+
+| Ledger scan figure | Value |
+|---|---|
+| Fabric | enabled; channel `landchannel`, chaincode `landregistry` |
+| Registrations | 138 MATCH |
+| Certificates | 49 MATCH, 24 REVOKED, 40 SUPERSEDED |
+| Approved transfers | 40 MATCH |
+| Result | **LEDGER SCAN PASSED - 0 failing record(s)** |
+
+REVOKED and SUPERSEDED are certificate lifecycle states whose integrity checks passed, not
+verification failures. The ledger figures equal the end-of-verification figures of §4.
+
+**Remaining limitations** (not completed work): legal and institutional validation of
+groups, rights, restrictions, consent, ownership and inheritance rules (**LEGAL VALIDATION
+REQUIRED**); manual and screen-reader accessibility validation (automated static checks
+only); mobile validation not re-run because PR2-M2 changed no mobile code
+(`ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` unchanged); the
+historical root cause of finding F6 remains **UNCONFIRMED**; and the limitations in §9 and
+`PR2-LIMITATIONS.md` §4. PR2-M3 requires separate authorization.
