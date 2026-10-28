@@ -37,7 +37,7 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 | [0019](ADR-0019-organizations-and-jurisdiction-scoping.md) | Organizations, memberships and server-side jurisdiction scoping | **Accepted** (PR2-M1 start, with acceptance clarifications) |
 | [0020](ADR-0020-parties-and-landholding-groups.md) | Parties, landholding groups and duplicate-party review | **Accepted** (PR2-M2 start, within its acceptance boundaries); duplicate review still **Proposed** (PR2-M9) |
 | [0021](ADR-0021-rights-interests-restrictions-register.md) | Rights, interests and restrictions register | **Accepted — Option A** (PR2-M2 start, with acceptance clarifications) |
-| [0022](ADR-0022-parcel-lifecycle-survey-qa-boundary-versions.md) | Parcel lifecycle, survey QA gate and parcel boundary versions | **Proposed** (PR2-M0; needed by PR2-M3) |
+| [0022](ADR-0022-parcel-lifecycle-survey-qa-boundary-versions.md) | Parcel lifecycle, survey QA gate and parcel boundary versions | **Accepted — Option A** (owner decision package 2026-10-28, with acceptance clarifications; PR2-M3 implementation **not yet authorized**). Applying boundary corrections to registered parcels is not accepted for PR2-M3 (needs PR2-M4 maker-checker and PR2-M10 `BOUNDARY_VERSIONED`) |
 | [0023](ADR-0023-workflow-engine-tasks-sla-maker-checker.md) | Central workflow engine, cases, tasks, SLA and maker-checker | **Proposed** (PR2-M0; needed by PR2-M4) |
 | [0024](ADR-0024-notice-objections-disputes-eligibility.md) | Public notice, objections, disputes and transaction eligibility | **Proposed** (PR2-M0; needed by PR2-M5) |
 | [0025](ADR-0025-fees-payments-valuation.md) | Provider-neutral fees, payments, receipts and prototype valuation | **Proposed** (PR2-M0; needed by PR2-M6) |
@@ -49,9 +49,11 @@ history stays visible rather than being quietly rewritten. ADR-0002 carries one.
 
 ADRs 0018–0030 are planning records from PR2-M0. ADR-0018, ADR-0019 and the PR2-M1 part
 of ADR-0029 were accepted at the start of PR2-M1; ADR-0020, ADR-0021 (Option A) and the
-PR2-M2 audit slice of ADR-0029 at the start of PR2-M2; the others remain Proposed and must be
-accepted before the milestone that needs them. Locked decisions in `AGENTS.md` §3 are
-unchanged by them.
+PR2-M2 audit slice of ADR-0029 were accepted at the start of PR2-M2; ADR-0022 (Option A,
+with the PR2-M3 acceptance clarifications) was accepted on owner approval of the PR2-M3
+decision package. **PR2-M3 implementation remains unauthorized.** The other ADRs remain
+Proposed and must be accepted before the milestone that needs them. Locked decisions in
+`AGENTS.md` §3 are unchanged by them.
 
 ### Recorded limitations (not ADRs)
 

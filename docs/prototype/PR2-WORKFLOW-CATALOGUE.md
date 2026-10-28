@@ -50,7 +50,7 @@ sets **their values**.
 | W-04 | Dispute case | M5 | — | 0024 |
 | W-05 | Restriction lifecycle | M2 (record), M5 (blocking) | — | 0021, 0024 |
 | W-06 | Transfer v2 | M4 (maker-checker), M7 (recipient response) | PR1 M9 transfer | 0030 |
-| W-07 | Correction / rectification | M3 (boundary), M4 (clerical, rights-holder) | vocabulary only | 0022, 0023 |
+| W-07 | Correction / rectification | M3 (boundary proposal only), M4 (clerical, rights-holder); applying a boundary correction after M4 + M10 | vocabulary only | 0022, 0023, 0028 |
 | W-08 | Landholding group registration and representation | M2 | — | 0020 |
 | W-09 | Fee, payment, receipt, reconciliation | M6 | — | 0025 |
 | W-10 | Valuation | M6 (P1) | — | 0025 |
@@ -92,7 +92,7 @@ DRAFT ⇄ READY_FOR_SUBMISSION → SUBMITTED
 | SURVEY_ACCEPTED or COMMUNITY_REVIEW → PUBLIC_NOTICE | `notice:initiate` | notice configured for the service type |
 | SURVEY_ACCEPTED → REGISTRY_DECISION_PENDING | `application:recommend` | no community review or notice configured |
 | PUBLIC_NOTICE → REGISTRY_DECISION_PENDING | system at notice end | no open objection, or every objection decided |
-| → REGISTERED | `application:approve` + `parcel:register` + `ownership:register` | eligibility PASS; payment PAID/WAIVED when required; survey `QA_APPROVED` and registry-accepted; MC policy `registration.final` |
+| → REGISTERED | `application:approve` + `parcel:register` + `ownership:register` | eligibility PASS; payment PAID/WAIVED when required; survey `QA_APPROVED` (legacy: `PR1_PRE_QA` only when the survey passes L-1 to L-4, ADR-0022 C-4) and registry-accepted; MC policy `registration.final` |
 | any non-terminal → REJECTED | `application:reject` | reason |
 
 Compatibility: every PR1 state keeps its meaning and its database guard. PR1 applications
@@ -115,9 +115,46 @@ ASSIGNED → IN_PROGRESS → SUBMITTED_FOR_REVIEW
 - QA checks recorded per review: point count, self-intersection, area/perimeter
   recomputation in EPSG:32628, overlap, accuracy metadata vs configured tolerance, evidence
   completeness, adjacent-parcel analysis. Spatial checks reuse `app/gis/validation.py`.
-- SoD-2: the capturing surveyor cannot QA or certify the same revision.
-- PR1 surveys already `ACCEPTED` are grandfathered with `qa_basis = 'PR1_PRE_QA'` and are
-  shown as such; nothing is back-dated as QA-approved.
+- SoD-2: the capturing surveyor cannot QA or certify the survey. The rule is reviewer
+  subject ≠ `surveys.assigned_surveyor_subject`, because the schema has no capturer per
+  capture version. Enforced by `authorize()` and by the QA-review insert and survey
+  guard, not only in the UI. A QA approval is not a maker-checker step.
+- **Legacy acceptance test (ADR-0022 C-4, resolves OI-5).** A PR1 survey is grandfathered
+  as `PR1_PRE_QA` ("Accepted under PR1 (pre-QA)") only if all four criteria hold:
+  - **L-1:** a `survey_reviews` row exists with `decision = 'ACCEPTED'`;
+  - **L-2:** its `survey_capture_version` equals the survey's `capture_version`;
+  - **L-3:** its `accepted_geometry` is not null;
+  - **L-4:** its `decided_at` is earlier than the `0015` cut-over recorded when the
+    migration runs. No fixed date is assumed.
+- How `PR1_PRE_QA` is treated:
+  - It is never displayed as QA-approved.
+  - Nothing is back-dated, and no QA review row is created for it.
+  - The marker is recorded additively, because PR1 survey decisions are final rows
+    (OI-4).
+- A PR1 `ACCEPTED` survey that is not yet registered, and passes L-1 to L-4, may complete
+  registration on the PR1 path.
+- A survey that fails any criterion:
+  - needs explicit QA by a reviewer ≠ `surveys.assigned_surveyor_subject` before
+    registration relies on it;
+  - keeps its stored status (no remapping);
+  - has its QA recorded as a separate append-only row;
+  - is listed as an exception in the migration report. A failing survey behind an
+    already `REGISTERED` parcel is listed for review only, and its parcel is untouched.
+- Surveys in `SUBMITTED_FOR_REVIEW` when `0015` runs:
+  - they keep that state and are not grandfathered;
+  - they go through `QA_IN_REVIEW` → `QA_APPROVED` with a reviewer ≠
+    `surveys.assigned_surveyor_subject` before registry acceptance;
+  - no status mapping is applied.
+- **Migration report for `0015`:** it counts the surveys passing and failing L-1 to L-4
+  (each failure with survey id and failed criterion), counts the `SUBMITTED_FOR_REVIEW`
+  surveys, and states how each exception is handled.
+- QA tolerances are configurable synthetic values. Who may certify, and the tolerances
+  themselves: **LEGAL VALIDATION REQUIRED**.
+- Mobile shows `QA_RETURNED` feedback from the same API contract as the web workflow
+  (shared code). Device behaviour stays `ANDROID NATIVE FIELD VALIDATION PENDING` /
+  `IOS DEVICE VALIDATION PENDING` until actually run.
+- A `QA_APPROVED` `RESURVEY` of a registered parcel can be the source of a W-07 boundary
+  *proposal*. QA approval never changes registered geometry (ADR-0022 C-1, C-2).
 
 ## 5. W-03 Public notice and objections
 
@@ -199,6 +236,33 @@ REQUESTED → UNDER_REVIEW → APPROVAL_PENDING (MC) → APPLIED | REJECTED  ;  
 A material ownership change requested as CLERICAL is refused by the service (prompt §31).
 Certificates affected by an applied correction are superseded and reissued through the
 PR1 pipeline.
+
+**BOUNDARY in PR2-M3 (ADR-0022 C-2, C-3): proposal only.**
+
+- M3 implements `REQUESTED → UNDER_REVIEW` and `REJECTED` / `WITHDRAWN` for a boundary
+  proposal built from a `QA_APPROVED` survey. It has no `APPROVAL_PENDING` and no
+  `APPLIED`.
+- The proposal stores its own geometry and geometry hash (`SHA-256/EWKB-NDR/SRID4326`).
+  It is labelled "Proposed — not applied; the registered boundary is unchanged".
+- `parcels.geometry`, `parcels.status`, `parcel_geometry_versions` and the registration
+  anchor are not touched, and `parcels_05_guard` is not relaxed.
+- In PR2-M3 the stored status of a `REGISTERED` parcel never changes, whether its anchor
+  is confirmed or awaiting confirmation. The service has no such route, and the parcel
+  guard refuses the change. A future lifecycle transition needs a separately authorized
+  design and verification tests proving that existing registrations still verify
+  (ADR-0022 C-5, OI-6; AC2-41).
+- The proposal's source must be a QA-approved `RESURVEY` of the registered parcel. No
+  path creates a parcel-only `RESURVEY` today (ADR-0022 OI-9, an M3 design dependency).
+- Survey QA and proposal review are evidence. They are not the maker-checker approval.
+- `APPROVAL_PENDING (MC) → APPLIED` for BOUNDARY needs:
+  - maker-checker (W-12, PR2-M4) with checker ≠ maker;
+  - the `BOUNDARY_VERSIONED` ledger event with verification of the changed live
+    geometry (ADR-0028, PR2-M10);
+  - both implemented and verified, and a milestone that implements the apply step
+    (ADR-0022 OI-2).
+- Whether `boundary.correction` may ever be configured off is open (OI-3).
+- The legal effect of a boundary correction and who may approve it:
+  **LEGAL VALIDATION REQUIRED**.
 
 ## 10. W-08 Landholding group
 

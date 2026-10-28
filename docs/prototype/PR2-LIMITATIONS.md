@@ -1,7 +1,8 @@
 # PR2 limitations register
 
-**Status:** Seeded at PR2-M0 (2026-10-26). Updated by every PR2 milestone; PR2-M1
-(identity, permissions and jurisdiction) is implemented and awaiting approval (§3). This
+**Status:** Seeded at PR2-M0 (2026-10-26). Updated by every PR2 milestone. PR2-M1 (§3,
+baseline `d565d42`) and PR2-M2 (§4, baseline `604aed5`) are complete; PR2-M3 is not
+authorized and has added no limitations yet. This
 register lists the PR1 limitations PR2 inherits, the boundaries PR2 sets for itself and
 what each milestone leaves open.
 
@@ -17,7 +18,7 @@ Binding detail: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md).
 | Limitation | PR2 plan |
 |---|---|
 | 7 of 9 local `.env` secrets equal the `.env.example` placeholders (hard deployment boundary) | New PR2 secrets strong from the start; rotation in M12 (decision D-11) |
-| `ANDROID NATIVE FIELD VALIDATION PENDING`; Android release build not validated; this machine has no Android SDK and only Java 27 | Install toolchain if D-10 is approved; otherwise remains pending |
+| `ANDROID NATIVE FIELD VALIDATION PENDING`; Android release build not validated; this machine has no Android SDK and only Java 27 | D-10 approved on 2026-10-28 **as preparation and planning only** for PR2-M3 (prerequisites: PR2-M0-PLANNING §16a). Nothing is installed yet (re-checked 2026-10-28: `JAVA_HOME` / `ANDROID_HOME` unset, no SDK, no `adb`). Remains pending until a build and device run actually happen |
 | `IOS DEVICE VALIDATION PENDING` (no macOS) | Remains pending |
 | SCREEN-READER VALIDATION NOT PERFORMED; no WCAG claim | Automated checks per milestone; manual review planned for M12 |
 | In-memory web session store; in-process rate limiting; plain HTTP on localhost | Unchanged unless an ADR replaces them |

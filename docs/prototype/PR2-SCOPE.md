@@ -1,7 +1,9 @@
 # PR2-SCOPE — Authoritative scope for Prototype Release 2 (Final Prototype)
 
-**Status:** PROPOSED at PR2-M0 (2026-10-26). Becomes the baseline when PR2-M0 is approved.
-Changes after that require explicit approval and an entry in §6.
+**Status:** Proposed at PR2-M0 (2026-10-26). It became the PR2 scope baseline with the
+PR2-M0 baseline (`30aea09`, record `3008355`). Changes after that require explicit approval
+and an entry in §6. The baseline is a planning scope: each milestone still needs its own
+authorization (§5a), and **PR2-M3 is not authorized**.
 **Requirements baseline:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md). **Builds on:** PR1-RC1
 ([PR1-SCOPE.md](PR1-SCOPE.md), [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md)).
@@ -30,7 +32,7 @@ P1 remain stable. Milestone = planned PR2 milestone (PR2-M0-PLANNING §12).
 | S2-01 | Six-role authorization | Six realm roles + public; permission catalogue; grants within role ceiling; SoD rules (§4–§11) | M1 | 0018 |
 | S2-02 | Organization and jurisdiction scoping | Users, organizations, memberships, scopes; server-side object, list, report and export filtering; cross-district denial (§12) | M1 | 0019 |
 | S2-03 | Enhanced citizen portal | Dashboard, timeline, notifications, rights, certificates, transfers (incl. incoming), corrections, complaints, objections, fees and receipts, group representation (§5, §36, §48) | M7 (built up from M2) | 0018 |
-| S2-04 | Survey QA | QA between field capture and registry review; return for correction; certification grant; SoD-2 (§6, §19) | M3 | 0022 |
+| S2-04 | Survey QA | QA between field capture and registry review; return for correction; certification grant; SoD-2 enforced server-side and at the persistence boundary (§6, §19). `ACCEPTED` requires a `QA_APPROVED` review for the current revision; `PR1_PRE_QA` marks only legacy surveys passing L-1 to L-4 (ADR-0022 C-4; never shown as QA-approved); failing surveys and surveys `SUBMITTED_FOR_REVIEW` at migration need QA by a reviewer ≠ `surveys.assigned_surveyor_subject`; mobile QA feedback in shared code (ADR-0022 C-3, C-4, C-7) | M3 | 0022 |
 | S2-05 | Family/community landholding framework | Landholding classifications; groups, members, representatives (history), consent/acknowledgement evidence (§13–§14) | M2 | 0020 |
 | S2-06 | Rights/interests framework | General rights register with types, holders, status, dates, source, approval, history; PR1 ownership preserved (§15) | M2 | 0021 |
 | S2-07 | Public notice | Configurable notice per service type, generalised public details, objection window, effect on workflow (§20) | M5 | 0024 |
@@ -40,9 +42,9 @@ P1 remain stable. Milestone = planned PR2 milestone (PR2-M0-PLANNING §12).
 | S2-11 | Maker-checker | Configurable two-person approval for sensitive actions; payload-bound requests (§23) | M4 | 0023 |
 | S2-12 | Workflow engine and tasks | Central code-defined transitions with guards and effects; cases; tasks; SLA tracking (§24–§26) | M4 | 0023 |
 | S2-13 | Fee and payment framework | Assessment, invoice, payment attempt, confirmation, receipt, reconciliation; mock mobile money, bank reference, cashier, waiver; no card data (§27) | M6 | 0025 |
-| S2-14 | Stronger GIS | Officer cadastral workspace: national/district map, search, boundaries, layers, status overlays, neighbours, overlap, history, controlled GeoJSON export; CRS policy unchanged (§18) | M3 | 0022 |
-| S2-15 | Geometry versioning | Parcel boundary versions with reason, survey, approver, hashes, audit; no overwrite (§17) | M3 | 0022 |
-| S2-16 | Correction workflow | Clerical, boundary and rights-holder corrections with evidence, review, approval, new version, history kept (§31) | M3 (boundary), M4 | 0022, 0023 |
+| S2-14 | Stronger GIS | Officer cadastral workspace: national/district map, search, boundaries, layers, status overlays, neighbours, overlap, history, controlled GeoJSON export; CRS policy unchanged (§18). Overlays (ADR-0022 C-6): RESTRICTED shows recorded restriction evidence, labelled "not enforced", only to `restriction:view` holders in scope; DISPUTED is omitted or shown as unavailable until PR2-M5 provides an authoritative dispute source, never synthetic. Boundary-correction proposals are shown apart from authoritative boundary history | M3 | 0022 |
+| S2-15 | Geometry versioning | Parcel boundary versions with reason, survey, approver, hashes, audit; no overwrite (§17). M3: proposed versions only; registered geometry, `parcel_geometry_versions` (append-only, no row updated) and registration anchors unchanged. A new authoritative version of a registered parcel needs M4 maker-checker and M10 `BOUNDARY_VERSIONED` (ADR-0022 C-2, C-8) | M3 (proposal); apply after M4 + M10 | 0022, 0023, 0028 |
+| S2-16 | Correction workflow | Clerical, boundary and rights-holder corrections with evidence, review, approval, new version, history kept (§31). Boundary: proposal in M3, application not before M4 + M10 (milestone not yet assigned, ADR-0022 OI-2) | M3 (boundary proposal), M4 | 0022, 0023 |
 | S2-17 | Improved transfers | Recipient confirmation, eligibility, restriction and dispute checks, payment check, maker-checker, notifications; PR1 whole-interest scope kept (§32) | M4, M7 | 0030 |
 | S2-18 | Dashboards | Citizen, surveyor, land officer, district, legal/finance/compliance (permission-driven widgets), national (§36) | M7, M8 | — |
 | S2-19 | Notifications | Event-driven in-app delivery; email-ready and SMS-ready channels as MOCK/DISABLED adapters; templates (§34) | M4 (outbox), M7 | 0027 |
@@ -124,13 +126,15 @@ traced to prompt §63 (25-point definition of done) and §53 (final demonstratio
 |---|---|
 | PR2-M0 Planning, requirements and baseline freeze | **PR2-M0 — COMPLETE** (baseline `30aea09`, record `3008355`) |
 | PR2-M1 Identity, permissions and jurisdiction (S2-01, S2-02; closes PR1 S-12 user/role administration) | **PR2-M1 — COMPLETE** (baseline `d565d42`, record `c7cb4bf`) |
-| PR2-M2 Landholding groups and rights registry (S2-03, S2-04 register part) | **Implemented — awaiting approval** (report `PR2-M2-COMPLETION.md`; not committed) |
-| PR2-M3 … PR2-M12 | Not started (PR2-M3 not authorized) |
+| PR2-M2 Landholding groups and rights registry (S2-03, S2-04 register part) | **PR2-M2 — COMPLETE AND FROZEN** (implementation baseline `604aed51ff1157004839ff7d849358c9d97a8965`, on `origin/main`; SHA-record commit `f23998e92ee614bf24875724369762623576dd07`, local and not pushed; report `PR2-M2-COMPLETION.md`) |
+| PR2-M3 Survey QA and advanced GIS (S2-04, S2-14, S2-15/S2-16 proposal part) | Not started. Decision package approved and ADR-0022 accepted (2026-10-28); **implementation not authorized** |
+| PR2-M4 … PR2-M12 | Not started |
 
 ## 6. Scope change log
 
 | Date | Change | Approved by | Reason |
 |---|---|---|---|
 | 2026-10-26 | PR2 scope proposed at PR2-M0 | user (PR2-M0 COMPLETE) | Initial planning |
-| 2026-10-26 | PR2-M2 delivered the landholding-group and rights-register part of S2-03/S2-04 with these boundaries: restrictions are RECORDED ONLY (enforcement PR2-M5); consent records are evidence only (no threshold); no maker-checker on register writes (PR2-M4); group ownership cannot exceed the whole with the PR1 owner, so on a PR1-registered parcel a group holds non-ownership rights; evidence is a reference, not an uploaded document (documents v2, PR2-M4); no citizen view of rights (PR2-M7); no mobile change (PR2-LIMITATIONS §4) | pending M2 approval | Kept M2 to the register and its data model |
-| 2026-10-26 | PR2-M1 delivered S2-01 and S2-02 with these boundaries: no Keycloak user creation from the API/portal (provisioner or self-registration only), no reference-data editing, no audit export (PR2-LIMITATIONS §3). The adjacent-parcel jurisdiction gap first recorded here was fixed before M1 approval | pending M1 approval | Kept M1 to identity, permissions and jurisdiction |
+| 2026-10-28 | PR2-M3 boundaries set by the owner's six-decision package (rows M3-1 to M3-6, ADR-0022 accepted, PR2-M0-PLANNING §16a), plus one additional OI-6 clarification recorded at the pre-commit review (row M3-4a, not a package decision). Boundary corrections are proposals only in M3: applying one needs M4 maker-checker and M10 `BOUNDARY_VERSIONED`. SoD-2 is server- and persistence-enforced (reviewer ≠ `surveys.assigned_surveyor_subject`). `PR1_PRE_QA` applies only to legacy surveys passing L-1 to L-4, and failing or in-flight surveys need QA (OI-5 resolved). No `REGISTERED` parcel changes stored status in M3 (OI-6 resolved). RESTRICTED overlay is recorded evidence only; DISPUTED is unavailable until M5. Android toolchain preparation is planning only. No implementation authorized | project owner | Keep M3 consistent with the ledger invariant and the M4/M5/M10 dependencies |
+| 2026-10-26 | PR2-M2 delivered the landholding-group and rights-register part of S2-03/S2-04 with these boundaries: restrictions are RECORDED ONLY (enforcement PR2-M5); consent records are evidence only (no threshold); no maker-checker on register writes (PR2-M4); group ownership cannot exceed the whole with the PR1 owner, so on a PR1-registered parcel a group holds non-ownership rights; evidence is a reference, not an uploaded document (documents v2, PR2-M4); no citizen view of rights (PR2-M7); no mobile change (PR2-LIMITATIONS §4) | pending M2 approval when recorded; PR2-M2 later closed **COMPLETE AND FROZEN** (baseline `604aed5`, §5a) | Kept M2 to the register and its data model |
+| 2026-10-26 | PR2-M1 delivered S2-01 and S2-02 with these boundaries: no Keycloak user creation from the API/portal (provisioner or self-registration only), no reference-data editing, no audit export (PR2-LIMITATIONS §3). The adjacent-parcel jurisdiction gap first recorded here was fixed before M1 approval | pending M1 approval when recorded; PR2-M1 later closed **COMPLETE** (baseline `d565d42`, §5a) | Kept M1 to identity, permissions and jurisdiction |

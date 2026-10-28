@@ -3,9 +3,13 @@
 **System:** Sierra Leone Digital Land Registry & Blockchain Verification Platform (SL-DLRBVP)
 **Release:** Prototype Release 2 (PR2) — Final Prototype
 **Milestone:** PR2-M0 — Planning, Requirements & Baseline Freeze
-**Status:** Planning delivered — **awaiting approval**. No PR2 code exists.
+**Status:** PR2-M0 planning **complete** (baseline `30aea09`, record `3008355`). This plan
+is kept as the PR2 planning baseline. Later milestones record their state in
+[PR2-SCOPE.md](PR2-SCOPE.md) §5a: PR2-M1 and PR2-M2 are complete. **PR2-M3 is not
+authorized**, and approval of this plan does not authorize any later milestone.
 **Requirements baseline:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`
-**Last updated:** 2026-10-26
+**Last updated:** 2026-10-28 (PR2-M3 decision package recorded: §16a and the M3 rows of
+§3, §7, §12, §14; PR2-M3 implementation not authorized)
 
 > **PROTOTYPE NOTICE.** PR2 is a technical prototype on synthetic data. It does not
 > legally register land, issue legally binding Sierra Leone titles, replace any authorised
@@ -130,8 +134,8 @@ something exists; **New** nothing exists.
 | Public (§11, §45) | QR/number verification, PDF check, VALID/INVALID/REVOKED/SUPERSEDED/UNAVAILABLE, owner masked | Extend | Verification v2, published notices, service information | M5, M10 |
 | Landholding types and groups (§13–§14) | CUSTOMARY as a value; `institutions.type='COMMUNITY'` | New | Classifications, groups, members, representatives, consent evidence | M2 |
 | Rights register (§15) | `ownership_interests` + `ownership_history` (insert-or-close) | Extend | `land_rights` supertype linked to PR1 interests, restrictions, placeholders | M2 |
-| Parcel lifecycle (§16) | PROVISIONAL/REGISTERED/SUPERSEDED/RETIRED | Extend | Derived pre-registration stages, INACTIVE/ARCHIVED, status history, overlays | M3 |
-| Geometry versioning (§17) | `parcel_geometry_versions` append-only; registered parcels cannot be reshaped | Partial | Versioned boundary corrections with reason, survey, approver, hash | M3 |
+| Parcel lifecycle (§16) | PROVISIONAL/REGISTERED/SUPERSEDED/RETIRED | Extend | Derived pre-registration stages, INACTIVE/ARCHIVED, status history, overlays. No `REGISTERED` parcel (anchored or awaiting an anchor) changes stored status in M3; a future transition needs a separately authorized design and verification tests (ADR-0022 C-5) | M3 |
+| Geometry versioning (§17) | `parcel_geometry_versions` append-only; registered parcels cannot be reshaped | Partial | Versioned boundary corrections with reason, survey, approver, hash. M3: proposals only; applying one to a registered parcel needs M4 maker-checker and M10 `BOUNDARY_VERSIONED` (ADR-0022 C-2) | M3 (proposal), after M4 + M10 (apply) |
 | Cadastral/GIS workspace (§18) | Server-side PostGIS validation, overlap trigger, adjacency endpoint, Leaflet map on officer pages | Extend | Map workspace, layers, overlays, search, history, controlled GeoJSON export | M3 |
 | Public notice (§20) | — | New | Notices, objection window | M5 |
 | Objections and disputes (§21) | — | New | Objection and dispute cases | M5 |
@@ -241,8 +245,8 @@ append-only via `sl_forbid_mutation` for histories). Migration numbers are indic
 | Migration (indicative) | New tables | Changes to existing tables | Backfill |
 |---|---|---|---|
 | `0013` M1 identity and jurisdiction | `user_accounts`, `organizations`, `user_memberships`, `membership_scopes`, `membership_permission_grants` | `parcels.administrative_area_id`, `registration_applications.administrative_area_id` (nullable, same-district FK); `audit_events` v2 columns (nullable) and new `resource_type` values | Organizations, PR1 users' memberships and scopes, migrated land-officer grants |
-| `0014` M2 groups and rights | `landholding_classifications`, `landholding_groups`, `landholding_group_members`, `landholding_group_representatives`, `group_consent_records`, `right_types`, `land_rights`, `land_right_events`, `restriction_details` | `parcels.landholding_type` (nullable, reference FK) | One OWNERSHIP `land_rights` row per PR1 `ownership_interests` row (link only; PR1 rows untouched) |
-| `0015` M3 survey QA and boundaries | `survey_qa_reviews`, `survey_boundary_markers`, `survey_witnesses`, `survey_neighbour_acknowledgements`, `parcel_status_history`, `boundary_corrections` | `surveys.status` + QA states, `surveys.qa_basis`; `survey_points` accuracy metadata where absent; `parcel_geometry_versions` + `version_no`, `change_kind`, `source_survey_id`, `boundary_correction_id`, `approved_by_subject`, `geometry_sha256`; `parcels.status` + `INACTIVE`, `ARCHIVED`; guards widened | `qa_basis = 'PR1_PRE_QA'` on accepted PR1 surveys; `version_no` on existing geometry versions |
+| `0014` M2 groups and rights (**as implemented**, `0014_pr2m2_land_rights`) | `landholding_classifications`, `landholding_groups`, `landholding_group_members`, `landholding_group_representatives`, `group_consent_records`, `right_types`, `land_rights`, `land_right_events`, `restriction_details`, `parcel_landholding_classifications` (historised parcel classification) | None. *Original plan: a nullable `parcels.landholding_type` column. It was replaced at PR2-M2 by `parcel_landholding_classifications`, so no PR1 parcel row is updated (ADR-0020, PR2-M2-COMPLETION).* | One OWNERSHIP `land_rights` row per PR1 `ownership_interests` row (link only; PR1 rows untouched) |
+| `0015` M3 survey QA and boundaries (revised by ADR-0022 C-2, C-4, C-5, C-8; not yet written, not authorized) | `survey_qa_reviews`, `survey_boundary_markers`, `survey_witnesses`, `survey_neighbour_acknowledgements`, `parcel_status_history`, `boundary_corrections` (proposals only; nothing applies them in M3); an additive `PR1_PRE_QA` legacy record if the M3 design chooses one (OI-4) | `surveys.status` + QA states; survey guard widened (`SUBMITTED_FOR_REVIEW → QA_IN_REVIEW`; `ACCEPTED` only with a `QA_APPROVED` review for the current `capture_version` or `PR1_PRE_QA`; SoD-2 reviewer ≠ `surveys.assigned_surveyor_subject`); `survey_points` accuracy metadata where absent. **No change to `parcel_geometry_versions`** (it already has `version_no` and `source_survey_id`; append-only, no row updated). **No reshape bypass in `parcels_05_guard`.** The parcel guard is widened only to *refuse* every status change away from `REGISTERED`, anchored or awaiting an anchor (C-5); `INACTIVE` / `ARCHIVED` stay unreachable for registered parcels | No UPDATE of final or append-only rows. `PR1_PRE_QA` only for surveys passing L-1 to L-4 (ADR-0022 C-4): an `ACCEPTED` `survey_reviews` row, its `survey_capture_version` = the survey's `capture_version`, `accepted_geometry` not null, `decided_at` before the cut-over recorded when `0015` runs. Recorded additively. Failing surveys and `SUBMITTED_FOR_REVIEW` surveys keep their status and need QA by a reviewer ≠ `surveys.assigned_surveyor_subject`. Migration report: counts passing and failing (with id and failed criterion), counts `SUBMITTED_FOR_REVIEW`, states the handling of each exception |
 | `0016` M4 workflow | `cases`, `case_parties`, `workflow_tasks`, `sla_policies`, `sla_clock_events`, `approval_policies`, `approval_requests`, `workflow_settings`, `correction_requests`, `correction_events`, `document_types`, `documents`, `document_links`, `document_verifications`, `notification_events` | `registration_applications.status` + SCREENING, RETURNED_INCOMPLETE, COMMUNITY_REVIEW, PUBLIC_NOTICE, REGISTRY_DECISION_PENDING; `ownership_transfers.status` + APPROVAL_PENDING; guards widened | Cases for every PR1 application and transfer; PR1 notifications into the in-app model |
 | `0017` M5 notice, objections, disputes | `public_notices`, `objections`, `disputes`, `dispute_parties`, `dispute_subjects`, `dispute_events`, `dispute_decisions`, `referrals`, `eligibility_evaluations` | Decision tables reference `eligibility_evaluation_id` (nullable for PR1 rows) | — |
 | `0018` M6 fees and valuation | `fee_schedules`, `fee_items`, `fee_assessments`, `invoices`, `payment_attempts`, `payments`, `receipts`, `fee_waivers`, `reconciliation_runs`, `valuation_requests`, `valuation_inputs`, `valuation_reports` | — | — |
@@ -259,9 +263,10 @@ Ledger: chaincode 1.3.0 sequence 4, new key prefix `evt:v1:`; PR1 prefixes uncha
 Integrity invariants added per milestone (extending the 30 in `app.ops.integrity_check`):
 for example, PR1 interest ↔ ownership right link consistent; no `ACCEPTED` survey without
 QA approval (except `PR1_PRE_QA`); no registered geometry change without an approved
-boundary correction; no executed maker-checker action without a distinct checker; no
-completed protected transaction with a non-ELIGIBLE evaluation; no state change without
-audit.
+boundary correction (from M3: none at all until the apply step exists, ADR-0022 C-2); no
+`parcel_geometry_versions` row added for an already-registered parcel in M3; no executed
+maker-checker action without a distinct checker; no completed protected transaction with a
+non-ELIGIBLE evaluation; no state change without audit.
 
 ---
 
@@ -367,22 +372,30 @@ never amended, reset or force-pushed.
 | **M0** Planning & baseline freeze | This document set | Approval of the plan and decisions §16 | — | — |
 | **M1** Identity, permissions & jurisdiction | Role 5; permission catalogue and grants; users, organizations, memberships, scopes; `authorize()` and SQL scope filters retrofitted to every PR1 staff endpoint; admin UI for users/memberships/grants; audit v2 columns; role-aware navigation (web, mobile); synthetic staff users per district | Cross-district unauthorized access fails reliably (objects, lists, counts, maps, exports); PR1 regression and 36-step demo pass | 0018, 0019, 0029 (audit part) | M0 |
 | **M2** Landholding groups & rights registry | Classifications, groups, members, representatives, consent evidence; `land_rights` linked to PR1 interests; restrictions recorded; right history; citizen rights view | Individual and group rights registered without overwriting history; PR1 anchors still verify | 0020, 0021 | M1 |
-| **M3** Survey QA & advanced GIS | QA states and reviews, certification, field evidence, mobile QA feedback; parcel lifecycle and status history; boundary versions and boundary correction; cadastral workspace with layers, overlays, neighbours, history, GeoJSON export | A field survey cannot become authoritative without approved QA | 0022 | M1, M2 |
-| **M4** Workflow, tasks & maker-checker | Workflow engine with PR1 matrices migrated; cases; tasks; SLA; maker-checker; clerical and rights-holder corrections; documents v2 and verification; notification outbox (in-app); timeline; transfer approval maker-checker | Major transactions follow configurable workflows; no checker = maker | 0023, 0026, 0027 (outbox), 0029 (timeline), 0030 (MC part) | M1–M3 |
+| **M3** Survey QA & advanced GIS | QA states and reviews (SoD-2 enforced server-side and in the survey guard), certification, field evidence, mobile QA feedback (shared code); derived lifecycle stages and status history; boundary-correction **proposals** (create, QA, review, track; never applied, registered geometry and anchors unchanged); cadastral workspace with layers, RESTRICTED overlay (recorded, not enforced), DISPUTED overlay unavailable until M5, neighbours, authoritative boundary history, GeoJSON export. Rules: ADR-0022 C-1 … C-8 | A field survey cannot become authoritative without approved QA; ledger scan registrations stay MATCH and no registered parcel's geometry changes | 0022 (accepted 2026-10-28) | M1, M2. Applying a boundary correction is **not** in M3: it depends on M4 (maker-checker) **and** M10 (`BOUNDARY_VERSIONED`) |
+| **M4** Workflow, tasks & maker-checker | Workflow engine with PR1 matrices migrated; cases; tasks; SLA; maker-checker; clerical and rights-holder corrections; documents v2 and verification; notification outbox (in-app); timeline; transfer approval maker-checker. Provides the maker-checker that boundary-correction application needs; applying a correction still waits for M10 (ADR-0022 C-2) | Major transactions follow configurable workflows; no checker = maker | 0023, 0026, 0027 (outbox), 0029 (timeline), 0030 (MC part) | M1–M3 |
 | **M5** Public notice, objections & disputes | Notices and public notice page; objections; dispute cases; dispute restrictions; eligibility service wired into registration, transfer and rights transactions | A disputed or restricted parcel cannot complete protected transactions | 0024 | M2, M4 |
 | **M6** Fees, payments & valuation | Fee configuration, assessment, invoice, mock payment adapters, receipts, waivers (MC), reconciliation; valuation (P1) | Applicable services are assessed, paid or waived, and audited | 0025 | M4 |
 | **M7** Citizen & community experience | Citizen dashboard (web per D-09, mobile), group representation, transfer recipient response, complaints, appointments (P1), notification templates and mock channels | Citizen can take part in every major PR2 workflow | 0030 (recipient part), 0027 (channels) | M2–M6 |
 | **M8** Administration, reporting & data quality | District, LFC and national dashboards; reports and controlled exports; data-quality engine and dashboard; risk flags (P1); audit/compliance workspace and audit read API | Administrators can monitor operations and integrity | 0029 | M1–M7 |
 | **M9** Legacy digitization & integration gateway (P1) | Digitization workflow; duplicate review; integration ports and modes; external verification clients | Legacy evidence and future integrations demonstrable safely, MOCK labelled | 0020 (duplicates), 0027 (gateway), 0028 (external verification) | M4, M8 |
-| **M10** Blockchain v2 & verification v2 | `ledger_events`, chaincode 1.3.0 seq 4, adapter 0.4.0, anchors for approved new events, history verification, public verification v2 | New integrity events verify on the real development Fabric; PR1 anchors unchanged | 0028 | M2–M5 |
+| **M10** Blockchain v2 & verification v2 | `ledger_events`, chaincode 1.3.0 seq 4, adapter 0.4.0, anchors for approved new events, history verification, public verification v2. `BOUNDARY_VERSIONED`, with verification of a parcel whose live geometry differs from its registration anchor, is a prerequisite for applying boundary corrections (ADR-0022 C-2, OI-1) | New integrity events verify on the real development Fabric; PR1 anchors unchanged | 0028 | M2–M5 |
 | **M11** End-to-end final prototype | The §53 scenario and its failure demonstrations as automated and scripted runs | All P0 vertical scenarios work end to end | — | M1–M10 |
 | **M12** Final validation & demo readiness | Clean-environment install, migrations from `0012`, regression, backup/restore (incl. object storage), real Fabric, security gates, browser, mobile, API, GIS, performance smoke, accessibility, documents, demo scripts, release candidate | **SL-DLRBVP FINAL PROTOTYPE — COMPLETE / DEMO READY**, not production ready | — | M11 |
 
 Placement notes (decision D-12): the prompt's milestone list does not name the correction
 workflow, document management or the notification outbox. They are placed where their
-dependants need them: boundary correction in M3 (it needs boundary versions), clerical and
+dependants need them: boundary correction in M3 (it needs boundary versions; proposal part
+only, see the revision below), clerical and
 rights-holder correction, documents v2 and the outbox in M4 (workflow guards and effects
 need them).
+
+**Revised for boundary correction (owner decision package, 2026-10-28; ADR-0022 C-2).**
+M3 holds only the *proposal* part of a boundary correction: create, QA, review and track a
+proposed boundary version. Applying a proposal to a registered parcel needs maker-checker
+(M4) and the `BOUNDARY_VERSIONED` ledger event with matching verification (M10), both
+implemented and verified. No milestone has been assigned to the apply step yet (ADR-0022
+OI-2). Clerical, rights-holder correction, documents v2 and the outbox stay in M4.
 
 ---
 
@@ -430,10 +443,10 @@ switches that PR1 scenarios do not know about are off (D-05).
 | AC2-06 | A citizen acts for a group only while an active representative record exists | §14 | M2 |
 | AC2-07 | Rights are opened, ended or cancelled, never edited or deleted; history complete | DoD 5 | M2 |
 | AC2-08 | An active restriction blocks the transactions it lists | DoD 10, Demo | M5 |
-| AC2-09 | A survey cannot reach registry acceptance without an approved QA review | DoD 6 | M3 |
-| AC2-10 | The capturing surveyor cannot QA or certify their own revision | §6 | M3 |
-| AC2-11 | GIS workspace shows layers, status overlays, neighbours, overlaps and boundary history; export is jurisdiction-filtered and audited | DoD 7 | M3 |
-| AC2-12 | A boundary correction creates a new version; the previous geometry and its hash remain | §17, Demo | M3 |
+| AC2-09 | A survey cannot reach registry acceptance without an approved QA review for its current capture revision. Only surveys passing **all** of L-1 to L-4 carry `PR1_PRE_QA` (ADR-0022 C-4): an `ACCEPTED` `survey_reviews` row; its `survey_capture_version` = the survey's `capture_version`; its `accepted_geometry` not null; its `decided_at` before the cut-over recorded when `0015` runs. `PR1_PRE_QA` is shown as "Accepted under PR1 (pre-QA)", never as QA-approved. Failing surveys and surveys `SUBMITTED_FOR_REVIEW` at migration need QA by a reviewer ≠ `surveys.assigned_surveyor_subject`; no stored survey status is remapped; review history stays append-only. Tests cover each criterion failing on its own. The migration report counts passing and failing surveys (id and failed criterion) and states how each exception is handled. The refusal is proven at the API and directly against the database guard | DoD 6 | M3 |
+| AC2-10 | The capturing surveyor cannot QA or certify their own survey (SoD-2: reviewer subject ≠ `surveys.assigned_surveyor_subject`), refused by the service and by the persistence guard, not only hidden in the UI | §6 | M3 |
+| AC2-11 | GIS workspace shows layers, status overlays, neighbours, overlaps and boundary history; export is jurisdiction-filtered and audited. RESTRICTED overlay = recorded restriction evidence labelled "not enforced", only for `restriction:view` holders in scope; DISPUTED overlay omitted or shown as unavailable until M5, never synthetic | DoD 7 | M3 |
+| AC2-12 | A boundary correction creates a new version; the previous geometry and its hash remain. **Split by ADR-0022 C-2:** M3 proves a *proposed* boundary version is recorded, QA'd and reviewed with its own geometry hash, labelled as not applied, while the registered geometry, its `parcel_geometry_versions` history and its anchor are unchanged. The applied new version needs M4 maker-checker and M10 `BOUNDARY_VERSIONED` | §17, Demo | M3 (proposal); apply after M4 + M10 |
 | AC2-13 | A public notice uses a configured duration and shows only generalised parcel details | DoD 8 | M5 |
 | AC2-14 | An open objection blocks the registry decision until decided | DoD 9, Demo | M5 |
 | AC2-15 | A dispute case runs its lifecycle with full history; an active dispute blocks a transfer | DoD 9, Demo | M5 |
@@ -442,7 +455,7 @@ switches that PR1 scenarios do not know about are off (D-05).
 | AC2-18 | Transitions happen only through the workflow engine; the database refuses illegal transitions directly | DoD 12 | M4 |
 | AC2-19 | Tasks are created and closed by transitions; overdue tasks are detected | DoD 12 | M4 |
 | AC2-20 | Maker-checker: checker ≠ maker; the stored payload is executed; a changed target expires the request | DoD 13, Demo | M4 |
-| AC2-21 | Corrections preserve history; a clerical correction cannot change a holder, share or boundary | DoD 14 | M3, M4 |
+| AC2-21 | Corrections preserve history; a clerical correction cannot change a holder, share or boundary. In M3 a boundary correction exists only as a proposal (AC2-12) | DoD 14 | M3, M4 |
 | AC2-22 | Transfer v2: recipient acceptance, eligibility, payment, maker-checker, PR1 close-and-open and history | DoD 15, Demo | M4, M7 |
 | AC2-23 | New ledger events anchor and verify on the real development Fabric; outage gives UNAVAILABLE; recovery completes | DoD 16, Demo | M10 |
 | AC2-24 | Certificates verify; a tampered PDF gives MISMATCH; revoked and superseded states display correctly | DoD 17–18, Demo | M10 |
@@ -450,7 +463,7 @@ switches that PR1 scenarios do not know about are off (D-05).
 | AC2-26 | Every state change has an audit row with v2 context; the unified timeline lists the §33 sequence for the demo parcel | DoD 20 | M4, M11 |
 | AC2-27 | Automated privacy scan: public endpoints and notices expose no owner name, contact, document, coordinates or private history | DoD 21, Demo | M5, M10, M12 |
 | AC2-28 | Backup and restore cover PostgreSQL (all PR2 tables) and object storage | DoD 22 | M12 |
-| AC2-29 | PR1 regression: PR1 unit and integration suites and the 36-step demo pass on the PR2 tree (PR1-compat config) | §55 | every milestone |
+| AC2-29 | PR1 regression: PR1 unit and integration suites pass on the PR2 tree (PR1-compat config), and so does the PR1 master demo. Up to M2 the demo is its 36 PR1 steps. From M3 it is the 36 PR1 steps plus one inserted, mandatory QA step before registry acceptance (PR1 step 14), performed by a synthetic QA surveyor who is not the assigned surveyor. The QA gate is never configured off, and tests that accepted surveys directly gain the QA step without losing assertions (ADR-0022 C-4) | §55 | every milestone |
 | AC2-30 | All PR1 registration, certificate and transfer anchors verify identically after every migration (ledger scan 0 failing) | §55 | every milestone |
 | AC2-31 | Every migration upgrades a seeded `0012` copy without data loss and has tests; reversibility stated | §54 | every milestone |
 | AC2-32 | The full §53 scenario passes end to end, with each listed failure demonstration | DoD 23 | M11 |
@@ -461,7 +474,8 @@ switches that PR1 scenarios do not know about are off (D-05).
 | AC2-37 | Digitized legacy records never become authoritative without the approval step (P1) | §40, Demo | M9 |
 | AC2-38 | Duplicate review never merges automatically (P1) | §41 | M9 |
 | AC2-39 | Integration modes are shown everywhere; MOCK is never presented as live (P1) | §42 | M9 |
-| AC2-40 | Mobile remains one app with role-aware navigation; typecheck, lint, Jest and Android/iOS release bundles pass; native validation status reported with the PENDING labels unless actually performed | §48, ADR-0011 | M3, M7, M12 |
+| AC2-40 | Mobile remains one app with role-aware navigation; typecheck, lint, Jest and Android/iOS release bundles pass; native validation status reported with the PENDING labels unless actually performed. M3 QA feedback uses the same API contracts and states as the web QA workflow | §48, ADR-0011 | M3, M7, M12 |
+| AC2-41 | No PR2-M3 workflow changes the geometry, the stored status or the registration anchor of a `REGISTERED` parcel, whether its anchor is confirmed or still awaiting confirmation. Evidence: ledger scan registrations stay MATCH before and after M3; no `parcel_geometry_versions` row is added for an already-registered parcel and no existing row is updated; a direct database attempt to move a `REGISTERED` parcel to any other status is refused by the parcel guard; and no API route performs such a change. Boundary *proposals* never touch the parcel (ADR-0022 C-2, C-5, C-8). A future lifecycle transition needs a separately authorized design and verification tests proving that existing registrations still verify | §17, §44, §55 | M3 |
 
 ---
 
@@ -477,7 +491,7 @@ switches that PR1 scenarios do not know about are off (D-05).
 | API integration | Live Keycloak, PostGIS, S3, Fabric (SETUP §4a) | integration suite |
 | Keycloak | Provisioner idempotency (`changes applied: 0` on the second run), new role and users, service-account clients | `keycloak-init` ×2 |
 | Web | Typecheck, lint, build; HTTP E2E scripts extended per workspace; automated security headers and accessibility (crawl made deterministic, F3) | `web-auth-e2e.ps1`, `web-officer-e2e.ps1`, `web_release_checks.py` |
-| Mobile | Typecheck, lint, Jest, Android and iOS Metro release bundles; native runs only if D-10 is approved | `pnpm --filter @sl-dlrbvp/mobile …` |
+| Mobile | Typecheck, lint, Jest, Android and iOS Metro release bundles; native Android runs only after the D-10 toolchain is actually installed and a build or device run is actually performed (preparation approved 2026-10-28, §16a); iOS stays `IOS DEVICE VALIDATION PENDING` | `pnpm --filter @sl-dlrbvp/mobile …` |
 | Fabric | Chaincode unit tests; real-network scenarios incl. outage and restart for new event types; no faked success | `fabric_scenarios.py` |
 | Regression | PR1 suites and the 36-step master demo at every milestone end | `test_m10_release_vertical.py` |
 | E2E | The §53 scenario and failure demonstrations | M11 |
@@ -508,6 +522,48 @@ goes outside the repository. Tests use synthetic users and data only.
 | D-12 | Milestone placement of corrections, documents v2 and the notification outbox | As in §12 placement notes |
 | D-13 | Committing PR2-M0 | Baseline commit `docs: complete PR2 M0 planning and baseline freeze`, then SHA-record commit; push only on request |
 
+## 16a. PR2-M3 decision package (owner-approved 2026-10-28)
+
+The project owner approved six primary decisions for documentation and architecture
+clarification: rows M3-1 to M3-6. Row M3-4a is not a seventh package decision. It is an
+additional clarification recorded during the pre-commit review, resolving ADR-0022 OI-6.
+OI-5 was resolved in the same review inside decision M3-4. **PR2-M3 implementation is
+not authorized** by any of them. It needs a separate explicit authorization. Binding
+detail: ADR-0022, "Acceptance clarifications" C-1 … C-8 and open issues OI-1 … OI-9. OI-9 records the missing parcel-only `RESURVEY` path as an M3 design
+dependency, not an authorization.
+
+| # | Decision | Recorded effect |
+|---|---|---|
+| M3-1 | ADR-0022 and the M3 architecture | ADR-0022 **Accepted — Option A** (confirms D-04), with clarifications. Survey QA, registry review, first registration and boundary-correction application are separate controls (C-1) |
+| M3-2 | Proposed boundary changes versus authoritative geometry | M3 creates, QAs, reviews and tracks *proposed* boundary versions only. Registered geometry, `parcel_geometry_versions` and registration anchors stay unchanged. Applying a correction needs M4 maker-checker **and** M10 `BOUNDARY_VERSIONED` with matching verification, both implemented and verified (C-2). Revises the D-12 placement note (§12) |
+| M3-3 | Separation of duties and maker-checker | SoD-2 is enforced in the service and at the persistence boundary. QA approval is not maker-checker approval. M3 has no route that applies a boundary correction (C-3) |
+| M3-4 | QA gate, PR1 compatibility, migration | `PR1_PRE_QA` covers only surveys passing the legacy acceptance test L-1 to L-4 (resolves ADR-0022 OI-5). It is recorded additively and never presented as QA-approved. Failing surveys and `SUBMITTED_FOR_REVIEW` surveys keep their state and need explicit QA. The migration report counts both groups and the exceptions. The demo is the 36 PR1 steps plus a mandatory QA step, and the gate is never switched off (C-4; AC2-09, AC2-29). D-05's PR1-compat configuration covers maker-checker switches only |
+| M3-4a | *Additional clarification, pre-commit review (not a package decision):* registered-parcel status during M3 (resolves ADR-0022 OI-6) | No stored-status change away from `REGISTERED`, anchored or awaiting an anchor. Refused by the service and the parcel guard. Any future transition needs a separately authorized design and verification tests (C-5, AC2-41) |
+| M3-5 | Android toolchain preparation and mobile QA feedback | D-10 is approved **as preparation and planning only**. Prerequisites are listed below. Nothing is installed by this decision, and no build or device result is claimed (C-7) |
+| M3-6 | DISPUTED and RESTRICTED overlays | RESTRICTED = recorded restriction evidence, labelled "not enforced", visible only to `restriction:view` holders in scope. DISPUTED is omitted or shown as unavailable until M5, and never synthetic (C-6) |
+
+**D-10 prerequisites, verified from the repository on 2026-10-28 (read-only):**
+
+- The app uses React Native `0.87.1` with the new architecture and Hermes enabled
+  (`apps/mobile/android/gradle.properties`).
+- The Gradle wrapper is `9.4.1`.
+- `apps/mobile/android/build.gradle` declares compileSdk 37, targetSdk 36 and minSdk 24,
+  Build-Tools `37.0.0`, NDK `27.1.12297006` and Kotlin `2.2.0`.
+- JDK 17 is the version recommended by the React Native environment-setup guide, and the
+  version planned by D-10. No JDK, SDK or build has been installed or run.
+- The Android SDK command-line tools and platform-tools (`adb`) are needed, with the SDK
+  packages above.
+- A USB-debuggable Android device is needed, with `adb reverse` for the API port (`8000`,
+  `apps/mobile/src/config/env.ts`) and for the Keycloak issuer address that the API
+  advertises at sign-in (discovered by `src/features/auth/authService.ts`).
+- State of this machine (re-checked 2026-10-28): `JAVA_HOME` and `ANDROID_HOME` are
+  unset, there is no `%LOCALAPPDATA%\Android\Sdk`, and `adb` is not on the PATH.
+- Installing anything needs its own execution step under an authorized milestone.
+- `SETUP.md` gains an Android section only after the steps have been performed and
+  checked.
+- Labels stay `ANDROID NATIVE FIELD VALIDATION PENDING` and
+  `IOS DEVICE VALIDATION PENDING`.
+
 ---
 
 ## 17. Legal validation register (PR2)
@@ -517,6 +573,9 @@ institutions and qualified legal counsel; the prototype uses configurable placeh
 
 - Which office may screen, approve, register, restrict, release, revoke or correct.
 - Legal status and naming of parcel lifecycle states and survey certification.
+- Who may QA, certify or attest a survey; survey QA tolerances.
+- Legal effect of a boundary change or correction, and who may approve one.
+- Witness and neighbouring-landholder acknowledgement requirements for a survey.
 - Family and community land: membership, representation, consent and any thresholds.
 - Right types, their legal effect and priority; mortgage, lien, easement and acquisition
   notice rules.

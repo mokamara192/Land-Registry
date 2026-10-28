@@ -4,7 +4,9 @@
 (PR2-M1, with acceptance clarifications); the matrix is binding. PR2-M1 implements the
 catalogue, the jurisdiction model and the identity/administration/compliance-read
 permissions (§7 records exactly what is implemented). Permissions of later workflows are
-catalogued and gain routes in their milestones. PR2-M1 itself awaits approval.
+catalogued and gain routes in their milestones. PR2-M1 (baseline `d565d42`) and PR2-M2
+(baseline `604aed5`, §8) are complete; §9 records the approved but **not authorized**
+PR2-M3 design.
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §4–§12, §43.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §4–§5.
 
@@ -128,7 +130,7 @@ Columns: **CIT** citizen · **SUR** surveyor · **LO** land_officer · **DCO** d
 | `gis:export` (controlled GeoJSON/print) | — | — | G·J | G·J | — | G·N | — | new |
 | `parcel:view_own` | B·R | — | — | — | — | — | — | PR1 citizen |
 | `parcel:view` | — | A | B·J | B·J | G·J | N | limited public projection | new |
-| `parcel:boundary_correct` | — | — | G·J·MC | — | — | — | — | new |
+| `parcel:boundary_correct` (apply a correction to registered geometry) | — | — | G·J·MC | — | — | — | — | new; **no executing route before M4 maker-checker and M10 `BOUNDARY_VERSIONED`** (§9) |
 
 ### 3.4 Landholding groups, rights, restrictions
 
@@ -243,7 +245,7 @@ guards that already forbid this remain in force.
 | Rule | Statement | PR1 basis |
 |---|---|---|
 | SoD-1 | The checker of a maker-checker action is never its maker | new |
-| SoD-2 | The surveyor who captured a survey revision cannot QA-review or certify it | new |
+| SoD-2 | The surveyor who captured a survey cannot QA-review or certify it. The schema has no per-capture-version capturer; capture is assignment-scoped, so the rule is **reviewer subject ≠ `surveys.assigned_surveyor_subject`**. Enforced by `authorize()` and at the persistence boundary (QA-review insert and survey guard), never only in the UI. A QA approval never counts as a maker-checker step (ADR-0022 C-3) | new |
 | SoD-3 | A staff user who is a party to a case (applicant, holder, transfer party, dispute party, representative) cannot decide, approve, check or QA it | Extends `services/review.py:155-170` |
 | SoD-4 | No user can create, widen or extend their own membership, scope or grant | new |
 | SoD-5 | A grant outside the role ceiling is refused | new |
@@ -320,3 +322,20 @@ nationally and writes none. Synthetic grants: `registrar.wau`, `officer.war` and
 `group:view`, `right:view`, `restriction:view`, `restriction:manage`
 (`apps/api/app/db/identity_fixtures.py`). Tests: `tests/test_pr2m2_unit.py`,
 `tests/integration/test_pr2m2_register.py`, `infrastructure/scripts/web_m1_access_checks.py`.
+
+## 9. Planned for PR2-M3 (owner decision package 2026-10-28; not implemented)
+
+Binding detail: ADR-0022 "Acceptance clarifications" C-1 … C-8. PR2-M3 implementation is
+not authorized yet. These rows describe the approved design, not built behaviour.
+
+| Permission or rule | PR2-M3 meaning |
+|---|---|
+| `survey:qa_review`, `survey:qa_return`, `survey:certify` | Surveyor grants (G·J). Refused when reviewer subject = `surveys.assigned_surveyor_subject` (SoD-2) and for a party to the case (SoD-3), in the service and at the persistence boundary. QA approval is not a maker-checker step |
+| `survey:review` (registry review, LO) | Unchanged PR1 meaning. `ACCEPTED` needs a `QA_APPROVED` review for the current revision, or `PR1_PRE_QA`. `PR1_PRE_QA` applies only to legacy surveys passing L-1 to L-4 (ADR-0022 C-4) |
+| Parcel status (no permission grants it) | No route changes the stored status of a `REGISTERED` parcel in PR2-M3, anchored or awaiting an anchor; the parcel guard refuses it in the database (ADR-0022 C-5) |
+| `correction:request` / `correction:review` (kind BOUNDARY) | Create and review a boundary-correction *proposal* from a QA-approved survey. Never changes registered geometry. Final route mapping is set in the PR2-M3 design |
+| `correction:approve` (kind BOUNDARY), `parcel:boundary_correct` | No executing route in PR2-M3. Applying a correction needs M4 maker-checker (SoD-1) and M10 `BOUNDARY_VERSIONED` |
+| `gis:map_view` | Authoritative layers and boundary history in scope. Boundary proposals are shown apart from history and labelled as not applied |
+| RESTRICTED overlay | Returned only to callers that also hold `restriction:view` in scope. Labelled "Restriction recorded — not enforced by this prototype". Does not widen restriction visibility |
+| DISPUTED overlay | Omitted or shown as "not available (planned for PR2-M5)" for every role. No synthetic dispute data |
+| `gis:export` | Jurisdiction-filtered and audited. It exports no dispute state. If an export carries restriction flags, they appear only for `restriction:view` holders and keep the "not enforced" label |
