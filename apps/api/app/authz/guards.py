@@ -61,6 +61,8 @@ KIND_BY_RESOURCE_TYPE: dict[str, ResourceKind] = {
     "GROUP_CONSENT": ResourceKind.LANDHOLDING_GROUP,
     "LAND_RIGHT": ResourceKind.LAND_RIGHT,
     "PARCEL_CLASSIFICATION": ResourceKind.PARCEL,
+    # PR2-M3: survey QA routes address the survey by its id.
+    "SURVEY_QA": ResourceKind.SURVEY,
 }
 
 

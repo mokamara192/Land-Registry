@@ -211,10 +211,84 @@ async def insert_review(
     )
 
 
+#: PR2-M3 test QA reviewer; never the test surveyor (SoD-2).
+QA_REVIEWER = "m6-qa-surveyor"
+
+
+async def has_qa_gate(conn: AsyncConnection) -> bool:
+    """True on a schema at or after 0015 (upgrade tests also run older revisions)."""
+    return (
+        await conn.execute(text("SELECT to_regclass('public.survey_qa_reviews')"))
+    ).scalar_one_or_none() is not None
+
+
+async def qa_approve(
+    conn: AsyncConnection, survey: str, *, reviewer: str = QA_REVIEWER, decision: str = "APPROVED"
+) -> str | None:
+    """SUBMITTED_FOR_REVIEW -> QA_IN_REVIEW -> QA_APPROVED, as the QA service does.
+
+    No-op (returns None) on a schema without the QA gate.
+    """
+    if not await has_qa_gate(conn):
+        return None
+    await conn.execute(
+        text("UPDATE surveys SET status = 'QA_IN_REVIEW' WHERE id = CAST(:s AS uuid)"),
+        {"s": survey},
+    )
+    review = await insert_qa_review(conn, survey, reviewer=reviewer, decision=decision)
+    if decision == "APPROVED":
+        await conn.execute(
+            text("UPDATE surveys SET status = 'QA_APPROVED' WHERE id = CAST(:s AS uuid)"),
+            {"s": survey},
+        )
+    return review
+
+
+async def insert_qa_review(
+    conn: AsyncConnection,
+    survey: str,
+    *,
+    reviewer: str = QA_REVIEWER,
+    decision: str = "APPROVED",
+    successor: str | None = None,
+    reason: str | None = None,
+) -> str:
+    return str(
+        (
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO survey_qa_reviews
+                        (survey_id, survey_capture_version, survey_revision, decision, checks,
+                         reviewed_geometry_sha256, reason, successor_survey_id,
+                         reviewed_by_subject, idempotency_key, request_sha256)
+                    SELECT s.id, s.capture_version, s.version, :d, '{}'::jsonb, repeat('0', 64),
+                           :reason, CAST(:successor AS uuid), :reviewer, :key, repeat('c', 64)
+                      FROM surveys s WHERE s.id = CAST(:s AS uuid)
+                    RETURNING id
+                    """
+                ),
+                {
+                    "s": survey,
+                    "d": decision,
+                    "reason": reason,
+                    "successor": successor,
+                    "reviewer": reviewer,
+                    "key": f"qa-{uuid4()}",
+                },
+            )
+        ).scalar_one()
+    )
+
+
 async def accept_case(conn: AsyncConnection, app: str, survey: str) -> str:
-    """UNDER_REVIEW -> SURVEY_ACCEPTED with an accepted survey review."""
+    """UNDER_REVIEW -> SURVEY_ACCEPTED with an accepted survey review.
+
+    From 0015 the survey first passes technical QA (ADR-0022 C-4).
+    """
     await set_status(conn, app, "UNDER_REVIEW")
     await transition_event(conn, app, "SUBMITTED", "UNDER_REVIEW", "REVIEW_STARTED")
+    await qa_approve(conn, survey)
     review = await insert_review(conn, survey, app, "ACCEPTED", reason=None)
     await conn.execute(
         text("UPDATE surveys SET status = 'ACCEPTED' WHERE id = CAST(:s AS uuid)"), {"s": survey}

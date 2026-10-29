@@ -62,6 +62,10 @@ REGISTRAR_GRANTS: tuple[str, ...] = (
 )
 
 
+#: PR2-M3 survey QA grants (surveyor role ceiling; ADR-0022 C-3).
+QA_SURVEYOR_GRANTS: tuple[str, ...] = ("survey:qa_review", "survey:qa_return", "survey:certify")
+
+
 @dataclass(frozen=True)
 class Assignment:
     """One membership of a synthetic user. `scopes` are ("NATIONAL",) or district codes."""
@@ -101,8 +105,10 @@ STAFF: tuple[StaffSpec, ...] = (
     StaffSpec("registrar.wau", (Assignment(DLO_WAU, "land_officer", ("WAU",), REGISTRAR_GRANTS),)),
     StaffSpec("officer.war", (Assignment(DLO_WAR, "land_officer", ("WAR",), REGISTRAR_GRANTS),)),
     StaffSpec("district.war", (Assignment(DLO_WAR, "district_admin", ("WAR",)),)),
-    StaffSpec("surveyor.wau", (Assignment(DLO_WAU, "surveyor", ("WAU",)),)),
-    StaffSpec("surveyor.war", (Assignment(DLO_WAR, "surveyor", ("WAR",)),)),
+    # PR2-M3: these two are the synthetic QA surveyors of their district. musa.surveyor
+    # (the PR1 capturer) holds no QA grant, so a PR1 survey is always QA'd by another user.
+    StaffSpec("surveyor.wau", (Assignment(DLO_WAU, "surveyor", ("WAU",), QA_SURVEYOR_GRANTS),)),
+    StaffSpec("surveyor.war", (Assignment(DLO_WAR, "surveyor", ("WAR",), QA_SURVEYOR_GRANTS),)),
     StaffSpec(
         "lfc.audit",
         (

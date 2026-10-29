@@ -233,6 +233,29 @@ def capture_sync_submit(
     return {"submitted": submitted, "points": len(points), "photo": photo["id"]}
 
 
+def qa_approve(client: httpx.Client, qa: dict[str, str], survey_id: str) -> dict[str, Any]:
+    """PR2-M3: technical QA by a synthetic QA surveyor who is not the assigned surveyor."""
+    detail = ok(client.get(f"/api/v1/survey-qa/surveys/{survey_id}", headers=qa))
+    assert "START_QA" in detail["allowedActions"], detail["allowedActions"]
+    version = detail["captureVersion"]
+    ok(
+        client.post(
+            f"/api/v1/survey-qa/surveys/{survey_id}/start",
+            headers=qa,
+            json={"expectedSurveyVersion": version},
+        )
+    )
+    approved = ok(
+        client.post(
+            f"/api/v1/survey-qa/surveys/{survey_id}/approve",
+            headers={**qa, "Idempotency-Key": key("qa")},
+            json={"expectedSurveyVersion": version},
+        )
+    )
+    assert approved["surveyStatus"] == "QA_APPROVED"
+    return approved
+
+
 def accept_survey(client: httpx.Client, officer: dict[str, str], survey_id: str) -> None:
     detail = ok(client.get(f"/api/v1/officer/surveys/{survey_id}", headers=officer))
     ok(
@@ -265,6 +288,7 @@ def surveyed_case(client: httpx.Client, h: dict[str, dict[str, str]], geometry=N
     shape = geometry or clear_square(client, h["officer"])
     survey = assign_survey(client, h["officer"], h["surveyor"], app_id)
     capture = capture_sync_submit(client, h["surveyor"], survey, shape)
+    qa_approve(client, h["qa"], survey["id"])
     accept_survey(client, h["officer"], survey["id"])
     return {**case, "survey": survey, "capture": capture, "geometry": shape}
 
@@ -358,6 +382,8 @@ def roles(
         "citizen": header("citizen"),
         "other": header("citizen_other"),
         "surveyor": header("surveyor"),
+        # PR2-M3: the synthetic QA surveyor of WAU (never the capturing surveyor).
+        "qa": header("surveyor_wau"),
         "officer": header("land_officer"),
         "district": header("district_admin"),
         "national": header("national_admin"),
@@ -410,6 +436,23 @@ def lifecycle(client: httpx.Client, roles: dict[str, dict[str, str]]) -> dict[st
         "PostGIS validated the geometry",
         spatialStatus=validation["spatialStatus"],
         areaSqm=validation["measurement"]["areaSqm"],
+    )
+    # PR2-M3 (ADR-0022 C-4, AC2-29): the one inserted, mandatory QA step before PR1 step 14.
+    # The capturing surveyor cannot QA their own survey; a distinct QA surveyor does.
+    own = client.post(
+        f"/api/v1/survey-qa/surveys/{survey['id']}/start",
+        headers=h["surveyor"],
+        json={"expectedSurveyVersion": capture["submitted"]["version"]},
+    )
+    assert own.status_code == 403, own.text
+    qa = qa_approve(client, h["qa"], survey["id"])
+    steps.append(
+        {
+            "step": "13a",
+            "title": "QA surveyor approved the technical QA (PR2-M3)",
+            "atSeconds": round(time.monotonic() - started, 1),
+            "qaReviewId": qa["review"]["id"],
+        }
     )
     accept_survey(client, h["officer"], survey["id"])
     step(14, "officer reviewed and accepted the survey")
@@ -629,10 +672,13 @@ def lifecycle(client: httpx.Client, roles: dict[str, dict[str, str]]) -> dict[st
 
 class TestMasterDemoScenario:
     def test_all_36_steps_completed_in_order(self, lifecycle: dict[str, Any]) -> None:
-        assert [s["step"] for s in lifecycle["steps"]] == list(range(1, 37))
+        # PR2-M3 (AC2-29): the 36 PR1 steps plus one inserted, mandatory QA step (13a)
+        # between PostGIS validation (13) and the officer's acceptance (14).
+        expected: list[int | str] = [*range(1, 14), "13a", *range(14, 37)]
+        assert [s["step"] for s in lifecycle["steps"]] == expected
         for s in lifecycle["steps"]:
             print(
-                f"M10 STEP {s['step']:>2} {s['title']} "
+                f"M10 STEP {s['step']!s:>3} {s['title']} "
                 + " ".join(f"{k}={v}" for k, v in s.items() if k not in ("step", "title"))
             )
 
@@ -709,7 +755,26 @@ class TestFailureDemonstrations:
         # The field submission is accepted as evidence, with the conflict reported...
         validation = capture["submitted"]["validation"]
         assert validation["hasConflicts"] is True and validation["spatialStatus"] == "OVERLAP"
-        # ...but the officer cannot accept it: the server re-runs the PostGIS check.
+        # ...but QA cannot approve it: the server re-runs the PostGIS check (PR2-M3).
+        qa = roles["qa"]
+        qa_detail = ok(client.get(f"/api/v1/survey-qa/surveys/{survey['id']}", headers=qa))
+        assert "OVERLAP" in {c["code"] for c in qa_detail["checks"] if c["status"] == "FAIL"}
+        ok(
+            client.post(
+                f"/api/v1/survey-qa/surveys/{survey['id']}/start",
+                headers=qa,
+                json={"expectedSurveyVersion": qa_detail["captureVersion"]},
+            )
+        )
+        qa_refused = client.post(
+            f"/api/v1/survey-qa/surveys/{survey['id']}/approve",
+            headers={**qa, "Idempotency-Key": key("qa-conflict")},
+            json={"expectedSurveyVersion": qa_detail["captureVersion"]},
+        )
+        assert qa_refused.status_code == 422, qa_refused.text
+        assert qa_refused.json()["error"]["code"] == "qa_checks_failed"
+        assert "OVERLAP" in qa_refused.json()["error"]["details"]["failedChecks"]
+        # ...and the officer cannot accept a survey that has not passed QA.
         detail = ok(client.get(f"/api/v1/officer/surveys/{survey['id']}", headers=roles["officer"]))
         refused = client.post(
             f"/api/v1/officer/surveys/{survey['id']}/accept",
@@ -721,8 +786,7 @@ class TestFailureDemonstrations:
         )
         assert refused.status_code == 409, refused.text
         error = refused.json()["error"]
-        assert error["code"] == "parcel_conflict"
-        assert "OVERLAP" in {c["relationship"] for c in error["details"]["conflicts"]}
+        assert error["code"] == "review_state_invalid"
         # ...and registration cannot be forced past it.
         forced = approve_registration(client, roles["officer"], app_id)
         assert forced.status_code == 409, forced.text
@@ -732,6 +796,7 @@ class TestFailureDemonstrations:
             "m10-conflict-case.json",
             {
                 "applicationRef": case["app"]["referenceNo"],
+                "qaApproveRefused": qa_refused.json()["error"]["code"],
                 "acceptRefused": error["code"],
                 "approveRefused": forced.json()["error"]["code"],
             },

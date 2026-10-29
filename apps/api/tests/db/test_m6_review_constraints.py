@@ -18,6 +18,7 @@ from tests.db.conftest import ScratchDatabase, alembic, constraint, expect_db_er
 from tests.db.m6_helpers import (
     accept_case,
     insert_review,
+    qa_approve,
     scalar,
     set_status,
     submitted_application,
@@ -129,6 +130,8 @@ class TestSurveyDecisionGuard:
             {"s": survey},
         )
         assert sqlstate(exc) == "55000"
+        # PR2-M3: acceptance also needs an approved technical QA review (ADR-0022 C-4).
+        await qa_approve(seeded, survey)
         await insert_review(seeded, survey, app, "ACCEPTED", reason=None)
         await seeded.execute(
             text("UPDATE surveys SET status = 'ACCEPTED' WHERE id = CAST(:s AS uuid)"),
@@ -227,6 +230,8 @@ class TestSurveyDecisionGuard:
         app = await submitted_application(seeded)
         first = await submitted_survey(seeded, app)
         second = await submitted_survey(seeded, app, (-13.1990, 8.4210))
+        await qa_approve(seeded, first)
+        await qa_approve(seeded, second)
         await insert_review(seeded, first, app, "ACCEPTED", reason=None)
         await seeded.execute(
             text("UPDATE surveys SET status = 'ACCEPTED' WHERE id = CAST(:s AS uuid)"),

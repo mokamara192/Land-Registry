@@ -3,7 +3,8 @@
 **Status:** Proposed at PR2-M0 (2026-10-26). It became the PR2 scope baseline with the
 PR2-M0 baseline (`30aea09`, record `3008355`). Changes after that require explicit approval
 and an entry in §6. The baseline is a planning scope: each milestone still needs its own
-authorization (§5a), and **PR2-M3 is not authorized**.
+authorization (§5a). PR2-M3 implementation was authorized on 2026-10-28; PR2-M4 onwards
+is not authorized.
 **Requirements baseline:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md). **Builds on:** PR1-RC1
 ([PR1-SCOPE.md](PR1-SCOPE.md), [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md)).
@@ -127,7 +128,7 @@ traced to prompt §63 (25-point definition of done) and §53 (final demonstratio
 | PR2-M0 Planning, requirements and baseline freeze | **PR2-M0 — COMPLETE** (baseline `30aea09`, record `3008355`) |
 | PR2-M1 Identity, permissions and jurisdiction (S2-01, S2-02; closes PR1 S-12 user/role administration) | **PR2-M1 — COMPLETE** (baseline `d565d42`, record `c7cb4bf`) |
 | PR2-M2 Landholding groups and rights registry (S2-03, S2-04 register part) | **PR2-M2 — COMPLETE AND FROZEN** (implementation baseline `604aed51ff1157004839ff7d849358c9d97a8965`, on `origin/main`; SHA-record commit `f23998e92ee614bf24875724369762623576dd07`, local and not pushed; report `PR2-M2-COMPLETION.md`) |
-| PR2-M3 Survey QA and advanced GIS (S2-04, S2-14, S2-15/S2-16 proposal part) | Not started. Decision package approved and ADR-0022 accepted (2026-10-28); **implementation not authorized** |
+| PR2-M3 Survey QA and advanced GIS (S2-04, S2-14, S2-15/S2-16 proposal part) | **In progress.** Decision package approved and ADR-0022 accepted (2026-10-28); implementation authorized 2026-10-28 from planning commit `8ebbb41`. Increment 1 (survey QA gate, C-5 parcel status protection, migration `0015`) implemented and awaiting approval, uncommitted; the rest of M3 not started (`PR2-M3-COMPLETION.md`) |
 | PR2-M4 … PR2-M12 | Not started |
 
 ## 6. Scope change log

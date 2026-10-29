@@ -148,7 +148,8 @@ name only.)
 
 ### Demo M — PR1-RC1 master demonstration (PR1-M10)
 
-The complete PR1 lifecycle in 36 steps, proven end to end by
+The complete PR1 lifecycle in 36 steps (plus step 13a, the PR2-M3 technical QA gate, from
+migration `0015`), proven end to end by
 `tests/integration/test_m10_release_vertical.py` against real Keycloak, PostGIS, object
 storage and Fabric (results in `PR1-M10-COMPLETION.md`). Present it live with the screens
 below; where no native app exists, show the API response the app would display.
@@ -163,7 +164,8 @@ below; where no native app exists, show the API response the app would display.
 | 8–10  | Offline capture: GPS points, photo, notes              | mobile app (device: PENDING)                 | points time-stamped before upload; photo stored privately |
 | 11–12 | Reconnect and sync; a lost acknowledgement is replayed | outbox (API)                                 | `replayed: true`, no duplicate points or photo            |
 | 13    | PostGIS validates                                      | survey submit                                | `geometryValid`, `CLEAR`, area/perimeter in EPSG:32628    |
-| 14    | Officer reviews and accepts the survey                 | `/officer/surveys/<id>`                      | accepted                                                  |
+| 13a   | PR2-M3: technical QA by another surveyor (SoD-2)       | API `/api/v1/survey-qa/…` as `surveyor.wau`  | `QA_APPROVED`; the capturer's own QA attempt is 403       |
+| 14    | Officer reviews and accepts the survey                 | `/officer/surveys/<id>`                      | accepted (offered only after QA approval)                 |
 | 15–17 | Officer approves; parcel and initial ownership created | application page                             | parcel `REGISTERED`, one current 1/1 interest             |
 | 18–19 | Registration anchored; verifies                        | parcel page, _Verify against the ledger_     | 64-hex tx id; `MATCH`                                     |
 | 20–22 | Certificate PDF generated, hash anchored, `ISSUED`     | parcel page → certificate page               | `SLP-…`, ISSUE commitment `ANCHORED`                      |
@@ -235,7 +237,9 @@ Needs a migrated (`0009`) and seeded database and the rebuilt `web` image.
    Explain that drafts never appear here.
 2. Open `APP-2026-996001` (`UNDER_REVIEW`) and its survey. Show the PostGIS validation
    (authoritative), the measurement in EPSG:32628, the boundary map with its text legend
-   (illustrative only) and the captured points. Accept the survey.
+   (illustrative only) and the captured points. From PR2-M3 (migration `0015`) **Accept**
+   is offered only after technical QA: first run the QA as `surveyor.wau` through the API
+   (Demo PR2-M3 below: `start`, then `approve`), reload the page, then accept the survey.
 3. Back on the application, show that **Approve and register** is now offered (the
    server's `allowedActions`). Choose an interest type, noting **LEGAL VALIDATION
    REQUIRED**, and approve.
@@ -560,6 +564,36 @@ the identity seed (grants for `registrar.wau`, `lfc.audit`).
 
 Automated equivalent: `tests/integration/test_pr2m2_register.py`, and the transfer with a
 recorded restriction on the real ledger in `tests/integration/test_m9_fabric_transfers.py`.
+
+### Demo PR2-M3 (increment 1) — technical survey QA before registry review
+
+PROTOTYPE, synthetic data. Who may QA or certify a survey and the QA tolerances: **LEGAL
+VALIDATION REQUIRED**. Needs migration `0015` and the identity seed (QA grants for
+`surveyor.wau`, `surveyor.war`). There are no QA web pages yet: drive the QA through the
+API with a token for `surveyor.wau` (password grant on the prototype-only
+`sl-dlrbvp-test-harness` client, as the integration tests do), and show the officer
+portal around it.
+
+1. Take a submitted WAU survey (for example the survey of `APP-2026-996001`, or one
+   captured by `musa.surveyor`). On `/officer/surveys/<id>` as `fatmata.officer`: status
+   `SUBMITTED_FOR_REVIEW`, and **Accept** is not offered.
+2. As `musa.surveyor` (the capturer): `GET /api/v1/survey-qa/queue` is 403 (no QA grant).
+   A surveyor who holds the QA grant but captured the survey is refused with
+   `qa_forbidden` (`assigned_surveyor_cannot_qa`), by the API and by PostgreSQL.
+3. As `surveyor.wau`: `GET /api/v1/survey-qa/surveys/<id>` shows the server's QA checks
+   (point count, validity, self-intersection, area/perimeter in EPSG:32628, overlap;
+   accuracy and photo evidence as warnings) and `allowedActions` `["START_QA"]`.
+   `POST …/start` with `{"expectedSurveyVersion": <captureVersion>}`, then
+   `POST …/approve` with the same version and an `Idempotency-Key`: `QA_APPROVED`.
+4. As `surveyor.war`: the same survey is `outside_jurisdiction` (403).
+5. Reload `/officer/surveys/<id>`: status `QA_APPROVED`, **Accept** is offered; accept and
+   continue with Demo 0c step 3. QA approval alone never registered anything.
+6. `python -m app.ops.survey_qa_report` (in the `api` container) lists the legacy
+   classification: ACCEPTED PR1 surveys are "Accepted under PR1 (pre-QA)", never
+   QA-approved.
+
+Automated equivalent: `tests/integration/test_pr2m3_survey_qa.py` and step `13a` of
+`tests/integration/test_m10_release_vertical.py`.
 
 ## 5. Closing points
 

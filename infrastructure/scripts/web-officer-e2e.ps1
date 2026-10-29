@@ -50,6 +50,8 @@ param(
     [string] $DistrictUser = 'saidu.district',
     [string] $CitizenUser = 'aminata.citizen',
     [string] $SurveyorUser = 'musa.surveyor',
+    # PR2-M3: a synthetic QA surveyor holding the QA grants (never the capturing surveyor).
+    [string] $QaSurveyorUser = 'surveyor.wau',
     # PR1-M8: certificate revocation is a national-administrator control.
     [string] $AdminUser = 'admin.national',
     # Optional: when a form is not found, save the page HTML here (outside the repo).
@@ -302,6 +304,18 @@ function Submit-Survey([string] $SurveyorToken, [string] $SurveyId, $Ring) {
     if ($submitted.Status -ne 200) { throw "survey submit failed ($($submitted.Status))" }
 }
 
+# PR2-M3: technical QA by a synthetic QA surveyor (not the capturing surveyor, SoD-2) before
+# the officer's registry review. Setup, not under test here; QA is not an officer decision.
+function Approve-SurveyQa([string] $QaToken, [string] $SurveyId) {
+    $detail = Api $QaToken 'GET' "/api/v1/survey-qa/surveys/$SurveyId"
+    if ($detail.Status -ne 200) { throw "QA detail failed ($($detail.Status))" }
+    $version = $detail.Data.captureVersion
+    $started = Api $QaToken 'POST' "/api/v1/survey-qa/surveys/$SurveyId/start" @{ expectedSurveyVersion = $version }
+    if ($started.Status -ne 200) { throw "QA start failed ($($started.Status))" }
+    $approved = Api $QaToken 'POST' "/api/v1/survey-qa/surveys/$SurveyId/approve" @{ expectedSurveyVersion = $version; certify = $false } @{ 'Idempotency-Key' = "web-e2e-qa-$([guid]::NewGuid())" }
+    if ($approved.Status -ne 200 -or $approved.Data.surveyStatus -ne 'QA_APPROVED') { throw "QA approve failed ($($approved.Status))" }
+}
+
 function Has-Jwt([string] $Html) { return ($Html -match 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}') }
 
 Write-Host ''
@@ -312,6 +326,7 @@ $citizenToken = Get-Token $CitizenUser
 $surveyorToken = Get-Token $SurveyorUser
 $officerToken = Get-Token $OfficerUser
 $surveyorSubject = (Api $surveyorToken 'GET' '/api/v1/me').Data.subject
+$qaToken = Get-Token $QaSurveyorUser
 
 # -----------------------------------------------------------------------------
 Write-Heading '1. Officer signs in and opens the review queue'
@@ -367,6 +382,11 @@ if ($null -ne $again) {
 }
 
 Submit-Survey $surveyorToken $surveyId (Get-ClearSquare $officerToken)
+
+# PR2-M3: before technical QA the portal must not offer registry acceptance.
+$preQa = Send $officer 'GET' "$WebBaseUrl/officer/surveys/$surveyId"
+Assert-Condition 'accept form is withheld until technical QA approves the survey' ($preQa.Status -eq 200 -and $null -eq (Get-FormFields $preQa.Body 'ACCEPT_SURVEY'))
+Approve-SurveyQa $qaToken $surveyId
 
 $surveyPath = "/officer/surveys/$surveyId"
 $surveyPage = Send $officer 'GET' "$WebBaseUrl$surveyPath"

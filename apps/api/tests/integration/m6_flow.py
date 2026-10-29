@@ -135,17 +135,53 @@ def capture_and_submit(
     return submitted.json()
 
 
+#: PR2-M3 synthetic QA surveyor for the WAU test cases (holds the QA grants; never the
+#: capturing `musa.surveyor`, so SoD-2 holds).
+QA_ROLE = "surveyor_wau"
+
+
+def qa_approve(
+    client: httpx.Client, qa: dict[str, str], survey_id: str, *, certify: bool = False
+) -> dict[str, Any]:
+    """PR2-M3 technical QA: SUBMITTED_FOR_REVIEW -> QA_IN_REVIEW -> QA_APPROVED."""
+    detail = client.get(f"/api/v1/survey-qa/surveys/{survey_id}", headers=qa)
+    assert detail.status_code == 200, detail.text
+    version = detail.json()["captureVersion"]
+    started = client.post(
+        f"/api/v1/survey-qa/surveys/{survey_id}/start",
+        json={"expectedSurveyVersion": version},
+        headers=qa,
+    )
+    assert started.status_code == 200, started.text
+    approved = client.post(
+        f"/api/v1/survey-qa/surveys/{survey_id}/approve",
+        json={"expectedSurveyVersion": version, "certify": certify},
+        headers={**qa, "Idempotency-Key": f"qa-{uuid4()}"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["surveyStatus"] == "QA_APPROVED"
+    return approved.json()
+
+
 def case_with_submitted_survey(
     client: httpx.Client,
     auth_header: AuthHeaderFactory,
     geometry: dict[str, Any] | None = None,
+    *,
+    qa: bool = True,
 ) -> dict[str, Any]:
-    """SUBMITTED application -> UNDER_REVIEW with one SUBMITTED_FOR_REVIEW survey."""
+    """SUBMITTED application -> UNDER_REVIEW with one submitted survey.
+
+    From PR2-M3 the survey has passed technical QA (QA_APPROVED, ready for the registry
+    review) unless `qa=False`, which leaves it SUBMITTED_FOR_REVIEW.
+    """
     officer = auth_header("land_officer")
     app = submit_application(client, auth_header("citizen"))
     start_review(client, officer, app["id"])
     shape = geometry or clear_square(client, officer)
     survey = assign_and_submit_survey(client, officer, auth_header("surveyor"), app["id"], shape)
+    if qa:
+        qa_approve(client, auth_header(QA_ROLE), survey["id"])
     return {"app": app, "survey": survey, "geometry": shape}
 
 

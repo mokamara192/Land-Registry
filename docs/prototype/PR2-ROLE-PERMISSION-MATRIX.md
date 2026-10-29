@@ -323,10 +323,26 @@ nationally and writes none. Synthetic grants: `registrar.wau`, `officer.war` and
 (`apps/api/app/db/identity_fixtures.py`). Tests: `tests/test_pr2m2_unit.py`,
 `tests/integration/test_pr2m2_register.py`, `infrastructure/scripts/web_m1_access_checks.py`.
 
-## 9. Planned for PR2-M3 (owner decision package 2026-10-28; not implemented)
+## 9. PR2-M3 (owner decision package 2026-10-28)
 
-Binding detail: ADR-0022 "Acceptance clarifications" C-1 … C-8. PR2-M3 implementation is
-not authorized yet. These rows describe the approved design, not built behaviour.
+Binding detail: ADR-0022 "Acceptance clarifications" C-1 … C-8. PR2-M3 implementation was
+authorized on 2026-10-28. §9a records what increment 1 built; the table below is the
+approved design for the whole milestone, and rows not covered by §9a are not built yet.
+
+### 9a. As implemented in PR2-M3 increment 1 (implemented, awaiting approval)
+
+| Permission or rule | Implemented holders and behaviour |
+|---|---|
+| `survey:qa_review`, `survey:qa_return`, `survey:certify` (new codes) | Surveyor **grants** only (`_SURVEYOR_GRANTABLE`; not in any baseline). A surveyor membership's grants now apply, scoped to that membership's jurisdiction; baseline field permissions stay relation-scoped. Synthetic holders: `surveyor.wau` (WAU) and `surveyor.war` (WAR) hold all three; `musa.surveyor` (the PR1 capturer) holds none |
+| SoD-2 / SoD-3 | Refused when the reviewer is `surveys.assigned_surveyor_subject` (service and `survey_qa_reviews` insert guard, SQLSTATE 42501) or the applicant (service). QA approval is not maker-checker |
+| `survey:review` (registry review, LO) | ACCEPT only from `QA_APPROVED` with an APPROVED QA review of the current capture version; reject and request-correction also from `QA_APPROVED`. Registration needs a QA approval or `PR1_PRE_QA` (service and trigger) |
+| Parcel status | The parcel guard refuses every stored-status change away from REGISTERED (C-5) |
+| Correction proposals, `gis:map_view`, overlays, `gis:export` | Not built in increment 1 |
+
+Tests: `tests/test_pr2m3_unit.py`, `tests/db/test_pr2m3_survey_qa.py`,
+`tests/integration/test_pr2m3_survey_qa.py`.
+
+### 9b. Approved design for the milestone
 
 | Permission or rule | PR2-M3 meaning |
 |---|---|

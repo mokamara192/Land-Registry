@@ -14,11 +14,20 @@ baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
 **PR2 (Final Prototype)** is in progress. Requirements baseline:
 `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`; plan `docs/prototype/PR2-M0-PLANNING.md`
 (milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. PR2-M0 and PR2-M1 are
-COMPLETE. PR2-M2 (landholding groups and rights registry) is implemented and awaiting
-approval; PR2-M3 is not authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
-boundaries) and ADR-0021 (Option A) are Accepted, and the PR2-M1 and PR2-M2 audit slices of
-ADR-0029 are Accepted. The other PR2 ADRs remain Proposed, and the rules and locked
-decisions below apply unchanged until an ADR amends them.
+COMPLETE. PR2-M2 (landholding groups and rights registry) is COMPLETE AND FROZEN. PR2-M3
+(survey QA and advanced GIS) is authorized and in progress: increment 1 (survey QA gate,
+registered-parcel status protection, migration `0015`) is implemented and awaiting
+approval; PR2-M4 is not authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
+boundaries), ADR-0021 (Option A) and ADR-0022 (Option A, with its acceptance
+clarifications) are Accepted, and the PR2-M1 and PR2-M2 audit slices of ADR-0029 are
+Accepted. The other PR2 ADRs remain Proposed, and the rules and locked decisions below
+apply unchanged until an ADR amends them.
+
+**Survey QA (PR2-M3, ADR-0022 C-4/C-5):** a survey reaches registry acceptance only from
+`QA_APPROVED`; the assigned surveyor never QAs their own survey (enforced in the service
+and by PostgreSQL); `PR1_PRE_QA` is a separate legacy marker and never a QA approval;
+a REGISTERED parcel never changes status or geometry in place. Never let a
+boundary-correction proposal change registered geometry or reach an applied state.
 
 **Rights register (PR2-M2, ADR-0021):** `ownership_interests` stays the PR1 ownership model
 and is never replaced; each interest has exactly one `OWNERSHIP` row in `land_rights`,

@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). PR2-M1 identity, organizations and jurisdiction (`0013`, §PR2-M1 at the end). Head: `0013_pr2m1_identity_access` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). PR2-M1 identity, organizations and jurisdiction (`0013`, §PR2-M1 at the end). PR2-M2 landholding groups and rights register (`0014`, §PR2-M2). PR2-M3 increment 1, survey QA gate and registered-parcel status protection (`0015`, §PR2-M3; implemented, not yet approved). Head: `0015_pr2m3_survey_qa` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -429,3 +429,49 @@ reconciliation idempotency, holder exclusivity and rules, share rule and total, 
 lifecycle and append-only history, restrictions, groups, members, representatives,
 consent, classification, invariants reporting divergence). Live upgrade evidence:
 `PR2-M2-COMPLETION.md`.
+
+## PR2-M3. Survey QA gate and registered-parcel status protection — migration `0015_pr2m3_survey_qa` (increment 1)
+
+> PROTOTYPE. QA reviews are synthetic. Who may QA or certify a survey, the QA tolerances
+> and the legal effect of survey acceptance or of a parcel state: **LEGAL VALIDATION
+> REQUIRED**. Decisions: ADR-0022 (Accepted, Option A) clarifications C-4 and C-5, OI-4,
+> OI-5 and OI-6. Increment 1 of PR2-M3 only: field-evidence tables, parcel status
+> history and boundary-correction proposals are later increments and are not in `0015`.
+
+Forward-only Alembic `0015_pr2m3_survey_qa` (revises `0014_pr2m2_land_rights`; id within
+`varchar(32)`). Downgrade is refused (QA history is evidence). **No existing row is
+updated or deleted**: the migration inserts one cut-over row and the `PR1_PRE_QA`
+markers, and changes only constraints and trigger functions. `parcel_geometry_versions`
+is not touched.
+
+| Table / object | Purpose / principal rules |
+|---|---|
+| `survey_qa_gate_cutovers` (new) | One append-only row: `revision = '0015_pr2m3_survey_qa'` (CHECK) and `cutover_at = clock_timestamp()` when the migration ran. The L-4 reference instant. |
+| `survey_qa_reviews` (new) | Append-only technical QA decisions: survey, `survey_capture_version` and `survey_revision` (must be current), `decision` `APPROVED` / `RETURNED`, `certified` (only with APPROVED), `checks` (jsonb document of the checks run), `reviewed_geometry_sha256` (SHA-256 of `ST_AsEWKB(draft_geometry, 'NDR')`, set by the guard), reason (required for RETURNED), comment, successor survey (exactly for RETURNED, unique), reviewer subject, `reviewed_at` (guard), idempotency key + request SHA-256. One review per (survey, capture version). Insert guard `sl_survey_qa_reviews_guard`: the survey must be `QA_IN_REVIEW` with a boundary, and **the reviewer must not be `surveys.assigned_surveyor_subject` (SoD-2, SQLSTATE 42501)**. Not a maker-checker approval. |
+| `survey_legacy_qa_classifications` (new) | Additive OI-4 marker, append-only: one `PR1_PRE_QA` row per survey ("Accepted under PR1 (pre-QA)"), naming its ACCEPTED `survey_reviews` row and the cut-over. The insert guard accepts a row only if the survey passes **L-1** (an ACCEPTED review exists), **L-2** (its capture version equals the survey's), **L-3** (`accepted_geometry` not null) and **L-4** (`decided_at` before the cut-over); otherwise SQLSTATE 23514. Back-filled once by the migration. Never a QA approval and never stored as a QA review. |
+| `surveys` (constraints, guard) | `surveys_status` gains `QA_IN_REVIEW`, `QA_RETURNED`, `QA_APPROVED`; `surveys_qa_has_submission` requires `submitted_at` for them. `sl_surveys_m5_guard` (rewritten): `SUBMITTED_FOR_REVIEW → QA_IN_REVIEW`; `QA_IN_REVIEW → QA_APPROVED / QA_RETURNED` only with the matching QA review for the capture version; `ACCEPTED` only from `QA_APPROVED` and only with an APPROVED QA review for the capture version; `REJECTED` / `CORRECTION_REQUESTED` from `SUBMITTED_FOR_REVIEW` or `QA_APPROVED` with the matching `survey_reviews` row; `QA_RETURNED` is final (the return opens a successor revision). The submitted-survey immutability rule now also covers the QA states. |
+| `survey_photos` (guard) | `sl_survey_photo_guard` also freezes evidence while the survey is in a QA state. |
+| `registration_decisions` (trigger) | `registration_decisions_qa_basis`: an APPROVED decision needs its survey to have an APPROVED QA review for its capture version or a `PR1_PRE_QA` marker. Defence in depth for the service check (`survey_qa_required`). |
+| `parcels` (guard) | `sl_parcels_guard` (C-5, OI-6) now refuses **any** stored-status change away from `REGISTERED`, whether the registration anchor is confirmed or pending. The reshape refusal is unchanged and there is no bypass (C-2). |
+| `audit_events` (altered) | Resource types gain `SURVEY_QA`. |
+
+**Migration report.** The migration emits a `NOTICE` with the counts; the same report,
+with each exception and its handling, is `python -m app.ops.survey_qa_report [--json PATH]`
+(read-only; exit 0 when the seven QA invariants hold). An ACCEPTED survey failing L-1..L-4
+keeps its stored status (never remapped). If unregistered, registration is refused until
+an explicit QA path exists; if registered, it is listed for review only and its parcel,
+geometry and anchor are untouched. **Not implemented in increment 1:** a QA route for an
+already ACCEPTED survey that fails L-1..L-4 (the dev database has none; see
+`PR2-M3-COMPLETION.md`).
+
+**Integrity** (`app.ops.integrity_check.SURVEY_QA_CHECKS`, 7 invariants added to the 44):
+ACCEPTED survey without a QA basis, QA review by the assigned surveyor, QA state without
+its QA review, QA_RETURNED without a successor, `PR1_PRE_QA` marker failing L-1..L-4,
+registration after the cut-over without a QA basis, APPROVED registration whose parcel is
+not REGISTERED.
+
+Verification: `tests/db/test_pr2m3_survey_qa.py` (clean install, QA gate transitions and
+refusals, SoD-2 at the database, append-only history, registration and parcel guards,
+legacy marker rules, seeded `0014 → 0015` upgrade with identical row fingerprints, a
+marker for every eligible ACCEPTED survey and no QA rows, refused downgrade). Live upgrade
+evidence: `PR2-M3-COMPLETION.md`.

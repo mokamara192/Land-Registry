@@ -515,7 +515,93 @@ LAND_RIGHTS_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-CHECKS = CHECKS + LAND_RIGHTS_CHECKS
+#: PR2-M3 survey QA gate and registered-parcel protection (ADR-0022 C-2..C-5).
+SURVEY_QA_CHECKS: tuple[tuple[str, str, str], ...] = (
+    (
+        "accepted_survey_without_qa_basis",
+        "Every ACCEPTED survey has an APPROVED QA review of its capture revision or a "
+        "PR1_PRE_QA marker.",
+        """
+        SELECT s.id::text AS ref FROM surveys s
+         WHERE s.status = 'ACCEPTED'
+           AND NOT EXISTS (SELECT 1 FROM survey_qa_reviews q
+                            WHERE q.survey_id = s.id AND q.decision = 'APPROVED'
+                              AND q.survey_capture_version = s.capture_version)
+           AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_classifications l
+                            WHERE l.survey_id = s.id)
+        """,
+    ),
+    (
+        "qa_review_by_assigned_surveyor",
+        "No QA review was made by the survey's assigned surveyor (SoD-2).",
+        """
+        SELECT q.id::text AS ref FROM survey_qa_reviews q
+          JOIN surveys s ON s.id = q.survey_id
+         WHERE q.reviewed_by_subject = s.assigned_surveyor_subject
+        """,
+    ),
+    (
+        "qa_state_without_qa_review",
+        "Every QA_APPROVED / QA_RETURNED survey has the matching QA review.",
+        """
+        SELECT s.id::text AS ref FROM surveys s
+         WHERE s.status IN ('QA_APPROVED', 'QA_RETURNED')
+           AND NOT EXISTS (
+               SELECT 1 FROM survey_qa_reviews q
+                WHERE q.survey_id = s.id AND q.survey_capture_version = s.capture_version
+                  AND q.decision = CASE s.status WHEN 'QA_APPROVED' THEN 'APPROVED'
+                                                 ELSE 'RETURNED' END)
+        """,
+    ),
+    (
+        "qa_returned_without_successor",
+        "Every survey returned from QA has an open successor revision.",
+        """
+        SELECT q.id::text AS ref FROM survey_qa_reviews q
+          LEFT JOIN surveys n ON n.id = q.successor_survey_id
+         WHERE q.decision = 'RETURNED'
+           AND (n.id IS NULL OR n.supersedes_survey_id <> q.survey_id)
+        """,
+    ),
+    (
+        "pr1_pre_qa_failing_legacy_test",
+        "Every PR1_PRE_QA marker passes L-1..L-4 against the recorded 0015 cut-over.",
+        """
+        SELECT l.survey_id::text AS ref FROM survey_legacy_qa_classifications l
+          JOIN surveys s ON s.id = l.survey_id
+          JOIN survey_reviews r ON r.id = l.survey_review_id
+          JOIN survey_qa_gate_cutovers c ON c.revision = l.cutover_revision
+         WHERE NOT (s.status = 'ACCEPTED' AND r.survey_id = s.id AND r.decision = 'ACCEPTED'
+                    AND r.survey_capture_version = s.capture_version
+                    AND r.accepted_geometry IS NOT NULL AND r.decided_at < c.cutover_at)
+        """,
+    ),
+    (
+        "registration_without_qa_basis_after_cutover",
+        "Every registration approved after the QA cut-over relies on a QA-approved or "
+        "PR1_PRE_QA survey.",
+        """
+        SELECT d.id::text AS ref FROM registration_decisions d
+          CROSS JOIN survey_qa_gate_cutovers c
+         WHERE d.decision = 'APPROVED' AND d.decided_at >= c.cutover_at
+           AND NOT EXISTS (SELECT 1 FROM survey_qa_reviews q
+                            WHERE q.survey_id = d.survey_id AND q.decision = 'APPROVED')
+           AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_classifications l
+                            WHERE l.survey_id = d.survey_id)
+        """,
+    ),
+    (
+        "registered_decision_parcel_not_registered",
+        "Every parcel created by an approved registration is still REGISTERED (C-5).",
+        """
+        SELECT p.parcel_ref AS ref FROM registration_decisions d
+          JOIN parcels p ON p.id = d.parcel_id
+         WHERE d.decision = 'APPROVED' AND p.status <> 'REGISTERED'
+        """,
+    ),
+)
+
+CHECKS = CHECKS + LAND_RIGHTS_CHECKS + SURVEY_QA_CHECKS
 
 #: Counts reported for context (not checks).
 SUMMARY_QUERIES: dict[str, str] = {
@@ -542,6 +628,8 @@ SUMMARY_QUERIES: dict[str, str] = {
     ),
     "landholding_groups": "SELECT count(*) FROM landholding_groups",
     "restrictions_recorded": "SELECT count(*) FROM restriction_details",
+    "survey_qa_reviews": "SELECT count(*) FROM survey_qa_reviews",
+    "surveys_pr1_pre_qa": "SELECT count(*) FROM survey_legacy_qa_classifications",
 }
 
 

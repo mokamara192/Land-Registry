@@ -293,3 +293,38 @@ parcel_landholding_classifications (historised)        land_right_events (append
 - Web: `/register` (parcel lookup, reference data), `/register/groups`,
   `/register/groups/{id}`, `/register/parcels/{id}`, with same-origin form POST route
   handlers; a "Rights register" link on the PR1 parcel page. No mobile change.
+
+## 12. Survey technical QA gate (PR2-M3 increment 1)
+
+> PROTOTYPE. ADR-0022 (Accepted, Option A) clarifications C-4 and C-5. Who may QA or
+> certify a survey and the QA tolerances: LEGAL VALIDATION REQUIRED. Implemented and
+> awaiting approval; the rest of PR2-M3 (field evidence, parcel status history, GIS
+> workspace, boundary-correction proposals) is not built yet.
+
+```
+Field capture (mobile, PR1)      Survey QA (PR2-M3)                     Registry review (PR1-M6)
+ASSIGNED / IN_PROGRESS ──submit──► SUBMITTED_FOR_REVIEW ──start──► QA_IN_REVIEW
+                                                                     │approve (checks pass)
+                                                                     ▼
+                                   successor revision ◄──return── QA_RETURNED (final)
+                                                                QA_APPROVED ──accept (LO)──► ACCEPTED
+                                                                     └── reject / request correction (LO)
+ACCEPTED ──approve-registration──► REGISTERED parcel (needs QA approval or PR1_PRE_QA)
+```
+
+- One modular-monolith slice: router `survey_qa.py` → service `survey_qa` → repository
+  `survey_qa`, the same `permission_guard` (resource type `SURVEY_QA`, resolved as the
+  survey) and `scope_sql` as PR2-M1. The QA checks reuse `GisValidationService` (PostGIS
+  authoritative); nothing is computed on the client.
+- QA permissions are surveyor grants; the authorization loader now applies a surveyor
+  membership's grants inside the surveyor ceiling and scope, while baseline field
+  permissions stay relation-scoped (own assignments).
+- SoD-2 is enforced twice: in the service and by the `survey_qa_reviews` insert trigger.
+  The survey guard enforces the state machine; `registration_decisions_qa_basis` and the
+  service refuse registration without a QA basis.
+- Legacy data: an additive, append-only `PR1_PRE_QA` marker for surveys accepted before
+  the cut-over that pass L-1..L-4; no PR1 row is rewritten.
+- C-5: the parcel guard refuses any status change away from REGISTERED. Registered
+  geometry, `parcel_geometry_versions`, anchors and certificates are untouched by QA.
+- Web: the officer portal shows the QA states and offers ACCEPT only after QA approval;
+  no QA pages yet. No mobile change.

@@ -15,6 +15,7 @@ import pytest
 
 from tests.integration.fixture_types import AuthHeaderFactory
 from tests.integration.m6_flow import (
+    QA_ROLE,
     accept,
     approve,
     capture_and_submit,
@@ -22,6 +23,7 @@ from tests.integration.m6_flow import (
     decision_body,
     neighbour,
     officer_view,
+    qa_approve,
     submit_application,
 )
 from tests.integration.test_gis_api import API_BASE, square
@@ -70,7 +72,9 @@ def test_full_registration_creates_exactly_one_parcel_ownership_and_history(
     assert [i["id"] for i in queue.json()["items"]] == [app_id]
 
     review = client.get(f"/api/v1/officer/surveys/{survey_id}", headers=officer).json()
-    assert review["status"] == "SUBMITTED_FOR_REVIEW"
+    # PR2-M3: the registry review sees a survey that passed technical QA.
+    assert review["status"] == "QA_APPROVED" and review["qaBasis"] == "QA_APPROVED"
+    assert [q["decision"] for q in review["qaReviews"]] == ["APPROVED"]
     assert len(review["points"]) == 4 and review["points"][0]["horizontalAccuracyM"] == 3.0
     assert review["validation"]["geometryValid"] is True
     assert review["validation"]["spatialStatus"] in ("CLEAR", "TOUCHING")
@@ -331,8 +335,9 @@ def test_correction_preserves_the_submitted_revision_and_opens_a_new_one(
     assert citizen_view["statusLabel"] == "Survey correction required"
     assert "officer only" not in str(citizen_view)
 
-    # The corrected revision goes through the normal M5 path and can be accepted.
+    # The corrected revision goes through the normal M5 path, then QA, and can be accepted.
     capture_and_submit(client, surveyor, successor, case["geometry"])
+    qa_approve(client, auth_header(QA_ROLE), successor)
     assert accept(client, officer, successor).status_code == 200
 
 

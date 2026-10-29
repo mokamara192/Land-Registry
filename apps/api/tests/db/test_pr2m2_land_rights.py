@@ -180,7 +180,7 @@ async def check_counts(conn: AsyncConnection) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 class TestCleanInstall:
     async def test_head_and_reference_data(self, conn: AsyncConnection) -> None:
-        assert EXPECTED_SCHEMA_REVISION == "0014_pr2m2_land_rights"
+        # The head moves on with later milestones (PR2-M3: 0015); 0014's objects stay.
         assert len(EXPECTED_SCHEMA_REVISION) <= 32
         assert (await scalar(conn, "SELECT version_num FROM alembic_version")) == (
             EXPECTED_SCHEMA_REVISION
@@ -283,9 +283,9 @@ class TestCleanInstall:
 # Migration from a seeded PR2-M1 (0013) database
 # ---------------------------------------------------------------------------
 class TestUpgradeFrom0013:
-    def test_head_refuses_downgrade(self, fresh_database: ScratchDatabase) -> None:
+    def test_0014_refuses_downgrade(self, fresh_database: ScratchDatabase) -> None:
         url = fresh_database.url
-        assert alembic(url, "upgrade", "head").returncode == 0
+        assert alembic(url, "upgrade", "0014_pr2m2_land_rights").returncode == 0
         refused = alembic(url, "downgrade", "0013_pr2m1_identity_access")
         assert refused.returncode != 0
         assert "PR2-M2 intentionally refuses downgrade" in refused.stderr

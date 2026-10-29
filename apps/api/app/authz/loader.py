@@ -23,6 +23,7 @@ from app.services.authorization import (
     APPLICATION_ROLES,
     ROLE_BASELINE,
     ROLE_CEILING,
+    ROLE_GRANTABLE,
     SCOPED_ROLES,
 )
 
@@ -139,11 +140,18 @@ def compute_context(
         effective: frozenset[str] = frozenset()
         # Staff role permissions need the role in the token, an active membership of
         # that role (this row) and at least one active scope. Surveyor memberships
-        # only record coverage for survey assignment.
+        # record coverage for survey assignment; since PR2-M3 they also carry the
+        # surveyor's QA grants, scoped like any other grant (the surveyor baseline stays
+        # assignment-scoped above).
         if m.role in SCOPED_ROLES and m.role in roles and not scope.empty:
             ceiling = {p.value for p in ROLE_CEILING[m.role]}
             baseline = {p.value for p in ROLE_BASELINE[m.role]}
             effective = frozenset(baseline | (stored & ceiling))
+            for permission in effective:
+                add(permission, scope)
+        elif m.role == "surveyor" and m.role in roles and not scope.empty:
+            grantable = {p.value for p in ROLE_GRANTABLE[m.role]}
+            effective = frozenset(stored & grantable)
             for permission in effective:
                 add(permission, scope)
         views.append(

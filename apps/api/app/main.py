@@ -33,6 +33,7 @@ from app.api.v1.routers import health as health_router
 from app.api.v1.routers import land_rights as land_rights_router
 from app.api.v1.routers import officer as officer_router
 from app.api.v1.routers import public as public_router
+from app.api.v1.routers import survey_qa as survey_qa_router
 from app.api.v1.routers import surveys as surveys_router
 from app.api.v1.routers import transfers as transfers_router
 from app.core.config import get_settings
@@ -178,6 +179,9 @@ def create_app() -> FastAPI:
     # PR2-M2: landholding groups and the land-rights register (/landholding-groups*,
     # /parcels/{id}/land-rights, /parcels/{id}/restrictions, /land-rights/*, /land-register/*).
     app.include_router(land_rights_router.router)
+    # PR2-M3: technical survey QA between field capture and registry review
+    # (/survey-qa/queue, /survey-qa/surveys/{id}[/start|/approve|/return]).
+    app.include_router(survey_qa_router.router)
 
     return app
 

@@ -12,6 +12,10 @@ const STATUS_TONE: Record<string, string> = {
   SUBMITTED_FOR_REVIEW: 'badge--degraded',
   ACCEPTED: 'badge--up',
   CORRECTION_REQUESTED: 'badge--degraded',
+  // PR2-M3 technical QA states (QA approval is not registry acceptance)
+  QA_IN_REVIEW: 'badge--degraded',
+  QA_APPROVED: 'badge--up',
+  QA_RETURNED: 'badge--down',
   ASSIGNED: 'badge--skipped',
   IN_PROGRESS: 'badge--skipped',
   // PR1-M7 ledger states

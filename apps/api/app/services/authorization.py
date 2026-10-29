@@ -128,6 +128,15 @@ class Capability(StrEnum):
     #: Record a restriction (recorded only; not enforced until PR2-M5). Grant-only.
     RESTRICTION_APPLY = "restriction:apply"
 
+    # PR2-M3 survey QA (matrix §3.3, ADR-0022 C-3). Surveyor grants, jurisdiction-scoped
+    # through the surveyor membership. Never for the survey's assigned surveyor (SoD-2).
+    #: Open and approve the technical QA of a submitted survey.
+    SURVEY_QA_REVIEW = "survey:qa_review"
+    #: Return a survey from QA for a corrected revision (reason required).
+    SURVEY_QA_RETURN = "survey:qa_return"
+    #: Mark an approved QA review as certified/attested.
+    SURVEY_CERTIFY = "survey:certify"
+
 
 C = Capability
 
@@ -164,6 +173,9 @@ _CITIZEN = frozenset(
 _SURVEYOR = frozenset(
     {C.SURVEY_VIEW_ASSIGNED, C.SURVEY_CAPTURE, C.SURVEY_SYNC, C.SURVEY_SUBMIT, C.CERTIFICATE_VERIFY}
 )
+#: PR2-M3 QA grants (G·J). They apply only through an active surveyor membership and its
+#: scopes; the field permissions above stay assignment-scoped.
+_SURVEYOR_GRANTABLE = frozenset({C.SURVEY_QA_REVIEW, C.SURVEY_QA_RETURN, C.SURVEY_CERTIFY})
 _LAND_OFFICER = frozenset(
     {
         C.APPLICATION_REVIEW,
@@ -283,7 +295,7 @@ ROLE_BASELINE: dict[str, frozenset[Capability]] = {
 #: What an administrator may add per membership.
 ROLE_GRANTABLE: dict[str, frozenset[Capability]] = {
     "citizen": frozenset(),
-    "surveyor": frozenset(),
+    "surveyor": _SURVEYOR_GRANTABLE,
     "land_officer": _LAND_OFFICER_GRANTABLE,
     "district_admin": frozenset(),
     "legal_finance_compliance": _LEGAL_FINANCE_COMPLIANCE_GRANTABLE,

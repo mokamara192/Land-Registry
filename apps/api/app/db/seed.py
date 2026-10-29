@@ -491,6 +491,8 @@ async def _seed_m4_draft_if_available(conn: AsyncConnection, counts: dict[str, i
 # ---------------------------------------------------------------------------
 SEED_OFFICER = "seed:synthetic-officer"
 SEED_CITIZEN_M6 = "seed:citizen-m6"
+#: PR2-M3: the seeded QA reviewer, never the seeded assigned surveyor (SoD-2).
+SEED_QA_SURVEYOR = "seed:synthetic-qa-surveyor"
 M6_ORIGIN = (-13.1700, 8.4500)
 M6_SPACING = 0.001
 
@@ -596,6 +598,11 @@ async def _seed_m6_cases_if_available(
 
     # Imported here so an M3-only seed run does not depend on the M6 modules.
     from app.services.authorization import Capability
+
+    # PR2-M3: on a schema with the survey QA gate, seeded acceptances go through QA.
+    qa_gate = (
+        await conn.execute(text("SELECT to_regclass('public.survey_qa_reviews')"))
+    ).scalar_one_or_none() is not None
 
     async def run(sql: str, params: dict[str, object] | None = None) -> object:
         return await _scalar(conn, sql, params)
@@ -710,6 +717,37 @@ async def _seed_m6_cases_if_available(
         successor: str | None = None,
     ) -> str:
         """Record a survey decision exactly as the API stores it (geometry copied in SQL)."""
+        if decision == "ACCEPTED" and qa_gate:
+            # PR2-M3 (ADR-0022 C-4): acceptance needs an approved QA review by someone
+            # other than the assigned surveyor. Same rule as the API, in SQL.
+            await run(
+                "UPDATE surveys SET status = 'QA_IN_REVIEW' WHERE id = CAST(:s AS uuid)",
+                {"s": survey},
+            )
+            await run(
+                """
+                INSERT INTO survey_qa_reviews
+                    (survey_id, survey_capture_version, survey_revision, decision, checks,
+                     reviewed_geometry_sha256, reviewed_by_subject, idempotency_key,
+                     request_sha256)
+                SELECT s.id, s.capture_version, s.version, 'APPROVED', CAST(:checks AS jsonb),
+                       repeat('0', 64), :qa, :key, encode(sha256(convert_to(:key, 'UTF8')), 'hex')
+                  FROM surveys s WHERE s.id = CAST(:s AS uuid)
+                RETURNING id
+                """,
+                {
+                    "s": survey,
+                    "qa": SEED_QA_SURVEYOR,
+                    "key": f"seed-m6-qa-{survey}",
+                    "checks": json.dumps(
+                        {"source": "SYNTHETIC_SEED", "note": "Seeded QA fixture; not evaluated."}
+                    ),
+                },
+            )
+            await run(
+                "UPDATE surveys SET status = 'QA_APPROVED' WHERE id = CAST(:s AS uuid)",
+                {"s": survey},
+            )
         review_id = str(
             await run(
                 """

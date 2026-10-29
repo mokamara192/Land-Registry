@@ -474,6 +474,47 @@ PR1 routes are unchanged. A PR1 registration or transfer now also opens / ends t
 `OWNERSHIP` right in the same transaction (database trigger); PR1 responses, anchors and
 certificate snapshots are unchanged.
 
+### PR2-M3 increment 1 — survey technical QA gate
+
+Router `app/api/v1/routers/survey_qa.py`; service `survey_qa`; repository `survey_qa`.
+PROTOTYPE: who may QA or certify a survey and the QA tolerances are **LEGAL VALIDATION
+REQUIRED** (ADR-0022 C-4). The permissions `survey:qa_review`, `survey:qa_return` and
+`survey:certify` are **surveyor grants** (inside the surveyor ceiling, scoped by the
+surveyor membership's jurisdiction); no role holds them by baseline. Every route uses the
+audited `permission_guard` (resource type `SURVEY_QA`; the survey's jurisdiction comes
+from its application or parcel; 403 `outside_jurisdiction`), and the queue is filtered in
+SQL. **SoD-2:** the assigned surveyor can never QA their own survey (403 `qa_forbidden`,
+`rule = assigned_surveyor_cannot_qa`; also refused by PostgreSQL), nor can the applicant
+(`applicant_cannot_qa`). QA approval is technical review only: it does not accept the
+survey, register a parcel or change any registered parcel data.
+
+| Method | Path | Permission (scope) | Behaviour |
+|---|---|---|---|
+| GET | `/api/v1/survey-qa/queue?page=&pageSize=` | `survey:qa_review` | Surveys in `SUBMITTED_FOR_REVIEW`, `QA_IN_REVIEW`, `QA_APPROVED` inside the caller's scope; `ownAssignment` marks surveys the caller captured |
+| GET | `/api/v1/survey-qa/surveys/{id}` | `survey:qa_review` or `survey:qa_return` | Live PostGIS validation, QA checks, evidence summary, `qaBasis` (`QA_APPROVED` / `PR1_PRE_QA` / null, with label "Accepted under PR1 (pre-QA)"), QA history, `allowedActions` (`START_QA`, `APPROVE_QA`, `APPROVE_AND_CERTIFY`, `RETURN_QA`). Audited `SURVEY_QA_OPENED` |
+| POST | `/api/v1/survey-qa/surveys/{id}/start` | `survey:qa_review` | `{expectedSurveyVersion}` (the capture version). `SUBMITTED_FOR_REVIEW → QA_IN_REVIEW`; a repeat on a survey already in QA review is a replay. 409 `qa_state_invalid`, `survey_version_conflict` |
+| POST | `/api/v1/survey-qa/surveys/{id}/approve` | `survey:qa_review` (+ `survey:certify` covering the survey when `certify` is true) | `{expectedSurveyVersion, certify?, comment?}` + `Idempotency-Key`. Re-runs the checks; `QA_IN_REVIEW → QA_APPROVED`. 422 `qa_checks_failed` when a blocking check fails (details list the codes), `idempotency_key_required`; 409 `idempotency_key_reused`, `qa_state_invalid`, `survey_version_conflict` |
+| POST | `/api/v1/survey-qa/surveys/{id}/return` | `survey:qa_return` | `{expectedSurveyVersion, reason, comment?}` + `Idempotency-Key`. `QA_IN_REVIEW → QA_RETURNED` (final) and opens the next revision for the same surveyor (PR1 successor rule). 422 `reason_required` |
+
+QA checks (computed by the server; PostGIS authoritative): blocking `POINT_COUNT` (≥ 3),
+`SELF_INTERSECTION`, `GEOMETRY_VALID`, `AREA_PERIMETER` (recomputed in the measurement
+CRS), `OVERLAP` (interior overlap with an active parcel); warnings only
+`ADJACENT_PARCELS`, `ACCURACY` (worst horizontal accuracy against the assignment's
+target, default 5.00 m, synthetic) and `EVIDENCE` (≥ 1 active photo, synthetic). The
+check document and a SHA-256 of the reviewed geometry are stored with each QA review.
+Audit actions: `SURVEY_QA_QUEUE_VIEWED`, `SURVEY_QA_OPENED`, `SURVEY_QA_STARTED`,
+`SURVEY_QA_APPROVED`, `SURVEY_QA_RETURNED` (and `DENIED` / `REPLAYED` outcomes).
+
+**Changed PR1 behaviour (the gate).** `POST /api/v1/officer/surveys/{id}/accept` now
+needs the survey in `QA_APPROVED` with an APPROVED QA review of its capture version
+(409 `review_state_invalid` from `SUBMITTED_FOR_REVIEW`; 409 `survey_qa_required` when the
+QA review is missing). Request-correction and reject remain available from
+`SUBMITTED_FOR_REVIEW` and `QA_APPROVED`. `ACCEPT_SURVEY` appears in `allowedActions` only
+for `QA_APPROVED`. `GET /api/v1/officer/surveys/{id}` adds `qaBasis` and `qaReviews`.
+`approve-registration` returns 422 `survey_qa_required` when the accepted survey has
+neither a QA approval nor a `PR1_PRE_QA` marker. Surveyor capture routes are unchanged; a
+survey in a QA state is closed to capture like a submitted one.
+
 ### Ledger anchoring — PR1-M7 implemented
 
 Officer/admin only. No public or citizen ledger endpoint exists (citizens get

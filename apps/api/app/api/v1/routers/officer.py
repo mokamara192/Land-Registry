@@ -53,6 +53,7 @@ from app.schemas.review import (
     SurveyDecisionRequest,
     SurveyDecisionResponse,
     SurveyPhotoMetaResponse,
+    SurveyQaSummaryResponse,
     SurveyReviewDetailResponse,
     SurveyReviewRecordResponse,
 )
@@ -206,13 +207,16 @@ def _application_actions(principal: Principal, status: str) -> list[str]:
 def _survey_actions(
     principal: Principal, survey_status: str, application_status: str, surveyor_subject: str
 ) -> list[str]:
+    # PR2-M3: acceptance only after an approved QA review (ADR-0022 C-4); correction and
+    # rejection stay available before QA.
     if (
-        survey_status == "SUBMITTED_FOR_REVIEW"
+        survey_status in review.REGISTRY_REVIEWABLE_SURVEY_STATUSES
         and application_status in SURVEY_DECISION_STATUSES
         and Capability.SURVEY_REVIEW.value in _held(principal)
         and principal.subject != surveyor_subject
     ):
-        return ["ACCEPT_SURVEY", "REQUEST_CORRECTION", "REJECT_SURVEY"]
+        accept = ["ACCEPT_SURVEY"] if survey_status == "QA_APPROVED" else []
+        return [*accept, "REQUEST_CORRECTION", "REJECT_SURVEY"]
     return []
 
 
@@ -555,6 +559,19 @@ async def survey_review(
             provisionalGeometry=data.application.provisional_geometry,
         ),
         review=_survey_review_record(data.review) if data.review else None,
+        qaBasis=data.qa_basis,  # type: ignore[arg-type]
+        qaReviews=[
+            SurveyQaSummaryResponse(
+                id=q.id,
+                surveyCaptureVersion=q.survey_capture_version,
+                decision=q.decision,  # type: ignore[arg-type]
+                certified=q.certified,
+                reason=q.reason,
+                reviewedBySubject=q.reviewed_by_subject,
+                reviewedAt=q.reviewed_at,
+            )
+            for q in data.qa_reviews
+        ],
         allowedActions=_survey_actions(
             principal, s.status, data.application.status, s.assigned_surveyor_subject
         ),

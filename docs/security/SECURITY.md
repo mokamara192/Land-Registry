@@ -109,6 +109,22 @@ sign-in snapshot stays in the session, but guards and navigation use the live `/
 Known PR2-M2 limitations: no maker-checker on register writes (PR2-M4); evidence is a
 reference, not a verified document; see `PR2-LIMITATIONS.md` §4.
 
+### Survey technical QA gate (PR2-M3 increment 1)
+
+| Threat / requirement | Control | Evidence |
+|---|---|---|
+| A surveyor approving their own work (SoD-2) | The service refuses a reviewer equal to `surveys.assigned_surveyor_subject` (403 `qa_forbidden`), and the `survey_qa_reviews` insert guard refuses it again (SQLSTATE 42501), so the rule does not depend on the UI or the service. The applicant is refused too (SoD-3) | `test_pr2m3_unit.py`, `tests/db/test_pr2m3_survey_qa.py`, `tests/integration/test_pr2m3_survey_qa.py` |
+| QA by role alone / cross-district QA | `survey:qa_review`, `survey:qa_return`, `survey:certify` exist only as surveyor **grants** through an active surveyor membership and its scope; `permission_guard` resolves the survey's jurisdiction (`SURVEY_QA`) first: 403 `outside_jurisdiction` + DENIED audit; queue filtered in SQL. The PR1 capturer `musa.surveyor` holds no QA grant | unit `TestScoping`, integration `test_other_district_qa_surveyor_is_refused` |
+| Registry acceptance or registration bypassing QA | Survey guard: ACCEPTED only from `QA_APPROVED` with an APPROVED QA review of the current capture version; `registration_decisions_qa_basis` trigger: an APPROVED registration needs a QA approval or a `PR1_PRE_QA` marker; the service checks both first | DB `TestQaGate`, `TestRegistrationAndParcelGuards` |
+| A QA approval of a geometry that later changed | The review names the capture version (unique per survey and version) and stores the SHA-256 of the reviewed geometry; QA states keep the submitted survey and its evidence immutable | DB `test_qa_review_hashes_the_reviewed_geometry`, `test_evidence_is_frozen_during_qa` |
+| A legacy survey presented as QA-approved | `PR1_PRE_QA` is a separate append-only marker ("Accepted under PR1 (pre-QA)"), inserted only when L-1..L-4 pass (trigger), never a QA review; the survey row is never updated | DB `TestLegacyMarker`, `TestUpgrade` |
+| A registered parcel silently losing its status | `sl_parcels_guard` refuses any stored-status change away from REGISTERED (ADR-0022 C-5); reshape refusal unchanged; no bypass | DB `test_registered_parcel_cannot_change_status` |
+| Silent rewrite of QA history | `survey_qa_reviews`, `survey_legacy_qa_classifications`, `survey_qa_gate_cutovers` are append-only (`sl_forbid_mutation`); downgrade refused | DB tests |
+
+Known limitations of increment 1: QA is not maker-checker (PR2-M4); QA tolerances and
+the authority to certify are synthetic (LEGAL VALIDATION REQUIRED); no QA route exists
+for an already ACCEPTED survey that fails L-1..L-4; see `PR2-LIMITATIONS.md` §5.
+
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the
   capability from the verified Keycloak token's roles; `X-Roles`, query parameters and

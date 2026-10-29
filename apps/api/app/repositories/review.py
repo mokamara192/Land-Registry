@@ -260,7 +260,8 @@ async def lock_application_for_assignment(
                 SELECT a.status, a.version,
                        (SELECT count(*) FROM surveys s
                          WHERE s.registration_application_id = a.id
-                           AND s.status IN ('ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW'))
+                           AND s.status IN ('ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW',
+                                            'QA_IN_REVIEW', 'QA_APPROVED'))
                            AS open_surveys
                   FROM registration_applications a
                  WHERE a.id = CAST(:id AS uuid)
@@ -568,7 +569,7 @@ async def set_survey_decision(session: AsyncSession, survey_id: UUID, status: st
         text(
             """
             UPDATE surveys SET status = :status
-             WHERE id = CAST(:id AS uuid) AND status = 'SUBMITTED_FOR_REVIEW'
+             WHERE id = CAST(:id AS uuid) AND status IN ('SUBMITTED_FOR_REVIEW', 'QA_APPROVED')
             """
         ),
         {"id": str(survey_id), "status": status},

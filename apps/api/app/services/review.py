@@ -48,6 +48,7 @@ from app.repositories import applications as app_repo
 from app.repositories import audit as audit_repo
 from app.repositories import cadastre as cadastre_repo
 from app.repositories import review as repo
+from app.repositories import survey_qa as qa_repo
 from app.services import audit
 from app.services.applications import _required_document_types
 from app.services.authorization import Capability
@@ -65,6 +66,9 @@ from app.services.workflow import (
 )
 
 logger = get_logger(__name__)
+
+#: PR2-M3: survey states a land officer's registry review may decide.
+REGISTRY_REVIEWABLE_SURVEY_STATUSES = ("SUBMITTED_FOR_REVIEW", "QA_APPROVED")
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 200
 MAX_TEXT = 2000
@@ -235,6 +239,9 @@ class SurveyReview:
     validation: ValidationReport
     nearby: list[repo.NearbyParcelRow]
     review: repo.SurveyReviewRow | None
+    #: PR2-M3: QA_APPROVED, PR1_PRE_QA or None; and the QA history of the survey.
+    qa_basis: str | None = None
+    qa_reviews: tuple[qa_repo.QaReviewRow, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,6 +358,8 @@ async def get_survey_review(
                 validation=report,
                 nearby=nearby,
                 review=await repo.find_survey_review(session, survey_id),
+                qa_basis=await qa_repo.qa_basis(session, survey_id),
+                qa_reviews=tuple(await qa_repo.list_qa_reviews(session, survey_id)),
             )
             await audit.record(
                 session,
@@ -508,10 +517,22 @@ async def decide_survey(
                 raise _state_invalid(application.status, SURVEY_DECISION_STATUSES)
             if application.version != expected_application_version:
                 raise _version_conflict(application.version)
-            if survey.status != "SUBMITTED_FOR_REVIEW":
+            # PR2-M3 (ADR-0022 C-4): registry review follows survey QA. A survey can be
+            # rejected or sent back before QA, but accepted only once QA has approved its
+            # current capture revision (the survey guard enforces the same rule).
+            if survey.status not in REGISTRY_REVIEWABLE_SURVEY_STATUSES:
                 raise _err(
                     "review_state_invalid",
                     f"Only a submitted survey can be reviewed; this one is {survey.status}.",
+                    surveyStatus=survey.status,
+                )
+            if decision == "ACCEPTED" and (
+                survey.status != "QA_APPROVED"
+                or await qa_repo.qa_basis(session, survey_id) != "QA_APPROVED"
+            ):
+                raise _err(
+                    "survey_qa_required",
+                    "A survey can be accepted only after an approved technical QA review.",
                     surveyStatus=survey.status,
                 )
             if survey.capture_version != expected_survey_version:
@@ -741,6 +762,15 @@ async def approve_registration(
                 raise _err(
                     "survey_not_accepted",
                     "No accepted survey exists for this application.",
+                    http_status=422,
+                )
+            # PR2-M3 (ADR-0022 C-4): the accepted survey needs a QA basis - an approved
+            # QA review of its capture revision, or the PR1_PRE_QA legacy marker
+            # ("Accepted under PR1 (pre-QA)", L-1..L-4). The database repeats this check.
+            if await qa_repo.qa_basis(session, survey.id) is None:
+                raise _err(
+                    "survey_qa_required",
+                    "The accepted survey has no QA basis (QA approval or PR1_PRE_QA).",
                     http_status=422,
                 )
             problems: list[str] = []

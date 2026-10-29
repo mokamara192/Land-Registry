@@ -1,8 +1,8 @@
 # PR2 limitations register
 
 **Status:** Seeded at PR2-M0 (2026-10-26). Updated by every PR2 milestone. PR2-M1 (§3,
-baseline `d565d42`) and PR2-M2 (§4, baseline `604aed5`) are complete; PR2-M3 is not
-authorized and has added no limitations yet. This
+baseline `d565d42`) and PR2-M2 (§4, baseline `604aed5`) are complete; PR2-M3 increment 1
+(§5) is implemented and awaiting approval. This
 register lists the PR1 limitations PR2 inherits, the boundaries PR2 sets for itself and
 what each milestone leaves open.
 
@@ -74,3 +74,19 @@ Binding detail: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md).
 | Duplicate-party review | Deferred to PR2-M9 (ADR-0020 item 7); nothing merges parties |
 | Mobile | No mobile change in PR2-M2 |
 | Legal meaning | Family land, community land, membership, representative authority, succession and inheritance, priority between rights and encumbrances, mortgage/lien, easement and customary-right effects: **LEGAL VALIDATION REQUIRED** |
+
+## 5. Added by PR2-M3 increment 1 (survey QA gate and registered-parcel status protection)
+
+Implemented and awaiting approval; uncommitted. Later PR2-M3 increments will add rows.
+
+| Limitation | Notes |
+|---|---|
+| QA tolerances and minimums are synthetic | Blocking checks: point count ≥ 3, PostGIS validity, self-intersection, area/perimeter recomputation, interior overlap. Warnings only: accuracy (assignment target, default 5.00 m) and ≥ 1 photo. Real survey standards and tolerances: **LEGAL VALIDATION REQUIRED** |
+| Who may QA or certify is synthetic | QA and certification are surveyor grants given to the synthetic `surveyor.wau` and `surveyor.war`. Professional licensing of surveyors and the legal meaning of "certified": **LEGAL VALIDATION REQUIRED** |
+| QA is not maker-checker | One QA reviewer decides. Maker-checker on registry decisions arrives with PR2-M4 (ADR-0023) |
+| No QA route for an ACCEPTED survey that fails L-1..L-4 | Such a survey keeps its status; if unregistered, registration is refused (`survey_qa_required`) until a route exists; if registered, `python -m app.ops.survey_qa_report` lists it for review only. The dev database has none (235 of 235 ACCEPTED surveys pass L-1..L-4) |
+| No web QA screens | The QA routes are API-only in increment 1; the officer portal shows the QA states and offers ACCEPT only after QA approval. QA pages are a later increment |
+| No mobile QA feedback | The surveyor app does not yet show QA return reasons (ADR-0022 C-7, later increment). A return opens a successor revision exactly as a PR1 correction request does |
+| Registered parcels cannot change status at all | `sl_parcels_guard` refuses every status change away from REGISTERED (C-5). Lifecycle states (DISPUTED overlay, boundary versions) need PR2-M5 / PR2-M10 and are not implemented |
+| Not yet built in PR2-M3 | Field-evidence tables, `parcel_status_history`, the GIS workspace and boundary-correction proposals (creation from a parcel-only RESURVEY is blocked by OI-9; applying a proposal needs PR2-M4 and PR2-M10) |
+| Mobile | No mobile code change in increment 1: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
