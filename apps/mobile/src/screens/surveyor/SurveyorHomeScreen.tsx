@@ -18,12 +18,19 @@ import {
 } from '../../features/surveys/fieldWorkflow';
 import { liveSyncApi } from '../../features/surveys/liveSyncApi';
 import { surveyOfflineStore, type LocalPhoto } from '../../features/surveys/offlineStore';
+import {
+  feedbackView,
+  formatRetrievedAt,
+  parseRevisionFeedback,
+  SUBMITTED_OUTCOME_NOTICE,
+} from '../../features/surveys/qaFeedback';
 import { listAssignedSurveys, type AssignedSurvey } from '../../features/surveys/surveyApi';
 import { connectivity, type ConnectivityHint } from '../../native/connectivity';
 import { FieldPhotoCapture, type CapturedFieldPhoto } from '../../native/FieldPhotoCapture';
 import { geolocation } from '../../native/geolocation';
 import { theme } from '../../theme';
 import { BoundaryMap } from './BoundaryMap';
+import { QaFeedbackPanel } from './QaFeedbackPanel';
 
 type Screen = 'list' | 'detail' | 'camera' | 'review' | 'submitted';
 
@@ -44,6 +51,10 @@ export function SurveyorHomeScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [hint, setHint] = useState<ConnectivityHint | null>(null);
+  // C-7: when the assignment list was last received from the server, and the copies saved on
+  // this device (shown only when the server cannot be reached).
+  const [listedAt, setListedAt] = useState<string | null>(null);
+  const [deviceSurveys, setDeviceSurveys] = useState<readonly LocalSurvey[] | null>(null);
 
   const geometryWarnings = useMemo(() => (local ? localGeometryWarnings(local.points) : []), [local]);
 
@@ -63,9 +74,12 @@ export function SurveyorHomeScreen() {
       });
       if (result.ok) {
         setAssignments(result.data.items);
+        setListedAt(new Date().toISOString());
+        setDeviceSurveys(null);
         setMessage(null);
       } else if (result.status === 0) {
         setMessage('You are offline. Showing downloaded surveys only.');
+        setDeviceSurveys(await surveyOfflineStore.listSurveys());
       } else {
         setMessage(result.error);
       }
@@ -94,6 +108,21 @@ export function SurveyorHomeScreen() {
       setScreen('detail');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not open the survey for fieldwork.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Open a copy already saved on this device (offline); nothing is fetched or changed. */
+  const openDeviceSurvey = async (surveyId: string): Promise<void> => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setSelectedId(surveyId);
+      await refreshLocal(surveyId);
+      setScreen('detail');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not open the saved survey.');
     } finally {
       setBusy(false);
     }
@@ -231,29 +260,72 @@ export function SurveyorHomeScreen() {
           <Text style={styles.secondaryText}>Refresh assignments</Text>
         </Pressable>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+        {listedAt !== null ? (
+          <Text style={styles.cardCaption}>
+            Assignment list from the server at {formatRetrievedAt(listedAt) ?? listedAt}.
+          </Text>
+        ) : null}
         {assignments.length === 0 ? <Text style={styles.empty}>No open assignments.</Text> : null}
-        {assignments.map((assignment) => (
-          <Pressable
-            key={assignment.id}
-            accessibilityRole="button"
-            style={styles.card}
-            onPress={() => void openSurvey(assignment)}
-            disabled={busy}
-          >
-            <Text style={styles.cardTitle}>{assignment.surveyPurpose}</Text>
-            <Text style={styles.cardStatus}>{assignment.status}</Text>
+        {assignments.map((assignment) => {
+          const feedback = parseRevisionFeedback(assignment.assignmentInstructions);
+          return (
+            <Pressable
+              key={assignment.id}
+              accessibilityRole="button"
+              style={styles.card}
+              onPress={() => void openSurvey(assignment)}
+              disabled={busy}
+            >
+              <Text style={styles.cardTitle}>{assignment.surveyPurpose}</Text>
+              <Text style={styles.cardStatus}>{assignment.status}</Text>
+              <Text style={styles.cardCaption}>
+                {assignment.pointCount} point(s) on server · version {assignment.version}
+              </Text>
+              {feedback !== null ? (
+                <QaFeedbackPanel view={feedbackView(feedback, 'SERVER', listedAt)} />
+              ) : assignment.assignmentInstructions ? (
+                <Text style={styles.cardCaption}>{assignment.assignmentInstructions}</Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+        {deviceSurveys !== null ? (
+          <View style={styles.panel}>
+            <Text style={styles.subtitle}>Saved on this device</Text>
             <Text style={styles.cardCaption}>
-              {assignment.pointCount} point(s) on server · version {assignment.version}
+              Encrypted copies from earlier downloads. They may be out of date until the server can be reached.
             </Text>
-            {assignment.assignmentInstructions ? <Text style={styles.cardCaption}>{assignment.assignmentInstructions}</Text> : null}
-          </Pressable>
-        ))}
+            {deviceSurveys.length === 0 ? (
+              <Text style={styles.empty}>No surveys are saved on this device.</Text>
+            ) : null}
+            {deviceSurveys.map((survey) => {
+              const feedback = parseRevisionFeedback(survey.assignmentInstructions);
+              return (
+                <Pressable
+                  key={survey.id}
+                  accessibilityRole="button"
+                  style={styles.card}
+                  onPress={() => void openDeviceSurvey(survey.id)}
+                  disabled={busy}
+                >
+                  <Text style={styles.cardTitle}>Survey {survey.id.slice(0, 8)}…</Text>
+                  <Text style={styles.cardStatus}>State on this device: {survey.state}</Text>
+                  <Text style={styles.cardCaption}>
+                    {survey.points.length} point(s) on this device · version {survey.serverVersion}
+                  </Text>
+                  {feedback !== null ? <QaFeedbackPanel view={feedbackView(feedback, 'DEVICE')} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </ScrollView>
     );
   }
 
   if (local === null) return null;
   const isSubmitted = local.state === 'SUBMITTED_FOR_REVIEW';
+  const localFeedback = parseRevisionFeedback(local.assignmentInstructions);
 
   if (screen === 'submitted' || isSubmitted) {
     return (
@@ -263,6 +335,10 @@ export function SurveyorHomeScreen() {
         </Pressable>
         <Text style={styles.title}>Submitted for review</Text>
         <Text style={styles.submitted}>This survey is read-only. No further field edits are possible on this device.</Text>
+        <Text style={styles.cardCaption}>{SUBMITTED_OUTCOME_NOTICE}</Text>
+        {localFeedback !== null ? (
+          <QaFeedbackPanel view={feedbackView(localFeedback, 'DEVICE')} standalone />
+        ) : null}
         <SurveyFacts local={local} photos={photos} />
         <BoundaryMap points={local.points} />
       </ScrollView>
@@ -313,6 +389,9 @@ export function SurveyorHomeScreen() {
       <Text style={styles.status}>State: {local.state}</Text>
       <ConnectivityBanner hint={hint} />
       {local.lastError ? <Text style={styles.warn}>Attention: {local.lastError}</Text> : null}
+      {localFeedback !== null ? (
+        <QaFeedbackPanel view={feedbackView(localFeedback, 'DEVICE')} standalone />
+      ) : null}
       <Text style={styles.notice}>{PROTOTYPE_ACCURACY_NOTICE}</Text>
 
       <View style={styles.panel}>

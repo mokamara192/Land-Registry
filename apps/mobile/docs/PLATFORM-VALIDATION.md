@@ -31,6 +31,25 @@ Last updated: 2026-10-25 (PR1-M10 release candidate PR1-RC1 — status unchanged
 | **Android Metro bundle** | **PASSING** — release, `--reset-cache`, 1,544,455 B (PR1-M9) |
 | **iOS Metro bundle** | **PASSING** — release, `--reset-cache`, 1,538,240 B (PR1-M9) |
 
+### PR2-M3 C-7 surveyor QA feedback (2026-10-31, uncommitted)
+
+Shared code only (`src/features/surveys/qaFeedback.ts`,
+`src/screens/surveyor/QaFeedbackPanel.tsx`, `SurveyorHomeScreen.tsx`); no new dependency,
+no native module, no `Platform` branching, no local schema or outbox change. The app
+recognises the server-written instructions of a successor revision
+(`QA RETURNED (revision N): <reason>`, `CORRECTION REQUESTED (revision N): <reason>`) and
+shows the reason, the revision it applies to and where the copy came from (server list
+with its time, or "saved on this device … may be out of date"). Offline, the list shows the
+encrypted device copies. The submitted screen states that QA outcomes are not sent to
+the device. No QA action exists on mobile.
+
+| Capability | Android | iOS | Evidence |
+|---|---|---|---|
+| Feedback parsing, labels, source and staleness text, retention through `downloadForFieldwork` | ✅ Jest (`qaFeedback.test.ts` 9 tests, `fieldWorkflow.test.ts` +1; suite 131/131 in 13 suites) | ✅ same shared code | Pure functions |
+| Server text the app parses | ✅ HTTP integration (`test_pr2m3_survey_qa.py`, exact `QA RETURNED (revision N): <reason>`, no comment or reviewer subject in the list) | ✅ same contract | Live API run, 62/62 with the M6 correction suite |
+| Metro release bundle | ✅ exit 0, 1,551,495 B, contains the C-7 strings | ✅ exit 0, 1,545,280 B, contains the C-7 strings | `--reset-cache`, 2026-10-31 |
+| Feedback panel, offline device list, screen reader output | ⚠️ **Not run** — `ANDROID NATIVE FIELD VALIDATION PENDING` | ⚠️ **Not run** — `IOS DEVICE VALIDATION PENDING` | No SDK / macOS on this machine; no component-render test harness in the app |
+
 ### PR2-M1 role routing (six roles)
 
 Shared code only (`src/navigation/roleRouting.ts`, used by `RootNavigator`); no new
@@ -245,5 +264,6 @@ platform-validation activity, not reopened M5 implementation.
 | 2026-10-24 | Both | Windows, PR1-M6 completion sweep | Typecheck/lint, Jest 75/75 in 9 suites, Metro release bundle Android + iOS (`--reset-cache`) including the M6 citizen review-state display | Pass — no native/device status change |
 | 2026-10-24 | Both | Windows, PR1-M8 citizen certificate view | Typecheck/lint, Jest 105/105 in 10 suites (new `certificateApi` suite), Metro release bundle Android (1,527,135 B) + iOS (1,520,920 B) (`--reset-cache`) including the citizen certificate section | Pass — no native/device status change |
 | 2026-10-24 | Both | Windows, PR1-M9 citizen transfer section | Typecheck/lint, Jest 116/116 in 11 suites (new `transferApi` suite), Metro release bundle Android (1,544,455 B) + iOS (1,538,240 B) (`--reset-cache`) including the transfer section | Pass — no native/device status change |
+| 2026-10-31 | Both | Windows, PR2-M3 C-7 surveyor QA feedback | Typecheck/lint, Jest 131/131 in 13 suites (new `qaFeedback` suite), Metro release bundle Android (1,551,495 B) + iOS (1,545,280 B) (`--reset-cache`) including the C-7 panel | Pass — no native/device status change |
 | — | Android | — | Gradle build and device launch | **Not yet run** — `ANDROID NATIVE FIELD VALIDATION PENDING` (no Android SDK) |
 | — | iOS | — | Xcode build and device/simulator launch | **Not yet run** — `IOS DEVICE VALIDATION PENDING` |

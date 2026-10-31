@@ -87,7 +87,7 @@ are marked; §5a lists what increment 2 adds.
 | QA is not maker-checker | One QA reviewer decides. Maker-checker on registry decisions arrives with PR2-M4 (ADR-0023) |
 | No QA route for an ACCEPTED survey that fails L-1..L-4 | **Resolved by increment 2** (separate append-only legacy QA review). Such a survey keeps its status; if unregistered, registration is refused (`survey_qa_required`) until an APPROVED legacy QA review of the current capture version exists; if registered, it is listed for review only. The dev database has none (235 of 235 ACCEPTED surveys pass L-1..L-4) |
 | No web QA screens | **Resolved by increment 2** (`/survey-qa` portal pages) |
-| No mobile QA feedback | The surveyor app does not yet show QA return reasons (ADR-0022 C-7, later increment). A return opens a successor revision exactly as a PR1 correction request does |
+| No mobile QA feedback | **Implemented by C-7 (2026-10-31, uncommitted; §5b).** A return opens a successor revision exactly as a PR1 correction request does; the app now shows that revision's reason and the revision it applies to |
 | Registered parcels cannot change status at all | `sl_parcels_guard` refuses every status change away from REGISTERED (C-5). Lifecycle states (DISPUTED overlay, boundary versions) need PR2-M5 / PR2-M10 and are not implemented |
 | Not yet built in PR2-M3 | **Resolved by increment 2** except where §5a says otherwise (OI-9 resolved by the parcel-only resurvey case) |
 | Mobile | No mobile code change in increment 1: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
@@ -109,4 +109,18 @@ Implemented, uncommitted, awaiting approval.
 | Restriction overlay is information only | Shown only to `restriction:view` holders and labelled "Restriction recorded — not enforced by this prototype" (enforcement is PR2-M5) |
 | GIS export is coarse | One parcel workspace per export (grant-only, audited); no bulk or layer export |
 | Map is illustrative | Server-rendered SVG of API GeoJSON; PostGIS is authoritative; no basemap or measuring tools |
-| Mobile QA feedback (C-7) not built | The surveyor app does not show QA return reasons or resurvey context. Resurvey capture and evidence were proven through the API (integration tests), not through the app; whether the app presents a parcel-only RESURVEY assignment correctly is **not verified** (no mobile change). `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+| Mobile QA feedback (C-7) not built | **Superseded by §5b** (C-7 implemented in shared code, uncommitted). Resurvey capture and evidence were proven through the API (integration tests), not through the app; whether the app presents a parcel-only RESURVEY assignment correctly is still **not verified** on a device. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+
+## 5b. Added by PR2-M3 C-7 (mobile QA feedback, shared React Native code)
+
+Implemented 2026-10-31, uncommitted, awaiting approval. Report:
+`PR2-M3-COMPLETION.md` Part C.
+
+| Limitation | Notes |
+|---|---|
+| Feedback arrives only with the next revision | The surveyor contract (`GET /api/v1/surveys/assigned`) lists `ASSIGNED`/`IN_PROGRESS` surveys only. A QA return or registry correction is shown on the successor revision through its server-written instructions `QA RETURNED (revision N): <reason>` / `CORRECTION REQUESTED (revision N): <reason>`. No endpoint gives a baseline surveyor the QA review record, so the app cannot show the review time, the capture version reviewed, the checks, `QA_IN_REVIEW` or `QA_APPROVED` |
+| Submitted revisions are not refreshed | The device copy of a submitted revision stays `SUBMITTED_FOR_REVIEW`; the screen says that QA and registry outcomes are not sent to the device and that an approval is not shown |
+| Feedback is recognised by its text prefix | The app trusts the server-written prefix. Staff-typed assignment instructions that begin with the same prefix would also be shown as feedback (no structured field exists). The server keeps at most 2,000 characters of instructions, so a very long reason can be cut |
+| Offline copies may be stale | Offline, the list shows the encrypted copies saved on this device, labelled as possibly out of date; nothing is fetched, queued or changed by reading them |
+| No QA actions on mobile | Surveyors never QA, approve or return on the device (QA is a web workflow; SoD-2 stays server-side); nothing new is queued in the outbox |
+| Native behaviour unverified | Logic is Jest-tested and both Metro release bundles build; nothing ran on a device. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |

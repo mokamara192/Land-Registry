@@ -143,8 +143,20 @@ for an already ACCEPTED survey that fails L-1..L-4 (added by increment 2, below)
 | Bulk geometry export | `gis:export` is grant-only (seeded only for `registrar.wau`); every export audited `GIS_EXPORTED` | unit `TestCatalogue`, integration |
 
 Known limitations of increment 2: proposals are never applied (PR2-M4 maker-checker and
-PR2-M10 `BOUNDARY_VERSIONED`); "return" of a proposal is a note plus withdrawal; mobile QA
-feedback (C-7) is not built; see `PR2-LIMITATIONS.md` §5.
+PR2-M10 `BOUNDARY_VERSIONED`); "return" of a proposal is a note plus withdrawal; see
+`PR2-LIMITATIONS.md` §5.
+
+**PR2-M3 C-7 mobile QA feedback (2026-10-31, uncommitted).** The surveyor app reads QA
+feedback only from `GET /api/v1/surveys/assigned` (capability `survey:view_assigned`,
+own assignments only, filtered in SQL by `assigned_surveyor_subject`). That response
+carries the successor revision's server-written instructions with the shared reason; the
+reviewer comment, the reviewer's subject and the QA checks are not in it (asserted by
+`tests/integration/test_pr2m3_survey_qa.py::TestReturnAndCertification`). The
+`/api/v1/survey-qa` routes stay reviewer-only and the app never calls them; no QA
+decision can be made on the device, nothing new is queued in the outbox, and SoD-2 stays
+enforced by the service and the database. The reason is stored only inside the existing
+SQLCipher-encrypted `survey_tasks.assignment_instructions` column and is never logged.
+No API, permission or schema change.
 
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the

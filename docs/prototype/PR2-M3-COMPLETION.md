@@ -4,13 +4,16 @@
 registered-parcel status protection, Part A below) was committed and pushed by the
 operator as `14e4ebd` ("PR2 M3"). Increment 2 (legacy QA route, parcel-only resurvey
 cases, field evidence, parcel status history, GIS QA workspace, boundary-correction
-proposals, web QA pages; Part B) is implemented and verified on the development stack,
-**uncommitted**, and awaiting the owner's review. The one unmet item is mobile QA
-feedback (ADR-0022 C-7), which is not built (§B9). Nothing in increment 2 has been
-committed or pushed.
+proposals, web QA pages; Part B) is committed as `e3e9d83` (on `origin/main`; SHA-record
+commit `cce3d2b` by the operator, local). Mobile QA feedback (ADR-0022 C-7; Part C) is
+implemented in shared React Native code on 2026-10-31, **uncommitted** and awaiting the
+owner's review. Still outstanding: the owner's acceptance of the ADR-0022 decision log
+(L-1 … L-9), the ADR-0029 increment-2 audit slice and the scope narrowings, and a commit
+of C-7. Native mobile validation stays PENDING.
 
 Part A (§1–§10) is the increment-1 report as recorded before `14e4ebd`; where it says
-"not built" or "uncommitted", Part B supersedes it.
+"not built" or "uncommitted", Part B supersedes it. Part B says "uncommitted" and "C-7
+not built" as recorded before `e3e9d83`; Part C supersedes the C-7 parts.
 
 > PROTOTYPE on synthetic data. Not a legally binding land title. Who may QA or certify a
 > survey, the QA tolerances and minimums, the legal effect of survey acceptance and of a
@@ -387,7 +390,7 @@ web `officer/parcels/[id]/page.tsx`, `BoundaryMap.tsx`, `ui.tsx`,
 `PR2-LIMITATIONS.md`, `PR2-ROLE-PERMISSION-MATRIX.md`, `PR2-SCOPE.md`, `SECURITY.md`;
 plus this report.
 
-## PR2-M3 Increment 2 � Git Baseline Record
+## PR2-M3 Increment 2 — Git Baseline Record
 
 - **Commit:** `e3e9d8349b52dba82b698edbcce6c9ab69853e30`
 - **Parent:** `14e4ebdef06a5b3147aaa9c36e76aade5b770daa`
@@ -397,3 +400,126 @@ plus this report.
 - **Push verification:** Successful.
 - **Repository verification:** Local HEAD and origin/main matched the full commit SHA.
 - **Working tree:** Clean after the push.
+
+---
+
+# Part C — C-7 mobile QA feedback (implemented 2026-10-31, uncommitted)
+
+## C1. Baseline and scope
+
+| Item | Value |
+|---|---|
+| Authorization | Owner's "PR2-M3 C-7 — Mobile QA Feedback Implementation" instruction (2026-10-31). C-7 is the only application scope; no commit or push of C-7; PR2-M4 not authorized |
+| Starting commit | `cce3d2b3c3ede88562c538e0d0af4627e2492928` (`docs: record PR2-M3 increment 2 baseline SHA`, author mokamara192), parent `e3e9d8349b52dba82b698edbcce6c9ab69853e30` = `origin/main`; branch `main`, 1 ahead, 0 behind; nothing staged, no stash; `.env` untracked and ignored |
+| SHA record | Already present (the section above, committed in `cce3d2b`), so no second record was written. Its heading held one cp1252 byte (`0x97`, invalid UTF-8) and its last line a CRLF; both were repaired to UTF-8 `—` and LF in this change (no wording change) |
+| Untracked file at start | One stray file in the repository root named like `: record PR2-M3 increment 2 baseline SHA"` (1,276 bytes of coloured `git diff` output, apparently a mis-quoted command). Left untouched and not part of C-7 |
+| Objective | ADR-0022 C-7 / AC2-40: surveyor QA feedback in shared React Native code using the same API contracts and states as the web QA workflow: the `QA_RETURNED` reason and the revision it applies to; no device claim without evidence |
+
+## C2. Governing requirements
+
+- **ADR-0022 C-7:** "Surveyor QA feedback is shared React Native code (ADR-0001). It uses
+  the same API contracts and states as the web QA workflow: `QA_RETURNED` reasons and the
+  revision the feedback applies to." New dependencies checked for both platforms
+  (ADR-0011); D-10 is planning only; native status stays PENDING without evidence.
+- **AC2-40:** one app with role-aware navigation; typecheck, lint, Jest and Android/iOS
+  release bundles pass; native status reported with the PENDING labels; M3 QA feedback
+  uses the same API contracts and states as the web QA workflow.
+- **AC2-10 / C-3 (SoD-2):** the capturing surveyor cannot QA their own survey; enforced by
+  the service and the database, not by hiding UI.
+- **Master prompt §48:** surveyor mode includes "QA feedback"; server-side authorization
+  remains mandatory.
+- **ADR-0004:** SQLCipher store and the purpose-built outbox; ADR-0011: shared code,
+  Android-first validation, iOS parity, PENDING labels.
+
+## C3. Existing implementation findings
+
+1. A QA return (`POST /api/v1/survey-qa/surveys/{id}/return`) makes the revision
+   `QA_RETURNED` (final) and opens the next revision for the same surveyor, whose
+   `assignment_instructions` the service writes as `QA RETURNED (revision N): <reason>`;
+   registry corrections use `CORRECTION REQUESTED (revision N): <reason>` (PR1-M6).
+2. `GET /api/v1/surveys/assigned` (capability `survey:view_assigned`, own assignments
+   only, `ASSIGNED`/`IN_PROGRESS`) is the only surveyor read endpoint; it returns that
+   instructions text. Submitted and QA-state revisions leave the list.
+3. The `/api/v1/survey-qa` routes require `survey:qa_review` or `survey:qa_return`, which
+   are grant-only; a baseline surveyor cannot call them. The reason is labelled "shared
+   with the surveyor" in the API and the web form; the reviewer comment is not.
+4. Before C-7 the app printed the instructions raw on the list card, never in the field
+   screen; offline the list said "Showing downloaded surveys only" but showed nothing.
+
+## C4. Traceability matrix
+
+| C-7 requirement | Governing source | Existing implementation | Change | Test evidence |
+|---|---|---|---|---|
+| Shared React Native code, no Android-only logic | ADR-0022 C-7, ADR-0001, ADR-0011 | One RN app | New shared module and panel; no `Platform` branch | Typecheck, lint, both release bundles |
+| `QA_RETURNED` reason shown to the surveyor | C-7, AC2-40, §48 | Server writes the reason into the successor's instructions; app showed raw text on the list only | `parseRevisionFeedback` + `QaFeedbackPanel` on list, field-capture and submitted screens | `qaFeedback.test.ts`; integration asserts the exact server text |
+| The revision the feedback applies to | C-7 | Encoded as `(revision N)` | Shown as "Revision N: QA_RETURNED (final)" and "This assignment is the next revision" | `qaFeedback.test.ts` |
+| Same API contract and states as the web QA workflow | C-7, AC2-40 | QA return service writes the surveyor's successor | Reads that contract; no new endpoint (ADR-0022 L-9) | Integration `test_return_opens_a_new_revision_and_is_final` |
+| Registry correction distinguished from QA | Correct association | Same mechanism, different prefix | "Correction requested by the registry" | `qaFeedback.test.ts` |
+| Only the shared reason reaches the surveyor | ADR-0010 minimisation, API schema | Reason only in instructions | View model carries no comment, identity or checks | Unit key-set test; integration (`comment`, `reviewedBySubject` absent) |
+| No self-QA, no QA on mobile | AC2-10, C-3 | Server and DB enforce SoD-2 | No QA action added; outbox unchanged | Diff review; existing SoD tests unchanged |
+| Offline display, stale marking | ADR-0004, task D | Instructions stored in SQLCipher `survey_tasks`; offline list empty | Offline list shows device copies, labelled possibly out of date; server copies show retrieval time | `fieldWorkflow.test.ts` retention test; unit staleness text |
+| Native status not over-claimed | C-7, AC2-40 | PENDING labels | Unchanged | `PLATFORM-VALIDATION.md` |
+| QA record, review time, capture version, `QA_IN_REVIEW` / `QA_APPROVED` on mobile | Owner's task (where the specification requires it) | No surveyor endpoint | **Not built**: C-7 does not require it and it would be a new disclosure and endpoint (decision C9-1) | — |
+
+## C5. What was built
+
+| File | Change |
+|---|---|
+| `apps/mobile/src/features/surveys/qaFeedback.ts` (new) | Pure parser for the two server prefixes; display model (title, final state, revision, reason, source and staleness); submitted-screen notice |
+| `apps/mobile/src/screens/surveyor/QaFeedbackPanel.tsx` (new) | Read-only panel; text labels (not colour alone); one accessibility element when standalone |
+| `apps/mobile/src/screens/surveyor/SurveyorHomeScreen.tsx` | List cards show the panel (server source with time); "Assignment list from the server at …"; offline section "Saved on this device" opening device copies without fetching; panel on the field-capture and submitted screens; submitted screen says QA outcomes are not sent to the device and an approval is not shown |
+| `apps/mobile/__tests__/qaFeedback.test.ts` (new) | 9 tests |
+| `apps/mobile/__tests__/fieldWorkflow.test.ts` | +1 test: a returned revision's reason survives download into the store and nothing is queued |
+| `apps/api/tests/integration/test_pr2m3_survey_qa.py` | The return test now pins the exact successor text, and asserts the reviewer comment, reviewer subject and the returned revision are absent from the surveyor's list (test only; no API code change) |
+| Docs | ADR-0022 L-9; `API.md` surveyor feedback contract; `ARCHITECTURE.md`; `SECURITY.md`; `PR2-LIMITATIONS.md` §5b; `PR2-SCOPE.md` S2-04, §5a, §6; `README.md`; `AGENTS.md`; `apps/mobile/docs/PLATFORM-VALIDATION.md`; this Part C |
+
+No API code, migration, permission, chaincode, web or infrastructure file changed. No new
+dependency (ADR-0011 check not triggered). No local table, column or outbox operation.
+
+## C6. Offline, synchronisation and security
+
+- Feedback is read-only text already stored in the SQLCipher `survey_tasks` table; reading
+  it fetches, queues and changes nothing, so idempotency and the outbox are untouched.
+- Server copies show their retrieval time; device copies say they may be out of date.
+- The surveyor sees only their own assignments (SQL filter by `assigned_surveyor_subject`
+  on the server); the app adds no request and logs nothing.
+- No QA decision on the device; `/api/v1/survey-qa` is not called; SoD-2 unchanged.
+- Known weakness: feedback is recognised by its prefix. Staff-typed instructions starting
+  with the same prefix would also render as feedback (PR2-LIMITATIONS §5b).
+
+## C7. Tests actually executed (2026-10-31)
+
+| Gate | Result | Evidence (`C:\sl-dlrbvp-m5-results\`) |
+|---|---|---|
+| Mobile typecheck (`pnpm --filter @sl-dlrbvp/mobile typecheck`) | exit 0 | `c7-g2\mobile-typecheck.out` |
+| Mobile lint | exit 0 | `c7-g2\mobile-lint.out` |
+| Mobile Jest | exit 0: 131 passed, 0 failed, 13 suites (previous 121 in 12 + 10 new) | `c7-g2\mobile-test.out` |
+| Prettier, new C-7 files | exit 0 | `c7-g2\prettier-new.out` |
+| Prettier, the two pre-existing files | exit 1, **pre-existing**: their `HEAD` versions fail the same check (`c7-fmt2-x1-baseline.out`); not reformatted to keep the diff reviewable | `c7-g2\prettier-changed.out` |
+| Metro release bundles Android / iOS (`--reset-cache`) | exit 0 / exit 0, both contain the C-7 strings | `c7-g2\gates.log` |
+| API `ruff format --check` / `ruff check` | exit 0 / exit 0 (196 files) | `c7-g1-ruff.out` |
+| API integration (live stack): `test_pr2m3_survey_qa.py` + `test_m6_officer_workflow.py` | exit 0, see C8 | `c7-g1-int.out`, `c7-g1-int.xml` |
+| `git diff --check` | exit 0 | `c7-final-*` |
+
+**Not run:** the full unit/DB and integration suites (no API code changed; only one test
+file), web gates (no web change), Android Gradle build or device run, iOS Xcode build or
+device run. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`.
+
+## C8. Findings
+
+1. The operator's SHA-record section held an invalid UTF-8 byte and a CRLF (C1); repaired.
+2. The first Jest gate run passed `--ci` as a test pattern (harness defect, "No tests
+   found"); rerun without it.
+3. The first Prettier baseline check matched no files because Prettier honours
+   `.gitignore` and the baseline copies live in the ignored `.m7-results`; rerun with the
+   ignore file disabled.
+4. Before C-7 the offline list showed "Showing downloaded surveys only" with no surveys;
+   it now lists the device copies.
+
+## C9. Decisions needed from the owner
+
+1. **C9-1:** accept ADR-0022 L-9 (C-7 through the existing surveyor contract), or ask for a
+   surveyor-readable QA review endpoint (review time, capture version, checks,
+   `QA_IN_REVIEW` / `QA_APPROVED`), which is a new disclosure and API change.
+2. Accept L-1 … L-8, the ADR-0029 increment-2 slice and the scope narrowings (§B10).
+3. Authorize a commit of C-7.

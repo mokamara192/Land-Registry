@@ -19,8 +19,9 @@ COMPLETE. PR2-M2 (landholding groups and rights registry) is COMPLETE AND FROZEN
 (survey QA gate, registered-parcel status protection, migration `0015`) is committed
 (`14e4ebd`); increment 2 (legacy QA, resurvey cases, field evidence, status history,
 boundary-correction proposals, GIS workspace, web QA pages, migration `0016`) is
-implemented and awaiting approval; mobile QA feedback (C-7) is not built; PR2-M4 is not
-authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
+committed (`e3e9d83`, SHA record `cce3d2b`); mobile QA feedback (C-7, shared React Native
+code reading the successor revision's QA return reason, ADR-0022 L-9) is implemented and
+awaiting approval; PR2-M4 is not authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
 boundaries), ADR-0021 (Option A) and ADR-0022 (Option A, with its acceptance
 clarifications) are Accepted, and the PR2-M1 and PR2-M2 audit slices and the PR2-M3
 increment-1 `SURVEY_QA` slice of ADR-0029 are Accepted. The ADR-0022 implementation

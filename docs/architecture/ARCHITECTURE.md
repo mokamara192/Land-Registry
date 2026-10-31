@@ -367,4 +367,13 @@ REGISTERED parcel ──(survey:assign)──► resurvey case OPEN ──assign
   (+ `[id]`, registered vs proposed map labelled "not applied"),
   `/officer/parcels/[id]/gis` (+ `/export`), `/officer/field-evidence/[id]` (download).
   Every form is a same-origin POST to a route handler that makes one API call.
-- No mobile change: mobile QA feedback (C-7) is not built.
+- Increment 2 made no mobile change. Mobile QA feedback (C-7) was added afterwards
+  (2026-10-31, uncommitted) in shared React Native code:
+  `src/features/surveys/qaFeedback.ts` recognises the successor revision's
+  server-written instructions (`QA RETURNED (revision N): <reason>`,
+  `CORRECTION REQUESTED (revision N): <reason>`) from `GET /api/v1/surveys/assigned`,
+  and `screens/surveyor/QaFeedbackPanel.tsx` shows the reason and the revision it
+  applies to on the list, field-capture and submitted screens. When offline, the list
+  shows the encrypted device copies, labelled as possibly out of date. No new endpoint,
+  dependency, native module, local table or outbox operation; QA decisions stay on the
+  web (ADR-0022 L-9).

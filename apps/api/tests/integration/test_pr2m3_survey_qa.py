@@ -222,7 +222,8 @@ class TestReturnAndCertification:
         surveyor = auth_header("surveyor")
         case = m6_flow.case_with_submitted_survey(client, auth_header, qa=False)
         survey = case["survey"]["id"]
-        version = qa_detail(client, qa, survey)["captureVersion"]
+        detail = qa_detail(client, qa, survey)
+        version, revision = detail["captureVersion"], detail["revision"]
         ok(start(client, qa, survey, version))
         path = f"/api/v1/survey-qa/surveys/{survey}/return"
         missing = client.post(
@@ -232,21 +233,28 @@ class TestReturnAndCertification:
         )
         assert missing.status_code == 422, missing.text
         reason = "Synthetic QA: re-observe the south-west corner."
+        comment = "Synthetic QA reviewer comment, not for the surveyor."
         returned = ok(
             client.post(
                 path,
-                json={"expectedSurveyVersion": version, "reason": reason},
+                json={"expectedSurveyVersion": version, "reason": reason, "comment": comment},
                 headers={**qa, "Idempotency-Key": f"r-{uuid4()}"},
             )
         )
         assert returned["surveyStatus"] == "QA_RETURNED"
         successor = returned["review"]["successorSurveyId"]
         assert successor
-        mine = {
-            s["id"]: s
-            for s in ok(client.get("/api/v1/surveys/assigned", headers=surveyor))["items"]
-        }
-        assert successor in mine and reason in (mine[successor]["assignmentInstructions"] or "")
+        listing = ok(client.get("/api/v1/surveys/assigned", headers=surveyor))
+        mine = {s["id"]: s for s in listing["items"]}
+        # PR2-M3 C-7: the mobile app parses exactly this server text (qaFeedback.ts); the
+        # reviewer comment and the reviewer's identity never reach the surveyor's list.
+        assert successor in mine
+        assert mine[successor]["assignmentInstructions"] == (
+            f"QA RETURNED (revision {revision}): {reason}"
+        )
+        assert comment not in str(listing)
+        assert returned["review"]["reviewedBySubject"] not in str(listing)
+        assert survey not in mine
         # The returned revision is final: no QA decision, no registry acceptance.
         assert approve(client, qa, survey, version).status_code == 409
         refused = m6_flow.accept(client, auth_header("land_officer"), survey)

@@ -9,6 +9,7 @@ import {
   type FieldStore,
 } from '../src/features/surveys/fieldWorkflow';
 import type { LocalPhoto } from '../src/features/surveys/offlineStore';
+import { parseRevisionFeedback } from '../src/features/surveys/qaFeedback';
 import type { AssignedSurvey } from '../src/features/surveys/surveyApi';
 
 function assignment(overrides: Partial<AssignedSurvey> = {}): AssignedSurvey {
@@ -152,6 +153,20 @@ describe('M5 field workflow orchestration', () => {
     await captureFieldPoint(store, 'survey-1', fix());
     await store.markPointsSynced('survey-1');
     expect(await queuePointSync(store, 'survey-1')).toBeNull();
+  });
+
+  it('keeps a QA-returned revision and its reason on the device for offline reading (C-7)', async () => {
+    const store = new MemoryStore();
+    const instructions = 'QA RETURNED (revision 1): Synthetic: corner 2 is outside tolerance.';
+    await downloadForFieldwork(store, assignment({ id: 'survey-2', assignmentInstructions: instructions }));
+    const local = await store.getSurvey('survey-2');
+    expect(local).toMatchObject({ state: 'DOWNLOADED_FOR_FIELDWORK', assignmentInstructions: instructions });
+    expect(parseRevisionFeedback(local?.assignmentInstructions)).toEqual({
+      kind: 'QA_RETURNED',
+      reviewedRevision: 1,
+      reason: 'Synthetic: corner 2 is outside tolerance.',
+    });
+    expect(store.queue).toHaveLength(0);
   });
 
   it('describes outcomes without ever implying work was lost', () => {
