@@ -386,3 +386,14 @@ web `officer/parcels/[id]/page.tsx`, `BoundaryMap.tsx`, `ui.tsx`,
 `API.md`, `ARCHITECTURE.md`, ADR-0022, ADR-0029, `DATABASE.md`, `DEMO-GUIDE.md`,
 `PR2-LIMITATIONS.md`, `PR2-ROLE-PERMISSION-MATRIX.md`, `PR2-SCOPE.md`, `SECURITY.md`;
 plus this report.
+
+## PR2-M3 Increment 2 — Git Baseline Record
+
+- **Commit:** `e3e9d8349b52dba82b698edbcce6c9ab69853e30`
+- **Parent:** `14e4ebdef06a5b3147aaa9c36e76aade5b770daa`
+- **Commit message:** `feat: implement PR2-M3 GIS and survey QA workflows`
+- **Branch:** `main`
+- **Remote:** `origin/main`
+- **Push verification:** Successful.
+- **Repository verification:** Local HEAD and origin/main matched the full commit SHA.
+- **Working tree:** Clean after the push.
