@@ -45,7 +45,39 @@ export const P = {
   restrictionView: 'restriction:view',
   restrictionApply: 'restriction:apply',
   restrictionManage: 'restriction:manage',
+  // PR2-M3 technical QA, resurvey cases, boundary-correction proposals, GIS workspace
+  surveyQaReview: 'survey:qa_review',
+  surveyQaReturn: 'survey:qa_return',
+  surveyCertify: 'survey:certify',
+  surveyAssign: 'survey:assign',
+  parcelRegister: 'parcel:register',
+  districtMapView: 'district:map_view',
+  correctionRequest: 'correction:request',
+  correctionReview: 'correction:review',
+  gisExport: 'gis:export',
 } as const;
+
+/** Mirrors `app.services.resurvey.CASE_READ_PERMISSIONS`. */
+export const RESURVEY_READ_PERMISSIONS: readonly string[] = [
+  P.surveyAssign,
+  P.surveyReview,
+  P.correctionRequest,
+  P.correctionReview,
+];
+
+/** Mirrors `app.services.boundary_corrections.PROPOSAL_READ_PERMISSIONS`. */
+export const PROPOSAL_READ_PERMISSIONS: readonly string[] = [
+  P.correctionRequest,
+  P.correctionReview,
+];
+
+/** Mirrors `app.services.cadastre.PARCEL_READ_CAPABILITIES` (GIS workspace guard). */
+export const PARCEL_READ_PERMISSIONS: readonly string[] = [
+  P.parcelRegister,
+  P.surveyReview,
+  P.districtMapView,
+  P.recordViewNational,
+];
 
 /** Mirrors the API guard of GET /api/v1/parcels/{id}/land-rights. */
 export const REGISTER_READ_PERMISSIONS: readonly string[] = [P.rightView, P.restrictionView];
@@ -124,6 +156,16 @@ export const PAGE_PERMISSIONS = {
   registerGroups: [P.groupView],
   /** GET /api/v1/parcels/{id}/land-rights, /land-register/parcels */
   registerParcelRights: REGISTER_READ_PERMISSIONS,
+  /** GET /api/v1/survey-qa/queue and /survey-qa/legacy-exceptions (SURVEY_QA_QUEUE_VIEWED) */
+  surveyQa: [P.surveyQaReview],
+  /** GET /api/v1/survey-qa/surveys/{id} (SURVEY_QA_OPENED) */
+  surveyQaDetail: [P.surveyQaReview, P.surveyQaReturn],
+  /** GET /api/v1/resurvey-cases, /resurvey-cases/{id} */
+  resurveyCases: RESURVEY_READ_PERMISSIONS,
+  /** GET /api/v1/boundary-corrections, /boundary-corrections/{id} */
+  boundaryProposals: PROPOSAL_READ_PERMISSIONS,
+  /** GET /api/v1/parcels/{id}/gis-workspace and /status-history */
+  parcelGis: PARCEL_READ_PERMISSIONS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type PageKey = keyof typeof PAGE_PERMISSIONS;
@@ -136,7 +178,14 @@ export function mayOpen(held: readonly string[], page: PageKey): boolean {
   return holdsAny(held, PAGE_PERMISSIONS[page]);
 }
 
-export type Workspace = '/admin' | '/officer' | '/compliance' | '/access/users' | '/register';
+export type Workspace =
+  | '/admin'
+  | '/officer'
+  | '/compliance'
+  | '/access/users'
+  | '/register'
+  | '/survey-qa'
+  | '/officer/resurvey-cases';
 
 /**
  * Where /portal sends a signed-in user: the broadest workspace their CURRENT
@@ -159,6 +208,13 @@ export function workspaceForPermissions(held: readonly string[]): Workspace | nu
   if (mayOpen(held, 'registerOverview')) {
     return '/register';
   }
+  // PR2-M3: a QA surveyor (QA grants through an active surveyor membership).
+  if (mayOpen(held, 'surveyQa')) {
+    return '/survey-qa';
+  }
+  if (mayOpen(held, 'resurveyCases')) {
+    return '/officer/resurvey-cases';
+  }
   return null;
 }
 
@@ -176,7 +232,8 @@ export interface NavItem {
     | 'shield'
     | 'eye'
     | 'database'
-    | 'certificate';
+    | 'certificate'
+    | 'survey';
   readonly matches?: readonly string[];
 }
 
@@ -230,6 +287,36 @@ export function navGroupsFor(held: readonly string[]): NavGroup[] {
   }
   if (registry.length > 0) {
     groups.push({ label: 'Registry work', items: registry });
+  }
+
+  // PR2-M3 cadastral quality: technical QA, resurvey cases, boundary proposals.
+  const cadastre: NavItem[] = [];
+  if (mayOpen(held, 'surveyQa')) {
+    cadastre.push({
+      href: '/survey-qa',
+      label: 'Survey QA',
+      icon: 'survey',
+      matches: ['/survey-qa/'],
+    });
+  }
+  if (mayOpen(held, 'resurveyCases')) {
+    cadastre.push({
+      href: '/officer/resurvey-cases',
+      label: 'Resurvey cases',
+      icon: 'review',
+      matches: ['/officer/resurvey-cases/'],
+    });
+  }
+  if (mayOpen(held, 'boundaryProposals')) {
+    cadastre.push({
+      href: '/officer/boundary-proposals',
+      label: 'Boundary proposals',
+      icon: 'district',
+      matches: ['/officer/boundary-proposals/'],
+    });
+  }
+  if (cadastre.length > 0) {
+    groups.push({ label: 'Cadastral quality', items: cadastre });
   }
 
   const register: NavItem[] = [];

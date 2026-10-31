@@ -48,10 +48,16 @@ PAGES: dict[str, str | None] = {
     # PR2-M2 rights register
     "/register": "/api/v1/land-register/reference",
     "/register/groups": "/api/v1/landholding-groups?page=1&pageSize=1",
+    # PR2-M3 technical QA, resurvey cases, boundary-correction proposals
+    "/survey-qa": "/api/v1/survey-qa/queue?page=1&pageSize=1",
+    "/officer/resurvey-cases": "/api/v1/resurvey-cases?page=1&pageSize=1",
+    "/officer/boundary-proposals": "/api/v1/boundary-corrections?page=1&pageSize=1",
 }
 
 #: PR2-M2 register pages (admitted together with /register and /register/groups).
 REGISTER_PAGES = {"/register", "/register/groups"}
+#: PR2-M3 resurvey and proposal pages (survey:assign / survey:review / correction:*).
+CADASTRE_PAGES = {"/officer/resurvey-cases", "/officer/boundary-proposals"}
 
 #: username -> (expected /portal destination, pages that must admit the user).
 USERS: dict[str, tuple[str, set[str]]] = {
@@ -71,11 +77,25 @@ USERS: dict[str, tuple[str, set[str]]] = {
     ),
     "fatmata.officer": (
         "/officer",
-        {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations", *REGISTER_PAGES},
+        {
+            "/officer",
+            "/officer/queue",
+            "/officer/transfers",
+            "/access/organizations",
+            *REGISTER_PAGES,
+            *CADASTRE_PAGES,
+        },
     ),
     "officer.wau": (
         "/officer",
-        {"/officer", "/officer/queue", "/officer/transfers", "/access/organizations", *REGISTER_PAGES},
+        {
+            "/officer",
+            "/officer/queue",
+            "/officer/transfers",
+            "/access/organizations",
+            *REGISTER_PAGES,
+            *CADASTRE_PAGES,
+        },
     ),
     "saidu.district": (
         "/officer",
@@ -88,6 +108,8 @@ USERS: dict[str, tuple[str, set[str]]] = {
             "/compliance/audit",
             "/compliance/reports",
             *REGISTER_PAGES,
+            # PR2-M3: survey:assign and correction:request (district officers)
+            *CADASTRE_PAGES,
         },
     ),
     "lfc.audit": (
@@ -97,6 +119,8 @@ USERS: dict[str, tuple[str, set[str]]] = {
     "lfc.finance": ("/compliance", {"/compliance", "/access/organizations"}),
     "aminata.citizen": ("/not-authorised", set()),
     "musa.surveyor": ("/not-authorised", set()),
+    # PR2-M3: the WAU QA surveyor (QA grants through an active surveyor membership).
+    "surveyor.wau": ("/survey-qa", {"/survey-qa"}),
     "noroles.test": ("/not-authorised", set()),
 }
 
@@ -254,6 +278,74 @@ def run(report: Report, web: str, api: str, keycloak: str) -> None:
         code = exc.code
     report.check("a cross-site form POST is refused (403)", code == 403, f"HTTP {code}")
     run_register(report, web, api, password, tokens)
+    run_cadastre(report, web, api, password, tokens)
+
+
+def run_cadastre(
+    report: Report, web: str, api: str, password: str, tokens: dict[str, str]
+) -> None:
+    """PR2-M3: a direct QA form POST by a user without a QA grant, and WAR access to a WAU
+    resurvey case or proposal, are refused by the API; nothing changes."""
+    heading("PR2-M3 survey QA, resurvey cases, proposals: direct POST and cross-district")
+    qa = tokens["surveyor.wau"]
+    _, queue = api_status(api, "/api/v1/survey-qa/queue?pageSize=1", qa)
+    items = queue.get("items") or []
+    report.check("the WAU QA queue has a survey to probe", bool(items), str(queue.get("total")))
+    if items:
+        survey = items[0]
+        officer = sign_in(web, "fatmata.officer", password)
+        status, location = post_form(
+            officer,
+            web,
+            f"/survey-qa/surveys/{survey['surveyId']}/actions",
+            {"action": "START_QA", "expectedSurveyVersion": str(survey["captureVersion"])},
+        )
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)
+        report.check(
+            "fatmata.officer (no QA grant): a direct QA form POST is refused by the API",
+            status == 303 and query.get("error") == ["forbidden"],
+            f"HTTP {status} -> {location}",
+        )
+        _, after = api_status(api, f"/api/v1/survey-qa/surveys/{survey['surveyId']}", qa)
+        report.check(
+            "the probed survey's QA state is unchanged",
+            after.get("status") == survey["status"],
+            f"{survey['status']} -> {after.get('status')}",
+        )
+    war = sign_in(web, "officer.war", password)
+    wau = tokens["officer.wau"]
+    _, cases = api_status(api, "/api/v1/resurvey-cases?pageSize=1", wau)
+    _, proposals = api_status(api, "/api/v1/boundary-corrections?pageSize=1", wau)
+    for kind, listing, path in (
+        ("resurvey case", cases, "/officer/resurvey-cases/{}"),
+        ("boundary proposal", proposals, "/officer/boundary-proposals/{}"),
+    ):
+        records = listing.get("items") or []
+        report.check(f"a WAU {kind} exists to probe", bool(records), str(listing.get("total")))
+        if not records:
+            continue
+        record = records[0]
+        reference = record.get("caseRef") or record.get("proposalRef") or ""
+        page = war.request(f"{web}{path.format(record['id'])}")
+        report.check(
+            f"officer.war: the WAU {kind} page shows no record data",
+            reference not in page.body and "403" in page.body,
+            f"HTTP {page.status}",
+        )
+    status, _ = post_form(war, web, "/officer/resurvey-cases/not-a-uuid/actions", {"action": "CLOSE_CASE"})
+    report.check("a malformed resurvey case id is a 404 from the portal", status == 404, f"HTTP {status}")
+    foreign = urllib.request.Request(  # noqa: S310
+        f"{web}/officer/resurvey-cases/create",
+        data=b"parcelRef=SL-WAU-000001&reason=csrf+probe",
+        method="POST",
+        headers={"Origin": "http://attacker.invalid", "Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with war.opener.open(foreign, timeout=30) as resp:  # noqa: S310
+            code = resp.status
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+    report.check("a cross-site resurvey-case form POST is refused (403)", code == 403, f"HTTP {code}")
 
 
 def run_register(

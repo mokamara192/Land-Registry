@@ -123,7 +123,28 @@ reference, not a verified document; see `PR2-LIMITATIONS.md` §4.
 
 Known limitations of increment 1: QA is not maker-checker (PR2-M4); QA tolerances and
 the authority to certify are synthetic (LEGAL VALIDATION REQUIRED); no QA route exists
-for an already ACCEPTED survey that fails L-1..L-4; see `PR2-LIMITATIONS.md` §5.
+for an already ACCEPTED survey that fails L-1..L-4 (added by increment 2, below); see
+`PR2-LIMITATIONS.md` §5.
+
+### Legacy QA, resurvey cases, field evidence, GIS workspace, boundary proposals (PR2-M3 increment 2)
+
+| Threat / requirement | Control | Evidence |
+|---|---|---|
+| A legacy QA decision backdated or overwriting history | `survey_legacy_qa_reviews` is a separate append-only table bound to the current capture version; the guard computes the failed criteria and stamps `reviewed_at`; the survey row and `survey_reviews` are never touched | DB `TestLegacyQa` |
+| Legacy QA by the capturer or applicant; legacy QA as a shortcut | Service SoD check (403 `qa_forbidden`) and guard 42501; the guard refuses PR1_PRE_QA, QA-approved, non-ACCEPTED and L-1..L-4-passing surveys | DB `TestLegacyQa`, integration `TestLegacyRoute` |
+| A resurvey registering or reshaping a parcel | A case survey is never a registration basis (`registration_decisions_qa_basis`); acceptance records evidence only; integrity check `resurvey_registered_a_parcel` | DB `test_resurvey_never_registers_and_never_moves_the_parcel`, integration lifecycle |
+| A fabricated application for a resurvey | Parcel-only case; `survey_reviews_one_parent` CHECK + parent guard (the parent must be the survey's own application or case) | DB `TestReviewParent` |
+| A boundary correction applied in PR2-M3 | No approved / applied state in the CHECK; no `correction:approve` capability; no apply route; the proposal guard copies the accepted geometry and freezes geometry, sources and hashes; `parcels.geometry` of a REGISTERED parcel is immutable and `parcel_geometry_versions` accepts rows only from the parcel trigger (42501) | DB `TestBoundaryProposal`, `TestParcelProtection`; integration (`/apply` and `/approve` are 404/405; parcel status, geometry, hash and version count unchanged) |
+| A requester or the resurvey surveyor reviewing a proposal | Service check (403 `separation_of_duties`) and the proposal guard (42501) on review start and rejection | DB `test_review_separation_reject_and_events`, integration lifecycle |
+| Cross-district access to cases, proposals, evidence, GIS | `permission_guard` resolves the jurisdiction of the case / proposal / evidence parent / parcel; lists and neighbours filtered in SQL | integration `TestRefusals`, `web_m1_access_checks.py` |
+| Malicious or mislabelled evidence files | Magic-byte allow-list (PDF / JPEG / PNG), document size cap, declared type must match, private bucket, opaque key, SHA-256 + ETag verified after write, orphan deleted on failure; downloads only as short-lived audited presigned URLs | integration (`unsupported_file_type`), unit `TestEvidence` |
+| Personal data in evidence | Parties are a role, never a name; synthetic data only; nothing on-chain | schema CHECK, UI wording |
+| Restriction or dispute information disclosed or implied | The workspace shows a restriction flag only to `restriction:view` holders and labels it "not enforced"; the dispute overlay is always unavailable until PR2-M5; the export carries no owner, contact or document data | integration `test_export_needs_the_grant`, lifecycle |
+| Bulk geometry export | `gis:export` is grant-only (seeded only for `registrar.wau`); every export audited `GIS_EXPORTED` | unit `TestCatalogue`, integration |
+
+Known limitations of increment 2: proposals are never applied (PR2-M4 maker-checker and
+PR2-M10 `BOUNDARY_VERSIONED`); "return" of a proposal is a note plus withdrawal; mobile QA
+feedback (C-7) is not built; see `PR2-LIMITATIONS.md` §5.
 
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the

@@ -1,4 +1,5 @@
 import { ACCESS_OUTCOME_TEXT } from '@/lib/access/outcomes';
+import { CADASTRE_OUTCOME_TEXT } from '@/lib/cadastre/outcomes';
 import { REGISTER_OUTCOME_TEXT } from '@/lib/register/outcomes';
 import { CERTIFICATE_OUTCOME_TEXT } from '@/lib/certificates/outcomes';
 import { TRANSFER_OUTCOME_TEXT } from '@/lib/transfers/outcomes';
@@ -69,6 +70,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   ...ACCESS_OUTCOME_TEXT,
   // PR2-M2 rights-register codes.
   ...REGISTER_OUTCOME_TEXT,
+  // PR2-M3 QA, resurvey, boundary-proposal and field-evidence codes (no overlapping keys).
+  ...CADASTRE_OUTCOME_TEXT,
 };
 
 export function outcomeText(code: string): string {

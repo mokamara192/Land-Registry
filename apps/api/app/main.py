@@ -27,12 +27,16 @@ from app.api.v1.routers import access as access_router
 from app.api.v1.routers import applications as applications_router
 from app.api.v1.routers import auth as auth_router
 from app.api.v1.routers import blockchain as blockchain_router
+from app.api.v1.routers import boundary_corrections as boundary_corrections_router
 from app.api.v1.routers import certificates as certificates_router
+from app.api.v1.routers import field_evidence as field_evidence_router
 from app.api.v1.routers import gis as gis_router
+from app.api.v1.routers import gis_workspace as gis_workspace_router
 from app.api.v1.routers import health as health_router
 from app.api.v1.routers import land_rights as land_rights_router
 from app.api.v1.routers import officer as officer_router
 from app.api.v1.routers import public as public_router
+from app.api.v1.routers import resurvey as resurvey_router
 from app.api.v1.routers import survey_qa as survey_qa_router
 from app.api.v1.routers import surveys as surveys_router
 from app.api.v1.routers import transfers as transfers_router
@@ -182,6 +186,14 @@ def create_app() -> FastAPI:
     # PR2-M3: technical survey QA between field capture and registry review
     # (/survey-qa/queue, /survey-qa/surveys/{id}[/start|/approve|/return]).
     app.include_router(survey_qa_router.router)
+    # PR2-M3 increment 2: parcel-only resurvey cases (/resurvey-cases*), boundary-correction
+    # PROPOSALS (/boundary-corrections*; never applied), field evidence
+    # (/surveys/{id}/field-evidence, /field-evidence/*), the GIS QA workspace, parcel status
+    # history and controlled export (/parcels/{id}/gis-workspace|status-history|gis-export).
+    app.include_router(resurvey_router.router)
+    app.include_router(boundary_corrections_router.router)
+    app.include_router(field_evidence_router.router)
+    app.include_router(gis_workspace_router.router)
 
     return app
 

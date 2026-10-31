@@ -71,6 +71,29 @@ Only this slice is accepted at PR2-M2; nothing else in this ADR is widened.
 - No personal data beyond what the M1 audit already stores: group and right references,
   codes and ids, never member names.
 
+## PR2-M3 audit slice (additive decision log)
+
+The text above is unchanged. Recorded at PR2-M3:
+
+- **Increment 1 (accepted per the owner's PR2-M3 instruction):** resource type
+  `SURVEY_QA`; actions `SURVEY_QA_QUEUE_VIEWED`, `SURVEY_QA_OPENED`, `SURVEY_QA_STARTED`,
+  `SURVEY_QA_APPROVED`, `SURVEY_QA_RETURNED`, with the M1 v2 context.
+- **Increment 2 (implemented 2026-10-29, uncommitted, awaiting the owner's acceptance):**
+  resource types `RESURVEY_CASE`, `BOUNDARY_CORRECTION`, `FIELD_EVIDENCE` (legacy QA uses
+  `SURVEY_QA`); actions `SURVEY_QA_LEGACY_APPROVED`, `SURVEY_QA_LEGACY_NOT_APPROVED`,
+  `RESURVEY_CASE_CREATED`, `RESURVEY_CASE_VIEWED`, `RESURVEY_SURVEY_ASSIGNED`,
+  `RESURVEY_SURVEY_ACCEPTED`, `RESURVEY_SURVEY_REJECTED`,
+  `RESURVEY_SURVEY_CORRECTION_REQUESTED`, `RESURVEY_CASE_CLOSED`,
+  `BOUNDARY_PROPOSAL_REQUESTED`, `BOUNDARY_PROPOSAL_VIEWED`,
+  `BOUNDARY_PROPOSAL_START_REVIEW`, `BOUNDARY_PROPOSAL_REJECT`,
+  `BOUNDARY_PROPOSAL_WITHDRAW`, `BOUNDARY_PROPOSAL_NOTE_ADDED`,
+  `FIELD_EVIDENCE_RECORDED`, `FIELD_EVIDENCE_SUPERSEDED`,
+  `FIELD_EVIDENCE_ACCESS_GRANTED`, `GIS_WORKSPACE_VIEWED`, `GIS_EXPORTED`; guard-level
+  refusal actions `RESURVEY_SURVEY_DECIDED`, `BOUNDARY_PROPOSAL_REVIEWED`,
+  `BOUNDARY_PROPOSAL_WITHDRAWN`. Refusals are audited as before. Details carry references, codes, hashes and ids only (never party
+  names or file contents). Integrity check `m3_record_without_audit` proves every case,
+  proposal and evidence item has its creation event.
+
 ## Consequences
 
 - Audit completeness becomes a security gate at each milestone (prompt §60); the

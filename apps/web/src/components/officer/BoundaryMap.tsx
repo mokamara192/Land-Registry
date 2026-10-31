@@ -11,7 +11,13 @@ import type { GeoJsonGeometry } from '@/lib/officer/types';
  * so the map does not rely on colour alone.
  */
 
-export type LayerKind = 'survey' | 'accepted' | 'provisional' | 'registered' | 'parcel';
+export type LayerKind =
+  | 'survey'
+  | 'accepted'
+  | 'provisional'
+  | 'registered'
+  | 'parcel'
+  | 'proposed';
 
 export interface MapLayer {
   readonly kind: LayerKind;
@@ -42,6 +48,14 @@ const STYLE: Record<
     legend: 'long-dashed red',
   },
   parcel: { stroke: '#4a5f75', fill: 'rgba(74,95,117,0.10)', dash: '4 3', width: 1.5, legend: 'dashed grey' },
+  // PR2-M3 boundary-correction PROPOSAL: never the registered boundary.
+  proposed: {
+    stroke: '#6b2fa3',
+    fill: 'none',
+    dash: '1 3',
+    width: 2.5,
+    legend: 'dotted purple, proposed — not applied',
+  },
 };
 
 function isPosition(value: unknown): value is [number, number] {

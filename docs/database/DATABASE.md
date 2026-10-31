@@ -1,6 +1,6 @@
 # DATABASE — SL-DLRBVP PR1
 
-**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). PR2-M1 identity, organizations and jurisdiction (`0013`, §PR2-M1 at the end). PR2-M2 landholding groups and rights register (`0014`, §PR2-M2). PR2-M3 increment 1, survey QA gate and registered-parcel status protection (`0015`, §PR2-M3; implemented, not yet approved). Head: `0015_pr2m3_survey_qa` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
+**Status:** PR1-M3 relational/PostGIS foundation, PR1-M4 application metadata, PR1-M5 survey capture and PR1-M6 review/registration (`0009`) complete. PR1-M7 ledger anchoring (`0010`) complete. PR1-M8 certificates (`0011`): **PR1-M8 — COMPLETE**. PR1-M9 ownership transfers (`0012`): **PR1-M9 — COMPLETE** (§M9 at the end). PR1-M10 release validation: no schema change (§M10). PR2-M1 identity, organizations and jurisdiction (`0013`, §PR2-M1 at the end). PR2-M2 landholding groups and rights register (`0014`, §PR2-M2). PR2-M3 increment 1, survey QA gate and registered-parcel status protection (`0015`, §PR2-M3; committed in `14e4ebd`). PR2-M3 increment 2, legacy QA exceptions, resurvey cases, field evidence, parcel status history and boundary-correction proposals (`0016`, §PR2-M3 increment 2; implemented, uncommitted, awaiting approval). Head: `0016_pr2m3_resurvey_boundary` (`EXPECTED_SCHEMA_REVISION` in `app/db/schema.py`).
 **Engine:** PostgreSQL 16 + PostGIS 3.x · **Migrations:** Alembic
 **Decisions:** ADR-0002 (CRS and parcel MultiPolygon storage), ADR-0009 (national CRS deferred)
 
@@ -462,7 +462,8 @@ keeps its stored status (never remapped). If unregistered, registration is refus
 an explicit QA path exists; if registered, it is listed for review only and its parcel,
 geometry and anchor are untouched. **Not implemented in increment 1:** a QA route for an
 already ACCEPTED survey that fails L-1..L-4 (the dev database has none; see
-`PR2-M3-COMPLETION.md`).
+`PR2-M3-COMPLETION.md`). Increment 2 (`0016`, below) adds it as the separate
+`survey_legacy_qa_reviews` table.
 
 **Integrity** (`app.ops.integrity_check.SURVEY_QA_CHECKS`, 7 invariants added to the 44):
 ACCEPTED survey without a QA basis, QA review by the assigned surveyor, QA state without
@@ -475,3 +476,52 @@ refusals, SoD-2 at the database, append-only history, registration and parcel gu
 legacy marker rules, seeded `0014 → 0015` upgrade with identical row fingerprints, a
 marker for every eligible ACCEPTED survey and no QA rows, refused downgrade). Live upgrade
 evidence: `PR2-M3-COMPLETION.md`.
+
+## PR2-M3 increment 2. Legacy QA, resurvey cases, field evidence, status history, boundary proposals — migration `0016_pr2m3_resurvey_boundary`
+
+> PROTOTYPE, synthetic data. Who may QA, order or accept a resurvey, request or review a
+> boundary correction, the evidential weight of field evidence and the legal effect of a
+> boundary proposal or a parcel state: **LEGAL VALIDATION REQUIRED**. Decisions: ADR-0022
+> (Accepted, Option A) C-2, C-4, C-5, OI-9 (resolved here by a parcel-only resurvey case;
+> see the ADR-0022 decision log).
+
+Forward-only Alembic `0016_pr2m3_resurvey_boundary` (28 chars, within `varchar(32)`;
+revises `0015`). Downgrade is refused with "PR2-M3 intentionally refuses downgrade …".
+**No existing row is updated or deleted.** The migration adds one nullable column
+(`survey_reviews.resurvey_case_id`, NULL on every existing row), relaxes
+`survey_reviews.application_id` to nullable under a one-parent CHECK, inserts one
+`parcel_status_history` back-fill row per parcel, and replaces two trigger functions.
+`surveys`, `parcels` and `parcel_geometry_versions` gain no column.
+
+| Table / object | Purpose / principal rules |
+|---|---|
+| `survey_legacy_qa_reviews` (new) | C-4 legacy exception: a separate, append-only QA decision (`APPROVED` / `NOT_APPROVED`, reason required for NOT_APPROVED) of an **ACCEPTED** survey that **fails** L-1..L-4. The insert guard `sl_survey_legacy_qa_reviews_guard` computes `failed_criteria` itself (caller input is overwritten), refuses the assigned surveyor (SoD-2, SQLSTATE 42501), refuses a survey with a `PR1_PRE_QA` marker, with an APPROVED QA review of its capture version, not ACCEPTED, or passing L-1..L-4 (55000), binds the row to the current capture version and revision, and sets `reviewed_geometry_sha256` and `reviewed_at`. One decision per (survey, capture version). The survey row and its `survey_reviews` history are never touched; nothing is backdated. |
+| `resurvey_cases` (new, ref `RSC-YYYY-NNNNNN`) | OI-9: a first-class parcel-only case for a **REGISTERED** parcel (guard refuses any other status). `OPEN → SURVEY_ACCEPTED → CLOSED` (or `OPEN → CLOSED`); at most one non-CLOSED case per parcel (partial unique index). `SURVEY_ACCEPTED` needs an ACCEPTED `survey_reviews` row of a survey of this case; closing is refused while a case survey is open or a proposal is REQUESTED / UNDER_REVIEW; identity columns immutable; CLOSED is final; never deleted; version increments by one. **No application is created.** |
+| `resurvey_case_surveys` (new, append-only) | Links a survey to its case (no column on `surveys`). Guard: the case is OPEN; the survey is a new `RESURVEY` of the case parcel with no application, status ASSIGNED; one open survey per case. Trigger `surveys_95_link_resurvey_successor` links a successor revision (QA return or correction request) to the same case. |
+| `resurvey_case_events` (new, append-only) | `CREATED`, `SURVEY_ASSIGNED`, `SURVEY_REVIEWED`, `SURVEY_ACCEPTED`, `CLOSED`, written only by triggers. |
+| `survey_reviews` (altered) | `resurvey_case_id` (nullable FK); `application_id` nullable; CHECK `survey_reviews_one_parent` = exactly one of the two; BEFORE INSERT `sl_survey_reviews_parent_guard` requires the parent to be the survey's own application or its case (23514). One ACCEPTED review per case. Every existing row keeps its application parent. |
+| `boundary_correction_proposals` (new, ref `BCP-YYYY-NNNNNN`) | C-2: a PROPOSED boundary. Insert guard: the case is SURVEY_ACCEPTED and the source is its accepted review, the source survey has an APPROVED QA review of the accepted capture version, the parcel is REGISTERED; the guard **copies** `ST_Multi(accepted_geometry)`, computes `proposed_geometry_sha256` (SHA-256/EWKB-NDR/SRID4326), area and perimeter in the parcel's measurement CRS, and pins the latest `parcel_geometry_versions` row and its hash. States `REQUESTED`, `UNDER_REVIEW`, `REJECTED`, `WITHDRAWN` only (**no approved or applied value exists**). Review start and rejection refuse the requester and the resurvey surveyor (42501); geometry, sources and hashes immutable; REJECTED / WITHDRAWN final; never deleted; one open proposal per parcel. Nothing writes `parcels.geometry` or `parcel_geometry_versions`. |
+| `boundary_correction_events` (new, append-only) | `REQUESTED`, `REVIEW_STARTED`, `REVIEW_NOTE` (open proposals only), `REJECTED`, `WITHDRAWN`. |
+| `field_evidence_records` (new) | Evidence metadata (kind, description, party **role** never a name, acknowledgement, optional WGS 84 point, optional private object in the existing field-survey evidence bucket `SURVEY_PHOTOS` under the `field_evidence/` key prefix with content type PDF / JPEG / PNG, size, SHA-256, ETag) attached to exactly one of a survey (current capture version, only while ASSIGNED / IN_PROGRESS), a resurvey case (not CLOSED) or a proposal (open). `ACTIVE → SUPERSEDED` (with subject and reason) is the only change; never deleted. Nothing is written to the ledger. |
+| `parcel_status_history` (new, append-only) | C-5: one row per status the database recorded. Back-fill: one `BACKFILL_0016` row per existing parcel with its current status (`effective_at` = `registered_at` or `created_at`, earlier transitions not invented). Afterwards trigger `parcels_80_record_status` writes a `PARCEL_TRIGGER` row on insert and on every status change. Records only; it authorises nothing. |
+| `parcel_geometry_versions` (trigger) | AC2-41 hardening: BEFORE INSERT `parcel_geometry_versions_writer` refuses a row not written by the parcel trigger (`pg_trigger_depth() < 2`, SQLSTATE 42501). |
+| `registration_decisions` (trigger function) | `sl_registration_decisions_qa_basis` replaced: an APPROVED legacy QA review of the current capture version is a QA basis; a survey linked to a resurvey case is never a registration basis. |
+| `audit_events` (altered) | Resource types gain `RESURVEY_CASE`, `BOUNDARY_CORRECTION`, `FIELD_EVIDENCE` (legacy QA actions use `SURVEY_QA`). |
+
+**Integrity** (`app.ops.integrity_check.M3_RESURVEY_CHECKS`, 13 invariants; 64 in total):
+legacy review on a qualifying survey, legacy review by the assigned surveyor, review
+parent mismatch, resurvey survey shape, a resurvey that registered a parcel, an accepted
+resurvey without QA, a proposal that changed the registered geometry, a proposal hash
+mismatch, a proposal reviewed by its requester or surveyor, a registered geometry version
+recorded after the 0016 cut-over, inconsistent status history, survey evidence after
+submission, an M3 record without its creation audit event.
+
+Verification: `tests/db/test_pr2m3_resurvey.py` (legacy guard L-1..L-4 single and
+combined, SoD-2 at the database, refusal of PR1_PRE_QA / QA-approved / pending surveys,
+append-only, registration with a legacy approval; parent XOR; case and link guards,
+successor auto-link, close rules; proposal guard sources, copied geometry and pinned
+version, no applied state, immutability, reviewer separation, events; direct
+`parcels.geometry` update and direct `parcel_geometry_versions` insert refused; status
+history; field-evidence freezing, supersede-only, parent and file shape; seeded
+`0015 → 0016` upgrade with identical row fingerprints and a matching back-fill; refused
+downgrade). Live upgrade evidence: `PR2-M3-COMPLETION.md`.

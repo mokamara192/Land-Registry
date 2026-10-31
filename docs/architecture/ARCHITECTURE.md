@@ -327,4 +327,44 @@ ACCEPTED ──approve-registration──► REGISTERED parcel (needs QA approva
 - C-5: the parcel guard refuses any status change away from REGISTERED. Registered
   geometry, `parcel_geometry_versions`, anchors and certificates are untouched by QA.
 - Web: the officer portal shows the QA states and offers ACCEPT only after QA approval;
-  no QA pages yet. No mobile change.
+  no QA pages yet in increment 1 (added by increment 2, §13). No mobile change.
+
+## 13. Resurvey cases, boundary proposals, field evidence, GIS workspace (PR2-M3 increment 2)
+
+> PROTOTYPE. ADR-0022 (Accepted, Option A) C-2, C-4, C-5 and OI-9 (resolved by a
+> parcel-only resurvey case). Implemented, uncommitted, awaiting approval. Who may order,
+> QA, accept or review, and the legal effect of a proposal: LEGAL VALIDATION REQUIRED.
+
+```
+REGISTERED parcel ──(survey:assign)──► resurvey case OPEN ──assign──► RESURVEY survey (no application)
+   field capture + evidence ──► technical QA (§12, SoD-2) ──► registry review (survey:review, parent = case)
+   accepted ──► case SURVEY_ACCEPTED ──(correction:request)──► boundary PROPOSAL (REQUESTED)
+   PROPOSAL ──start-review / note (correction:review, never requester or surveyor)──► UNDER_REVIEW
+            ──reject──► REJECTED  |  ──withdraw (requester)──► WITHDRAWN        (no APPLIED state)
+   Registered parcel: status, geometry, parcel_geometry_versions and anchor unchanged throughout.
+```
+
+- Same modular-monolith pattern: routers `resurvey.py`, `boundary_corrections.py`,
+  `field_evidence.py`, `gis_workspace.py` (+ legacy routes in `survey_qa.py`) → services
+  → repositories; shared `m3_common` (sanitised errors, fingerprints, 42501 → 403,
+  refusal audit). Resource kinds `RESURVEY_CASE`, `BOUNDARY_CORRECTION`,
+  `FIELD_EVIDENCE` resolve jurisdiction through the record's parcel.
+- The database is the final authority: the case, link, parent, proposal, evidence,
+  legacy-review and status-history guards in `0016`; `parcel_geometry_versions` rows
+  only from the parcel trigger. A proposal's geometry is copied by the database from the
+  accepted resurvey, hashed (SHA-256/EWKB-NDR/SRID4326) and pinned to the registered
+  version it would replace. Applying a proposal needs PR2-M4 maker-checker and the
+  PR2-M10 `BOUNDARY_VERSIONED` ledger event; no route exists.
+- Field-evidence files reuse the private field-survey evidence bucket `SURVEY_PHOTOS`
+  (key prefix `field_evidence/`) through the S3 API (ADR-0012 unchanged; no new bucket).
+- GIS workspace: read-only PostGIS facts, neighbours filtered in SQL, restriction flag
+  only for `restriction:view` holders ("not enforced"), disputes unavailable until
+  PR2-M5, controlled audited GeoJSON export behind the `gis:export` grant.
+- Web (presentation only, permission-built navigation group "Cadastral quality"):
+  `/survey-qa` (queue + legacy exceptions), `/survey-qa/surveys/[id]` (checks,
+  validation, map, evidence, QA history, start / approve / certify / return / legacy
+  forms), `/officer/resurvey-cases` (+ `[id]`), `/officer/boundary-proposals`
+  (+ `[id]`, registered vs proposed map labelled "not applied"),
+  `/officer/parcels/[id]/gis` (+ `/export`), `/officer/field-evidence/[id]` (download).
+  Every form is a same-origin POST to a route handler that makes one API call.
+- No mobile change: mobile QA feedback (C-7) is not built.

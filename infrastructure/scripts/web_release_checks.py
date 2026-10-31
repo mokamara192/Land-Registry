@@ -463,6 +463,32 @@ def discover_register_detail_pages(session: Session, web: str) -> list[tuple[str
     ]
 
 
+#: PR2-M3 cadastral-quality listings (land officer: survey:assign / correction:*).
+CADASTRE_PAGES: tuple[str, ...] = ("/officer/resurvey-cases", "/officer/boundary-proposals")
+
+
+def discover_cadastre_detail_pages(session: Session, web: str) -> list[tuple[str, str | None]]:
+    """The first resurvey case, the first boundary proposal and the GIS workspace of the
+    first case's parcel (all created by the PR2-M3 integration suite)."""
+    cases = re.findall(
+        rf'href="(/officer/resurvey-cases/{_UUID})"',
+        session.request(f"{web}/officer/resurvey-cases").body,
+    )
+    proposals = re.findall(
+        rf'href="(/officer/boundary-proposals/{_UUID})"',
+        session.request(f"{web}/officer/boundary-proposals").body,
+    )
+    gis = None
+    if cases:
+        hits = re.findall(rf'href="(/officer/parcels/{_UUID}/gis)"', session.request(f"{web}{cases[0]}").body)
+        gis = hits[0] if hits else None
+    return [
+        ("/officer/resurvey-cases/<id>", cases[0] if cases else None),
+        ("/officer/boundary-proposals/<id>", proposals[0] if proposals else None),
+        ("/officer/parcels/<id>/gis", gis),
+    ]
+
+
 def run_a11y(report: Report, web: str, public_id: str | None, number: str | None) -> None:
     heading("Accessibility (automated static checks): public pages")
     anon = Session()
@@ -515,6 +541,30 @@ def run_a11y(report: Report, web: str, public_id: str | None, number: str | None
     if compliance is not None:
         for path in COMPLIANCE_PAGES:
             check_page(report, path, compliance.request(f"{web}{path}"))
+    # PR2-M3 cadastral-quality pages: the officer's resurvey / proposal / GIS pages, and the
+    # QA surveyor's QA queue and QA detail page. Every kind must be reached.
+    for path in CADASTRE_PAGES:
+        check_page(report, path, officer.request(f"{web}{path}"))
+    for label, path in discover_cadastre_detail_pages(officer, web):
+        if path is None:
+            report.check(f"{label}: a cadastral-quality page is reachable for the check", False,
+                         "no link of this kind was found")
+        else:
+            check_page(report, label, officer.request(f"{web}{path}"))
+    try:
+        qa = sign_in(web, "surveyor.wau", password)
+    except RuntimeError as exc:
+        report.check("QA surveyor signed in through the real OIDC flow", False, str(exc))
+        qa = None
+    if qa is not None:
+        queue = qa.request(f"{web}/survey-qa")
+        check_page(report, "/survey-qa", queue)
+        surveys = re.findall(rf'href="(/survey-qa/surveys/{_UUID})"', queue.body)
+        if surveys:
+            check_page(report, "/survey-qa/surveys/<id>", qa.request(f"{web}{surveys[0]}"))
+        else:
+            report.check("/survey-qa/surveys/<id>: a QA page is reachable for the check", False,
+                         "no survey link in the QA queue")
 
     heading("Accessibility: focus visibility in the stylesheet")
     css = (ROOT / "apps" / "web" / "src" / "app" / "globals.css").read_text(encoding="utf-8")

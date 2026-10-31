@@ -45,6 +45,21 @@ const STATUS_TONE: Record<string, string> = {
   CONFLICT: 'badge--degraded',
   REPLAYED: 'badge--skipped',
   PRECONDITION_FAILED: 'badge--degraded',
+  // PR2-M3 QA checks, legacy QA, resurvey cases, boundary proposals (never applied)
+  PASS: 'badge--up',
+  WARN: 'badge--degraded',
+  FAIL: 'badge--down',
+  RETURNED: 'badge--down',
+  NOT_APPROVED: 'badge--down',
+  OPEN: 'badge--degraded',
+  CLOSED: 'badge--skipped',
+  REQUESTED: 'badge--degraded',
+  WITHDRAWN: 'badge--skipped',
+  PROVISIONAL: 'badge--skipped',
+  RETIRED: 'badge--skipped',
+  TOUCHING: 'badge--skipped',
+  OVERLAP: 'badge--down',
+  NEARBY: 'badge--skipped',
 };
 
 /** Status is always spelled out in text; colour is a secondary cue only. */
@@ -54,6 +69,11 @@ export function StatusBadge({ status }: { readonly status: string }) {
       {status.replaceAll('_', ' ')}
     </span>
   );
+}
+
+/** An opaque actor subject, shortened for tables; the full value is in the tooltip. */
+export function Subject({ value }: { readonly value: string }) {
+  return <code title={value}>{value.length > 12 ? `${value.slice(0, 8)}…` : value}</code>;
 }
 
 export function formatDateTime(value: string | null): string {

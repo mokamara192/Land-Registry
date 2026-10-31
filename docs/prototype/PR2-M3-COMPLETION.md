@@ -1,9 +1,16 @@
-# PR2-M3 — Survey QA & Advanced GIS: increment 1 report
+# PR2-M3 — Survey QA & Advanced GIS: completion report (increments 1 and 2)
 
-**Status:** **PR2-M3 IN PROGRESS. Increment 1 (survey technical QA gate and
-registered-parcel status protection) is implemented and verified on the development
-stack, uncommitted, and awaiting the owner's review.** PR2-M3 as a milestone is not
-complete: the later increments in §7 are not built. Nothing has been committed or pushed.
+**Status:** **PR2-M3 NOT COMPLETE.** Increment 1 (survey technical QA gate and
+registered-parcel status protection, Part A below) was committed and pushed by the
+operator as `14e4ebd` ("PR2 M3"). Increment 2 (legacy QA route, parcel-only resurvey
+cases, field evidence, parcel status history, GIS QA workspace, boundary-correction
+proposals, web QA pages; Part B) is implemented and verified on the development stack,
+**uncommitted**, and awaiting the owner's review. The one unmet item is mobile QA
+feedback (ADR-0022 C-7), which is not built (§B9). Nothing in increment 2 has been
+committed or pushed.
+
+Part A (§1–§10) is the increment-1 report as recorded before `14e4ebd`; where it says
+"not built" or "uncommitted", Part B supersedes it.
 
 > PROTOTYPE on synthetic data. Not a legally binding land title. Who may QA or certify a
 > survey, the QA tolerances and minimums, the legal effect of survey acceptance and of a
@@ -201,3 +208,181 @@ subject `api: add PR2-M3 survey QA gate and registered-parcel status guard`), st
 explicit file name from §9, with the secret and git-ignore audits run on the staged
 state. No push. Later increments continue from that commit, each with its own report
 section and review.
+
+---
+
+# Part B — Increment 2 (implemented 2026-10-29 … 2026-10-31, uncommitted)
+
+## B1. Baseline
+
+| Item | Value |
+|---|---|
+| Authorization | Owner's PR2-M3 master execution instruction (increments A–G), no commit or push authorized |
+| Starting commit | `14e4ebdef06a5b3147aaa9c36e76aade5b770daa` ("PR2 M3", author mokamara192), parent `8ebbb41`; HEAD = `origin/main`; the commit's 41 files equal the reviewed increment-1 set |
+| Working tree at start | Clean, nothing staged, no stash; `.env` untracked |
+| Migration | `0015_pr2m3_survey_qa` → `0016_pr2m3_resurvey_boundary` (28 chars, within `varchar(32)`) |
+| ADR gate | ADR-0022 Accepted (Option A); additive implementation decision log L-1 … L-8 (OI-9 resolution, legacy QA, proposal states, storage reuse) and the ADR-0029 PR2-M3 audit slice are recorded and **await the owner's acceptance**. No accepted ADR text was rewritten |
+
+## B2. Increments A–G
+
+| Increment | Status | What was built |
+|---|---|---|
+| A. QA hardening | Done | `parcel_geometry_versions` accepts rows only from the parcel trigger (42501); QA detail shows field evidence, case reference and legacy state; QA integrity checks widened; `survey_qa_report` counts legacy approvals |
+| B. Legacy QA exception route | Done | `survey_legacy_qa_reviews` (append-only, failed criteria computed by the database, bound to the current capture version, SoD-2 at 42501); `GET /survey-qa/legacy-exceptions`, `POST /survey-qa/surveys/{id}/legacy-review`; registration accepts an APPROVED legacy review; nothing backdated, no survey or `survey_reviews` row changed |
+| C. OI-9 resurvey cases | Done | `resurvey_cases`, `resurvey_case_surveys`, `resurvey_case_events`; `survey_reviews.resurvey_case_id` + `survey_reviews_one_parent` (exactly one parent: application or case) + parent guard; no application fabricated; a case survey is never a registration basis; `/api/v1/resurvey-cases` routes |
+| D. Field evidence + GIS workspace | Done | `field_evidence_records` (survey / case / proposal parent, role not name, optional point, private PDF/JPEG/PNG in `SURVEY_PHOTOS` under `field_evidence/`, SHA-256 + ETag verified, supersede only, audited download); `/parcels/{id}/gis-workspace`, `/status-history`, `/gis-export` (grant-only, audited; restriction flag only for `restriction:view`, "not enforced"; dispute unavailable until PR2-M5) |
+| E. Parcel status history | Done | `parcel_status_history` append-only; trigger `parcels_80_record_status`; back-fill one `BACKFILL_0016` row per parcel |
+| F. Boundary-correction proposals | Done | `boundary_correction_proposals` + events; geometry copied and hashed by the database from the registry-accepted, QA-approved resurvey; pinned current version and hash; states REQUESTED / UNDER_REVIEW / REJECTED / WITHDRAWN only; reviewer ≠ requester ≠ resurvey surveyor (service + 42501); no apply path anywhere |
+| G. Web QA and cadastral pages | Done | `/survey-qa`, `/survey-qa/surveys/[id]` (+ actions), `/officer/resurvey-cases` (+ create, `[id]`, actions), `/officer/boundary-proposals` (+ `[id]`, actions), `/officer/parcels/[id]/gis` (+ export), `/officer/field-evidence/[id]`; nav group "Cadastral quality"; `web-officer-e2e.ps1` now performs QA through the portal forms as `surveyor.wau` |
+| C-7 mobile QA feedback | **Not built** | See §B9 |
+
+## B3. Database changes
+
+Detail: `DATABASE.md` §PR2-M3 increment 2. No existing row is updated or deleted; one
+nullable column added (`survey_reviews.resurvey_case_id`); `application_id` relaxed
+under the one-parent CHECK; 8 new tables; trigger functions
+`sl_registration_decisions_qa_basis` replaced and `sl_parcel_geometry_versions_writer`
+added; audit resource types `RESURVEY_CASE`, `BOUNDARY_CORRECTION`, `FIELD_EVIDENCE`.
+Integrity checks 51 → 64 (`M3_RESURVEY_CHECKS`, 13). Downgrade refused.
+
+## B4. API and UI
+
+API: `API.md` §PR2-M3 increment 2. New capabilities `correction:request` (land_officer,
+district_admin baseline), `correction:review` (land_officer baseline), `gis:export`
+(grant-only; seeded for `registrar.wau`). No `correction:approve`, no apply route.
+UI: `ARCHITECTURE.md` §13. Real-browser screenshots (headless Edge, 1440 px and 600 px)
+of every new page and of outcome, error and refusal states are in
+`C:\sl-dlrbvp-m5-results\pr2m3-shots\` (`s1-*` before, `s2-*` and `s3-*` after the
+layout fixes in §B7).
+
+## B5. Live development-database upgrade (2026-10-29, `pr2m3b-deploy.ps1`)
+
+| Check | Before (0015) | After (0016) |
+|---|---|---|
+| Backup | `pr2m3b-backup\sl_dlrbvp-pre-0016-20261029T233102Z.dump`, 2,527,516 bytes, writers quiesced | — |
+| 34 tables fingerprinted (PR1 tables, surveys/points/photos/reviews, PR2-M1 membership tables, rights register, QA tables; `survey_reviews` without the new column) | — | 34/34 identical after migration; 33/34 after the identity seed (`membership_permission_grants` 54 → 55: the `gis:export` grant for `registrar.wau`) |
+| Survey states | ACCEPTED 280, ASSIGNED 95, CORRECTION_REQUESTED 17, IN_PROGRESS 69, QA_APPROVED 10, QA_IN_REVIEW 2, QA_RETURNED 2, REJECTED 21, SUBMITTED_FOR_REVIEW 122 | identical |
+| Parcels | PROVISIONAL 289, REGISTERED 167 | identical |
+| Status history | — | 456 back-fill rows, 456 matching the current status, 0 other rows |
+| New tables | — | all 0 rows |
+| QA report | — | 280 ACCEPTED: 45 QA-approved, 235 `PR1_PRE_QA`, 0 failing L-1..L-4 (0 legacy-approved); 7/7 |
+| Integrity check | 51/51 | 64/64 |
+| Ledger scan | 0 failing | 0 failing (registrations MATCH 167; certificates MATCH 59, REVOKED 29, SUPERSEDED 48; transfers MATCH 48) |
+| Audit events | 8,621 | 8,621 after migration; 8,622 after the identity seed |
+
+## B6. Test evidence
+
+All counts come from JUnit XML (`.m7-results/pr2m1-permodule.py`) and captured exit codes.
+
+**New tests (increment 2):**
+
+| Suite | Result |
+|---|---|
+| `tests/test_pr2m3b_unit.py` (catalogue, proposal / case / legacy hints, evidence staleness and input validation, labels, common helpers) | 23/23 |
+| `tests/db/test_pr2m3_resurvey.py` (legacy guard L-1..L-4 single and combined, SoD 42501, refusals, append-only, legacy registration basis; parent XOR; case and link guards, successor link, close rules, never registers; proposal sources, copied geometry, pinned version, no applied state, immutability, reviewer separation, events, close blocked; direct `parcels.geometry` update and direct `parcel_geometry_versions` insert refused; status history; evidence freezing, supersede-only, parent and file shape; seeded 0015 → 0016 upgrade; downgrade refused; invariants) | 27/27 |
+| `tests/integration/test_pr2m3_resurvey.py` (full lifecycle through the real API; requester withdrawal; WAR / citizen / surveyor / public refusals; export grant; capturer refusal and reason rules; legacy route refusal) | 6/6 |
+| `infrastructure/scripts/web-officer-e2e.ps1` §2a (QA through portal forms, CSRF, replay, capturer refused) | part of 119/119 |
+| `web_m1_access_checks.py` (3 new pages × 10 users, `surveyor.wau`, cadastral bypass section) | part of 441/441 |
+| `web_release_checks.py` (a11y of 8 new page kinds) | part of 73/73 |
+
+**Full suites on the final increment-2 code (round b2 / b1):**
+
+| Gate | Result | File |
+|---|---|---|
+| `ruff format --check` / `ruff check` | exit 0 / exit 0 (196 files) | `m3f-b2-ruff.out`, `pr2m3-vb1-ruff-*.out` |
+| Unit + DB (scratch DBs) | exit 0: 621 tests, 0 failed, 0 skipped (571 previous + 50 new) | `m3f-b2-permodule.txt` |
+| Integration (live stack: Keycloak, PostGIS, S3, Fabric) | exit 0: 578 tests, 0 failed, 19 skipped (the expected 18 phase-only Fabric outage scenarios + 1 wrong-audience test); previous 572 + 6 new | `pr2m3-vb1-int-permodule.txt` |
+| Web typecheck / lint / build / image | exit 0 each | `pr2m3-vb1-web-*.out` |
+| Web release checks | 73/73 (was 66) | `pr2m3-vb1-webchecks.out` |
+| Portal access checks | 441/441 (was 312) | `pr2m3-vb1-m1-access.out` |
+| Web auth e2e | 48/48 | `pr2m3-vb1-auth-e2e.out` |
+| Web officer e2e | 119/119 (was 104) | `pr2m3-vb1-officer-e2e.out` |
+| Health (with Fabric) | 48/48 | `pr2m3-vb1-health.out` |
+| Integrity / reconcile / ledger / QA report | 64/64 / 14/14 / 0 failing / 7/7 | `pr2m3-vb1-*.out` |
+| Secret audit / git-ignore audit | 53/53 / 41/41 | `pr2m3-vb1-*-audit.out` |
+
+The web layout fixes of §B7 were re-gated afterwards on the rebuilt web image
+(`m3wi-s2.log`, `m3wi-s3.log`: typecheck, lint, build, image exit 0; release checks 73/73,
+access checks 441/441, officer e2e 119/119; 16 pages screenshotted at 1440 and 600 px).
+The API image was not changed by those fixes.
+
+## B7. Defects found and fixed during increment 2
+
+1. Ruff S608 on three count queries and SIM102 in `resurvey.allowed_actions`.
+2. The increment-1 DB tests pinned the head revision literal and fingerprinted
+   `survey_reviews` with its full row text; they now expect `0016` and exclude the new
+   nullable column.
+3. Test-harness defects: a DB test re-enabled `SET CONSTRAINTS ALL IMMEDIATE` before a
+   deferred workflow-history check; a direct `parcel_geometry_versions` insert named a
+   non-existent column; the audit invariant was asserted as zero on rows written straight
+   to SQL (it now must flag exactly those rows); an integration helper read the case as
+   the surveyor.
+4. Web: two `exactOptionalPropertyTypes` errors; screenshots showed full 64-hex hashes and
+   subject ids overflowing the GIS and history tables at 1440 px and a crowded QA queue
+   at 600 px. Hashes and subjects are shortened (full value on hover) and the QA queue
+   uses four columns; "Parcel resurvey" was a wrong label for parcel VERIFICATION
+   surveys ("Parcel survey" now).
+
+## B8. Security invariants (increment 2)
+
+`SECURITY.md` §PR2-M3 increment 2. Proven: no route, state or capability applies a
+proposal; registered parcel status, geometry, hash and version count unchanged after
+case, acceptance, proposal, review and rejection (integration and DB); direct DB writes to
+`parcels.geometry` (55000) and `parcel_geometry_versions` (42501) refused; requester and
+resurvey surveyor cannot review (service 403, DB 42501); capturer cannot QA or legacy-QA;
+WAR officer refused WAU case, proposal and workspace (403 `outside_jurisdiction`, lists
+filtered); citizens, surveyors, no-role users refused (403), public 401; export only with
+`gis:export`, no owner or contact data; evidence files validated by magic bytes, stored
+privately, downloaded only through audited short-lived URLs.
+
+## B9. Limitations and not done
+
+- **Mobile QA feedback (C-7) is not built**, so PR2-M3 is not complete. The surveyor app
+  shows no QA return reason or resurvey context, and parcel-only RESURVEY assignments
+  were captured through the API in tests, not through the app.
+  `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` (no Android
+  SDK or macOS on this machine).
+- Proposals are never applied (PR2-M4 maker-checker, PR2-M10 `BOUNDARY_VERSIONED`); no
+  "return" state (note + withdraw).
+- Scope narrowings recorded in `PR2-SCOPE.md` §6 (2026-10-29 row) and
+  `PR2-LIMITATIONS.md` §5a: per-parcel GIS workspace only, no citizen correction route,
+  no separate `gis:map_view`, `gis:export` not grantable to national_admin.
+- Everything legal (authority, evidential weight, effect of a proposal or parcel state):
+  **LEGAL VALIDATION REQUIRED**.
+
+## B10. Decisions needed from the owner
+
+1. Accept ADR-0022 implementation log L-1 … L-8 (in particular L-1, the OI-9 resolution)
+   and the ADR-0029 PR2-M3 increment-2 audit slice.
+2. Accept the scope narrowings in `PR2-SCOPE.md` §6 (2026-10-29).
+3. Mobile QA feedback (C-7): build the shared React Native screens now (unverifiable on a
+   device here), or defer, which leaves PR2-M3 incomplete.
+4. Authorize a commit of increment 2.
+
+## B11. Changed files (uncommitted, relative to `14e4ebd`)
+
+New (API 19): migration `0016_pr2m3_resurvey_boundary.py`; routers `boundary_corrections.py`,
+`field_evidence.py`, `gis_workspace.py`, `m3_views.py`, `resurvey.py`; repositories
+`boundary.py`, `field_evidence.py`, `gis_workspace.py`, `resurvey.py`; schema `m3.py`;
+services `boundary_corrections.py`, `field_evidence.py`, `gis_workspace.py`,
+`m3_common.py`, `resurvey.py`; tests `test_pr2m3b_unit.py`, `db/test_pr2m3_resurvey.py`,
+`integration/test_pr2m3_resurvey.py`. New (web): `app/survey-qa/**` (layout, page,
+`surveys/[id]/page.tsx`, `surveys/[id]/actions/route.ts`),
+`app/officer/resurvey-cases/**` (page, `create/route.ts`, `[id]/page.tsx`,
+`[id]/actions/route.ts`), `app/officer/boundary-proposals/**` (page, `[id]/page.tsx`,
+`[id]/actions/route.ts`), `app/officer/parcels/[id]/gis/**` (page, `export/route.ts`),
+`app/officer/field-evidence/[id]/route.ts`, `components/cadastre/EvidenceForm.tsx`,
+`components/cadastre/EvidenceList.tsx`, `lib/cadastre/evidence.ts`, `outcomes.ts`,
+`types.ts`.
+
+Modified (35, from `git diff --stat`): API `routers/survey_qa.py`, `authz/guards.py`,
+`authz/resolver.py`, `db/identity_fixtures.py`, `db/schema.py`, `main.py`,
+`ops/integrity_check.py`, `ops/survey_qa_report.py`, `repositories/review.py`,
+`repositories/survey_qa.py`, `schemas/review.py`, `schemas/survey_qa.py`,
+`services/authorization.py`, `services/survey_qa.py`, `tests/db/test_pr2m3_survey_qa.py`;
+web `officer/parcels/[id]/page.tsx`, `BoundaryMap.tsx`, `ui.tsx`,
+`lib/auth/permissions.ts`, `lib/officer/outcomes.ts`; scripts `web-officer-e2e.ps1`,
+`web_m1_access_checks.py`, `web_release_checks.py`; docs `AGENTS.md`, `README.md`,
+`API.md`, `ARCHITECTURE.md`, ADR-0022, ADR-0029, `DATABASE.md`, `DEMO-GUIDE.md`,
+`PR2-LIMITATIONS.md`, `PR2-ROLE-PERMISSION-MATRIX.md`, `PR2-SCOPE.md`, `SECURITY.md`;
+plus this report.

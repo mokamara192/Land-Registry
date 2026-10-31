@@ -222,6 +222,8 @@ export default async function ParcelOwnershipPage({
   }
   const session = await requirePage('officerParcel', `/officer/parcels/${id}`);
   const mayOpenRights = mayOpen(session.capabilities, 'registerParcelRights');
+  // PR2-M3 GIS QA workspace (same parcel-read permissions as GET /parcels/{id}/gis-workspace).
+  const mayOpenGis = mayOpen(session.capabilities, 'parcelGis');
   const query = await searchParams;
   const [result, ledger, certificates, transfers] = await Promise.all([
     authenticatedFetch<ParcelOwnership>(`/api/v1/parcels/${id}/ownership`),
@@ -266,13 +268,25 @@ export default async function ParcelOwnershipPage({
           `Ledger ${parcel.ledgerStatus.replaceAll('_', ' ').toLowerCase()}`,
         ]}
         actions={
-          mayOpenRights ? (
-            <Link
-              className="button button--secondary"
-              href={`/register/parcels/${parcel.id}` as Route}
-            >
-              Rights register
-            </Link>
+          mayOpenRights || mayOpenGis ? (
+            <>
+              {mayOpenRights ? (
+                <Link
+                  className="button button--secondary"
+                  href={`/register/parcels/${parcel.id}` as Route}
+                >
+                  Rights register
+                </Link>
+              ) : null}
+              {mayOpenGis ? (
+                <Link
+                  className="button button--secondary"
+                  href={`/officer/parcels/${parcel.id}/gis` as Route}
+                >
+                  GIS workspace
+                </Link>
+              ) : null}
+            </>
           ) : undefined
         }
       />

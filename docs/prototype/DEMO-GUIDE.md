@@ -164,7 +164,7 @@ below; where no native app exists, show the API response the app would display.
 | 8–10  | Offline capture: GPS points, photo, notes              | mobile app (device: PENDING)                 | points time-stamped before upload; photo stored privately |
 | 11–12 | Reconnect and sync; a lost acknowledgement is replayed | outbox (API)                                 | `replayed: true`, no duplicate points or photo            |
 | 13    | PostGIS validates                                      | survey submit                                | `geometryValid`, `CLEAR`, area/perimeter in EPSG:32628    |
-| 13a   | PR2-M3: technical QA by another surveyor (SoD-2)       | API `/api/v1/survey-qa/…` as `surveyor.wau`  | `QA_APPROVED`; the capturer's own QA attempt is 403       |
+| 13a   | PR2-M3: technical QA by another surveyor (SoD-2)       | `/survey-qa/surveys/<id>` as `surveyor.wau`  | `QA_APPROVED`; the capturer's own QA attempt is 403       |
 | 14    | Officer reviews and accepts the survey                 | `/officer/surveys/<id>`                      | accepted (offered only after QA approval)                 |
 | 15–17 | Officer approves; parcel and initial ownership created | application page                             | parcel `REGISTERED`, one current 1/1 interest             |
 | 18–19 | Registration anchored; verifies                        | parcel page, _Verify against the ledger_     | 64-hex tx id; `MATCH`                                     |
@@ -238,8 +238,9 @@ Needs a migrated (`0009`) and seeded database and the rebuilt `web` image.
 2. Open `APP-2026-996001` (`UNDER_REVIEW`) and its survey. Show the PostGIS validation
    (authoritative), the measurement in EPSG:32628, the boundary map with its text legend
    (illustrative only) and the captured points. From PR2-M3 (migration `0015`) **Accept**
-   is offered only after technical QA: first run the QA as `surveyor.wau` through the API
-   (Demo PR2-M3 below: `start`, then `approve`), reload the page, then accept the survey.
+   is offered only after technical QA: first run the QA as `surveyor.wau` in the portal
+   (`/survey-qa`, **Start QA**, then **Approve QA**; Demo PR2-M3 below), reload the page,
+   then accept the survey.
 3. Back on the application, show that **Approve and register** is now offered (the
    server's `allowedActions`). Choose an interest type, noting **LEGAL VALIDATION
    REQUIRED**, and approve.
@@ -569,10 +570,10 @@ recorded restriction on the real ledger in `tests/integration/test_m9_fabric_tra
 
 PROTOTYPE, synthetic data. Who may QA or certify a survey and the QA tolerances: **LEGAL
 VALIDATION REQUIRED**. Needs migration `0015` and the identity seed (QA grants for
-`surveyor.wau`, `surveyor.war`). There are no QA web pages yet: drive the QA through the
-API with a token for `surveyor.wau` (password grant on the prototype-only
-`sl-dlrbvp-test-harness` client, as the integration tests do), and show the officer
-portal around it.
+`surveyor.wau`, `surveyor.war`). Increment 1 had no QA web pages, so the steps below use
+the API with a token for `surveyor.wau` (password grant on the prototype-only
+`sl-dlrbvp-test-harness` client, as the integration tests do); from increment 2 the
+portal pages at the end of this demo do the same.
 
 1. Take a submitted WAU survey (for example the survey of `APP-2026-996001`, or one
    captured by `musa.surveyor`). On `/officer/surveys/<id>` as `fatmata.officer`: status
@@ -594,6 +595,51 @@ portal around it.
 
 Automated equivalent: `tests/integration/test_pr2m3_survey_qa.py` and step `13a` of
 `tests/integration/test_m10_release_vertical.py`.
+
+From increment 2 the same QA runs in the portal: sign in as `surveyor.wau`, open
+**Survey QA** (`/survey-qa`), open the survey, **Start QA**, then **Approve QA** (the
+capturer `musa.surveyor` is refused the page; the forms appear only when the server
+lists them). `infrastructure/scripts/web-officer-e2e.ps1` drives exactly these forms.
+
+### Demo PR2-M3 (increment 2) — resurvey case, field evidence, boundary PROPOSAL (never applied)
+
+PROTOTYPE, synthetic data. Who may order, QA or accept a resurvey, request or review a
+boundary correction, and the legal effect of a proposal: **LEGAL VALIDATION REQUIRED**.
+Needs migration `0016` and the identity seed. The registered boundary never changes in
+this demo.
+
+1. As `fatmata.officer`, open a REGISTERED WAU parcel (`/officer/parcels/<id>`) and its
+   **GIS workspace**: authoritative boundary and SHA-256, boundary history (one version),
+   status history (back-filled `BACKFILL_0016` row or a trigger row), neighbours in your
+   jurisdiction, "Restriction recorded — not enforced by this prototype", "Dispute
+   information not available (planned for PR2-M5)". No export button (no grant).
+2. **Cadastral quality → Resurvey cases**: open a case for the parcel reference with a
+   reason. A second case for the same parcel is refused (`resurvey_case_exists`); a
+   PROVISIONAL parcel is refused.
+3. Assign the resurvey to `musa.surveyor` (subject id). The surveyor syncs points,
+   records field evidence (a marker photo; parties by role, never name) and submits
+   through the API (as `tests/integration/test_pr2m3_resurvey.py` does; the mobile app is
+   not validated for resurvey cases).
+4. On the case page **Accept** is not offered yet. As `surveyor.wau`, run QA in
+   `/survey-qa` (the QA page shows the case reference and the field evidence).
+5. Back on the case as `fatmata.officer`: **Accept the resurvey** (registry review; the
+   case becomes SURVEY_ACCEPTED). The parcel's status, boundary, hash and version count
+   are unchanged.
+6. **Propose a boundary correction** with a reason: the proposal page shows the
+   registered boundary (version 1, unchanged) and the proposed boundary (dotted purple,
+   "Proposed — not applied; the registered boundary is unchanged"), both hashes, areas
+   and the PR2-M4 / PR2-M10 dependency. There is no approve or apply form.
+7. As `fatmata.officer` (the requester) **Start review** is not offered. As
+   `registrar.wau`: start review, add a note, reject with a reason (or, as the requester,
+   withdraw). The proposal is final; the parcel is still unchanged.
+8. As `registrar.wau` (holds `gis:export`), the GIS workspace offers **Export GeoJSON
+   (audited)**: layers AUTHORITATIVE_PARCEL, BOUNDARY_HISTORY, NEIGHBOUR, BOUNDARY_PROPOSAL
+   with `applied: false`; no owner or contact data.
+9. As `officer.war`, the WAU case and proposal pages show HTTP 403 and no record data.
+10. Close the case with a reason.
+
+Automated equivalent: `tests/integration/test_pr2m3_resurvey.py`,
+`tests/db/test_pr2m3_resurvey.py`, `infrastructure/scripts/web_m1_access_checks.py`.
 
 ## 5. Closing points
 

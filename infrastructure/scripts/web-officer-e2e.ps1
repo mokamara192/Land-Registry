@@ -9,7 +9,9 @@
 
     Setup steps that are NOT under test here (a citizen submitting, a surveyor
     capturing) use the API directly with synthetic users through the prototype
-    test-harness client. Every OFFICER decision goes through the portal.
+    test-harness client. Every OFFICER decision goes through the portal, and so
+    does PR2-M3 technical QA (start + approve as the WAU QA surveyor, through the
+    /survey-qa portal forms; the capturing surveyor is refused).
 
     Verified:
       - the review queue renders and filters (seeded APP-2026-9960xx cases)
@@ -304,18 +306,6 @@ function Submit-Survey([string] $SurveyorToken, [string] $SurveyId, $Ring) {
     if ($submitted.Status -ne 200) { throw "survey submit failed ($($submitted.Status))" }
 }
 
-# PR2-M3: technical QA by a synthetic QA surveyor (not the capturing surveyor, SoD-2) before
-# the officer's registry review. Setup, not under test here; QA is not an officer decision.
-function Approve-SurveyQa([string] $QaToken, [string] $SurveyId) {
-    $detail = Api $QaToken 'GET' "/api/v1/survey-qa/surveys/$SurveyId"
-    if ($detail.Status -ne 200) { throw "QA detail failed ($($detail.Status))" }
-    $version = $detail.Data.captureVersion
-    $started = Api $QaToken 'POST' "/api/v1/survey-qa/surveys/$SurveyId/start" @{ expectedSurveyVersion = $version }
-    if ($started.Status -ne 200) { throw "QA start failed ($($started.Status))" }
-    $approved = Api $QaToken 'POST' "/api/v1/survey-qa/surveys/$SurveyId/approve" @{ expectedSurveyVersion = $version; certify = $false } @{ 'Idempotency-Key' = "web-e2e-qa-$([guid]::NewGuid())" }
-    if ($approved.Status -ne 200 -or $approved.Data.surveyStatus -ne 'QA_APPROVED') { throw "QA approve failed ($($approved.Status))" }
-}
-
 function Has-Jwt([string] $Html) { return ($Html -match 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}') }
 
 Write-Host ''
@@ -326,7 +316,6 @@ $citizenToken = Get-Token $CitizenUser
 $surveyorToken = Get-Token $SurveyorUser
 $officerToken = Get-Token $OfficerUser
 $surveyorSubject = (Api $surveyorToken 'GET' '/api/v1/me').Data.subject
-$qaToken = Get-Token $QaSurveyorUser
 
 # -----------------------------------------------------------------------------
 Write-Heading '1. Officer signs in and opens the review queue'
@@ -386,7 +375,49 @@ Submit-Survey $surveyorToken $surveyId (Get-ClearSquare $officerToken)
 # PR2-M3: before technical QA the portal must not offer registry acceptance.
 $preQa = Send $officer 'GET' "$WebBaseUrl/officer/surveys/$surveyId"
 Assert-Condition 'accept form is withheld until technical QA approves the survey' ($preQa.Status -eq 200 -and $null -eq (Get-FormFields $preQa.Body 'ACCEPT_SURVEY'))
-Approve-SurveyQa $qaToken $surveyId
+
+# PR2-M3: technical QA through the portal forms, as the WAU QA surveyor (never the capturer).
+# The API and the database enforce the QA grant, the jurisdiction and SoD-2; the portal
+# only renders the forms the server lists.
+Write-Heading '2a. Technical QA through the portal (QA surveyor)'
+$qaPortal = Login-Portal $QaSurveyorUser '/survey-qa'
+Assert-Condition 'QA surveyor portal login completes' ($null -ne $qaPortal)
+if ($null -eq $qaPortal) { throw 'QA surveyor portal login failed' }
+$qaQueue = Send $qaPortal 'GET' "$WebBaseUrl/survey-qa"
+Assert-Condition 'the QA queue renders for the QA surveyor' ($qaQueue.Status -eq 200 -and $qaQueue.Body -like '*Technical survey QA*') "status=$($qaQueue.Status)"
+$qaPath = "/survey-qa/surveys/$surveyId"
+$qaPage = Send $qaPortal 'GET' "$WebBaseUrl$qaPath"
+Assert-Condition 'the QA page renders the server QA checks' ($qaPage.Status -eq 200 -and $qaPage.Body -like '*QA checks (server-computed)*') "status=$($qaPage.Status)"
+Assert-Condition 'the QA page never offers registry acceptance' ($null -eq (Get-FormFields $qaPage.Body 'ACCEPT_SURVEY'))
+$startQa = Get-FormFields $qaPage.Body 'START_QA'
+Assert-Condition 'the start-QA form is offered for a submitted survey' ($null -ne $startQa)
+$crossSiteQa = Post-Form $qaPortal "$qaPath/actions" $startQa 'https://attacker.example'
+Assert-Condition 'a cross-site QA form post is refused' ($crossSiteQa.Status -eq 403) "status=$($crossSiteQa.Status)"
+$startedQa = Post-Form $qaPortal "$qaPath/actions" $startQa
+Assert-Condition 'technical QA starts through the portal' ((Get-Outcome $startedQa) -eq 'result=qa_started') (Get-Outcome $startedQa)
+$qaPage = Send $qaPortal 'GET' "$WebBaseUrl$qaPath"
+$approveQa = Get-FormFields $qaPage.Body 'APPROVE_QA'
+Assert-Condition 'the approve-QA form is offered during QA review' ($null -ne $approveQa)
+$approvedQa = Post-Form $qaPortal "$qaPath/actions" $approveQa
+Assert-Condition 'technical QA approval succeeds through the portal' ((Get-Outcome $approvedQa) -eq 'result=qa_approved') (Get-Outcome $approvedQa)
+$replayedQa = Post-Form $qaPortal "$qaPath/actions" $approveQa
+Assert-Condition 'replaying the QA approval form is an idempotent replay' ((Get-Outcome $replayedQa) -eq 'result=qa_approved') (Get-Outcome $replayedQa)
+$qaDone = Send $qaPortal 'GET' "$WebBaseUrl$qaPath"
+Assert-Condition 'the QA history shows the approval and no further QA form is offered' `
+($qaDone.Status -eq 200 -and $qaDone.Body -like '*QA history*' -and $null -eq (Get-FormFields $qaDone.Body 'APPROVE_QA') -and $null -eq (Get-FormFields $qaDone.Body 'START_QA'))
+Assert-Condition 'QA pages carry no access token' (-not (Has-Jwt $qaDone.Body))
+$qaOfficerQueue = Send $qaPortal 'GET' "$WebBaseUrl/officer/queue"
+Assert-Condition 'the QA surveyor is refused the officer review queue' `
+($qaOfficerQueue.Status -in 302, 303, 307 -and $qaOfficerQueue.Location -like '*not-authorised*') "status=$($qaOfficerQueue.Status)"
+$capturer = Login-Portal $SurveyorUser '/survey-qa'
+if ($null -ne $capturer) {
+    $capturerQa = Send $capturer 'GET' "$WebBaseUrl$qaPath"
+    Assert-Condition 'the capturing surveyor (no QA grant) is refused the QA page' `
+    ($capturerQa.Status -in 302, 303, 307 -and $capturerQa.Location -like '*not-authorised*') "status=$($capturerQa.Status)"
+    $forgedQa = Post-Form $capturer "$qaPath/actions" @{ action = 'APPROVE_QA'; expectedSurveyVersion = $approveQa['expectedSurveyVersion']; idempotencyKey = "web-$([guid]::NewGuid())" }
+    Assert-Condition 'the API refuses a forged QA approval by the capturing surveyor' ((Get-Outcome $forgedQa) -eq 'error=forbidden') (Get-Outcome $forgedQa)
+}
+else { Assert-Condition 'capturing surveyor portal login completes' $false }
 
 $surveyPath = "/officer/surveys/$surveyId"
 $surveyPage = Send $officer 'GET' "$WebBaseUrl$surveyPath"
@@ -717,7 +748,7 @@ catch {
     Assert-Condition 'the scenario ran to completion' $false ("stopped: " + $_.Exception.Message)
 }
 finally {
-    foreach ($s in @($officer, $district, $citizen)) {
+    foreach ($s in @($officer, $district, $citizen, $qaPortal, $capturer)) {
         if ($null -ne $s) { try { $null = Send $s 'GET' "$WebBaseUrl/api/auth/logout" } catch { } }
     }
 }

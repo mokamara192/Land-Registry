@@ -529,6 +529,10 @@ SURVEY_QA_CHECKS: tuple[tuple[str, str, str], ...] = (
                               AND q.survey_capture_version = s.capture_version)
            AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_classifications l
                             WHERE l.survey_id = s.id)
+           -- PR2-M3 (0016): a separate legacy QA approval of the current capture version.
+           AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_reviews g
+                            WHERE g.survey_id = s.id AND g.decision = 'APPROVED'
+                              AND g.survey_capture_version = s.capture_version)
         """,
     ),
     (
@@ -588,6 +592,8 @@ SURVEY_QA_CHECKS: tuple[tuple[str, str, str], ...] = (
                             WHERE q.survey_id = d.survey_id AND q.decision = 'APPROVED')
            AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_classifications l
                             WHERE l.survey_id = d.survey_id)
+           AND NOT EXISTS (SELECT 1 FROM survey_legacy_qa_reviews g
+                            WHERE g.survey_id = d.survey_id AND g.decision = 'APPROVED')
         """,
     ),
     (
@@ -601,7 +607,160 @@ SURVEY_QA_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-CHECKS = CHECKS + LAND_RIGHTS_CHECKS + SURVEY_QA_CHECKS
+#: PR2-M3 increment 2 (0016): legacy QA exceptions, resurvey cases, boundary PROPOSALS,
+#: field evidence and parcel status history (ADR-0022 C-2, C-4, C-5, OI-9; AC2-41).
+M3_RESURVEY_CHECKS: tuple[tuple[str, str, str], ...] = (
+    (
+        "legacy_qa_review_on_qualifying_survey",
+        "No legacy QA review exists for a survey that is PR1_PRE_QA or was QA-approved.",
+        """
+        SELECT g.id::text AS ref FROM survey_legacy_qa_reviews g
+         WHERE EXISTS (SELECT 1 FROM survey_legacy_qa_classifications l
+                        WHERE l.survey_id = g.survey_id)
+            OR EXISTS (SELECT 1 FROM survey_qa_reviews q
+                        WHERE q.survey_id = g.survey_id AND q.decision = 'APPROVED'
+                          AND q.survey_capture_version = g.survey_capture_version)
+        """,
+    ),
+    (
+        "legacy_qa_review_by_assigned_surveyor",
+        "No legacy QA review was made by the survey's assigned surveyor (SoD-2).",
+        """
+        SELECT g.id::text AS ref FROM survey_legacy_qa_reviews g
+          JOIN surveys s ON s.id = g.survey_id
+         WHERE g.reviewed_by_subject = s.assigned_surveyor_subject
+        """,
+    ),
+    (
+        "survey_review_parent_mismatch",
+        "Every survey review has exactly one parent, and it is the survey's own application "
+        "or resurvey case.",
+        """
+        SELECT r.id::text AS ref FROM survey_reviews r
+          JOIN surveys s ON s.id = r.survey_id
+         WHERE num_nonnulls(r.application_id, r.resurvey_case_id) <> 1
+            OR (r.application_id IS NOT NULL
+                AND r.application_id IS DISTINCT FROM s.registration_application_id)
+            OR (r.resurvey_case_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM resurvey_case_surveys l
+                     WHERE l.survey_id = r.survey_id AND l.resurvey_case_id = r.resurvey_case_id))
+        """,
+    ),
+    (
+        "resurvey_survey_shape",
+        "Every resurvey-case survey is a parcel-only RESURVEY of the case parcel.",
+        """
+        SELECT s.id::text AS ref FROM resurvey_case_surveys l
+          JOIN surveys s ON s.id = l.survey_id
+          JOIN resurvey_cases c ON c.id = l.resurvey_case_id
+         WHERE s.survey_purpose <> 'RESURVEY' OR s.registration_application_id IS NOT NULL
+            OR s.parcel_id IS DISTINCT FROM c.parcel_id
+        """,
+    ),
+    (
+        "resurvey_registered_a_parcel",
+        "No registration decision relies on a resurvey-case survey.",
+        """
+        SELECT d.id::text AS ref FROM registration_decisions d
+          JOIN resurvey_case_surveys l ON l.survey_id = d.survey_id
+        """,
+    ),
+    (
+        "accepted_resurvey_without_qa",
+        "Every case-accepted resurvey has an APPROVED QA review of the accepted capture.",
+        """
+        SELECT c.case_ref AS ref FROM resurvey_cases c
+          JOIN survey_reviews r ON r.id = c.accepted_survey_review_id
+         WHERE NOT EXISTS (SELECT 1 FROM survey_qa_reviews q
+                            WHERE q.survey_id = r.survey_id AND q.decision = 'APPROVED'
+                              AND q.survey_capture_version = r.survey_capture_version)
+        """,
+    ),
+    (
+        "boundary_proposal_changed_registered_geometry",
+        "No boundary proposal changed its parcel: the live geometry still hashes to the "
+        "version the proposal names, and the parcel is REGISTERED (ADR-0022 C-2).",
+        """
+        SELECT b.proposal_ref AS ref FROM boundary_correction_proposals b
+          JOIN parcels p ON p.id = b.parcel_id
+         WHERE p.status <> 'REGISTERED'
+            OR encode(sha256(ST_AsEWKB(p.geometry, 'NDR')), 'hex') <> b.current_geometry_sha256
+        """,
+    ),
+    (
+        "boundary_proposal_hash_mismatch",
+        "Every proposal's stored hash equals the hash of its proposed geometry.",
+        """
+        SELECT b.proposal_ref AS ref FROM boundary_correction_proposals b
+         WHERE encode(sha256(ST_AsEWKB(b.proposed_geometry, 'NDR')), 'hex')
+               <> b.proposed_geometry_sha256
+        """,
+    ),
+    (
+        "boundary_proposal_reviewed_by_requester",
+        "No proposal was reviewed or rejected by its requester or the resurvey surveyor.",
+        """
+        SELECT b.proposal_ref AS ref FROM boundary_correction_proposals b
+          JOIN surveys s ON s.id = b.source_survey_id
+         WHERE b.review_started_by_subject IN (b.requested_by_subject, s.assigned_surveyor_subject)
+            OR b.decided_by_subject IN (b.requested_by_subject, s.assigned_surveyor_subject)
+        """,
+    ),
+    (
+        "registered_geometry_version_after_m3_cutover",
+        "No geometry version was added to an already-registered parcel after the PR2-M3 "
+        "cut-over (AC2-41).",
+        """
+        SELECT p.parcel_ref || ' v' || v.version_no AS ref FROM parcel_geometry_versions v
+          JOIN parcels p ON p.id = v.parcel_id
+          CROSS JOIN survey_qa_gate_cutovers c
+         WHERE p.registered_at IS NOT NULL AND v.recorded_at >= c.cutover_at
+           AND v.recorded_at > p.registered_at
+        """,
+    ),
+    (
+        "parcel_status_history_inconsistent",
+        "Every parcel has status history and its latest entry equals the current status.",
+        """
+        SELECT p.parcel_ref AS ref FROM parcels p
+          LEFT JOIN LATERAL (SELECT h.to_status FROM parcel_status_history h
+                              WHERE h.parcel_id = p.id
+                              ORDER BY h.recorded_at DESC, h.id DESC LIMIT 1) h ON true
+         WHERE h.to_status IS DISTINCT FROM p.status
+        """,
+    ),
+    (
+        "survey_evidence_after_submission",
+        "No survey evidence was recorded for a capture version later than the survey's.",
+        """
+        SELECT e.id::text AS ref FROM field_evidence_records e
+          JOIN surveys s ON s.id = e.survey_id
+         WHERE e.survey_capture_version > s.capture_version
+        """,
+    ),
+    (
+        "m3_record_without_audit",
+        "Every resurvey case, boundary proposal and evidence item has its creation audit event.",
+        """
+        SELECT c.case_ref AS ref FROM resurvey_cases c
+         WHERE NOT EXISTS (SELECT 1 FROM audit_events e
+                            WHERE e.resource_id = c.id AND e.outcome = 'SUCCESS'
+                              AND e.action = 'RESURVEY_CASE_CREATED')
+        UNION ALL
+        SELECT b.proposal_ref AS ref FROM boundary_correction_proposals b
+         WHERE NOT EXISTS (SELECT 1 FROM audit_events e
+                            WHERE e.resource_id = b.id AND e.outcome = 'SUCCESS'
+                              AND e.action = 'BOUNDARY_PROPOSAL_REQUESTED')
+        UNION ALL
+        SELECT f.id::text AS ref FROM field_evidence_records f
+         WHERE NOT EXISTS (SELECT 1 FROM audit_events e
+                            WHERE e.resource_id = f.id AND e.outcome = 'SUCCESS'
+                              AND e.action = 'FIELD_EVIDENCE_RECORDED')
+        """,
+    ),
+)
+
+CHECKS = CHECKS + LAND_RIGHTS_CHECKS + SURVEY_QA_CHECKS + M3_RESURVEY_CHECKS
 
 #: Counts reported for context (not checks).
 SUMMARY_QUERIES: dict[str, str] = {
@@ -630,6 +789,11 @@ SUMMARY_QUERIES: dict[str, str] = {
     "restrictions_recorded": "SELECT count(*) FROM restriction_details",
     "survey_qa_reviews": "SELECT count(*) FROM survey_qa_reviews",
     "surveys_pr1_pre_qa": "SELECT count(*) FROM survey_legacy_qa_classifications",
+    "survey_legacy_qa_reviews": "SELECT count(*) FROM survey_legacy_qa_reviews",
+    "resurvey_cases": "SELECT count(*) FROM resurvey_cases",
+    "boundary_proposals": "SELECT count(*) FROM boundary_correction_proposals",
+    "field_evidence_records": "SELECT count(*) FROM field_evidence_records",
+    "parcel_status_history_rows": "SELECT count(*) FROM parcel_status_history",
 }
 
 

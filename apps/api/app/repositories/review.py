@@ -129,7 +129,9 @@ class ReviewSurveyRow:
 class SurveyReviewRow:
     id: UUID
     survey_id: UUID
-    application_id: UUID
+    #: Exactly one parent (PR2-M3 `survey_reviews_one_parent`): an application, or a
+    #: resurvey case (`resurvey_case_id`).
+    application_id: UUID | None
     decision: str
     survey_capture_version: int
     survey_revision: int
@@ -145,6 +147,7 @@ class SurveyReviewRow:
     decided_at: datetime
     idempotency_key: str
     request_sha256: str
+    resurvey_case_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -663,9 +666,17 @@ _REVIEW_SELECT = """
     SELECT id, survey_id, application_id, decision, survey_capture_version, survey_revision,
            ST_AsGeoJSON(accepted_geometry, 9) AS accepted_geometry, area_sqm, perimeter_m,
            measurement_srid, validation_report, reason, internal_note, successor_survey_id,
-           decided_by_subject, decided_at, idempotency_key, request_sha256
+           decided_by_subject, decided_at, idempotency_key, request_sha256, resurvey_case_id
       FROM survey_reviews
 """
+
+
+#: Shared with the PR2-M3 resurvey repository (same columns, case-parented rows).
+REVIEW_SELECT = _REVIEW_SELECT
+
+
+def survey_review_row(r: Any) -> SurveyReviewRow:
+    return _survey_review(r)
 
 
 def _survey_review(r: Any) -> SurveyReviewRow:
@@ -688,6 +699,7 @@ def _survey_review(r: Any) -> SurveyReviewRow:
         decided_at=r.decided_at,
         idempotency_key=r.idempotency_key,
         request_sha256=r.request_sha256,
+        resurvey_case_id=r.resurvey_case_id,
     )
 
 

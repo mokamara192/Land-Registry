@@ -63,6 +63,9 @@ KIND_BY_RESOURCE_TYPE: dict[str, ResourceKind] = {
     "PARCEL_CLASSIFICATION": ResourceKind.PARCEL,
     # PR2-M3: survey QA routes address the survey by its id.
     "SURVEY_QA": ResourceKind.SURVEY,
+    "RESURVEY_CASE": ResourceKind.RESURVEY_CASE,
+    "BOUNDARY_CORRECTION": ResourceKind.BOUNDARY_CORRECTION,
+    "FIELD_EVIDENCE": ResourceKind.FIELD_EVIDENCE,
 }
 
 

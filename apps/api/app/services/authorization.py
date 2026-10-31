@@ -137,6 +137,17 @@ class Capability(StrEnum):
     #: Mark an approved QA review as certified/attested.
     SURVEY_CERTIFY = "survey:certify"
 
+    # PR2-M3 boundary-correction proposals (matrix §3.5 kind BOUNDARY, ADR-0022 C-2/C-3) and
+    # controlled GIS export (matrix §3.3). There is deliberately no `correction:approve` or
+    # `parcel:boundary_correct`: applying a correction needs PR2-M4 maker-checker and the
+    # PR2-M10 BOUNDARY_VERSIONED ledger event, so no executing route exists.
+    #: Create (and withdraw) a boundary-correction PROPOSAL from an accepted resurvey.
+    CORRECTION_REQUEST = "correction:request"
+    #: Review a boundary-correction proposal: start review, add notes, reject.
+    CORRECTION_REVIEW = "correction:review"
+    #: Controlled, audited GeoJSON export of a parcel workspace. Grant-only.
+    GIS_EXPORT = "gis:export"
+
 
 C = Capability
 
@@ -195,6 +206,9 @@ _LAND_OFFICER = frozenset(
         C.GROUP_MANAGE,
         C.RIGHT_VIEW,
         C.RESTRICTION_VIEW,
+        # PR2-M3 boundary-correction proposals (B·J; never applied in M3)
+        C.CORRECTION_REQUEST,
+        C.CORRECTION_REVIEW,
     }
 )
 #: Final approval powers are grants (matrix §3.2, §3.5): only some officers hold them.
@@ -209,6 +223,8 @@ _LAND_OFFICER_GRANTABLE = frozenset(
         C.RIGHT_REGISTER,
         C.RIGHT_END,
         C.RESTRICTION_APPLY,
+        # PR2-M3 controlled GIS export (G·J)
+        C.GIS_EXPORT,
     }
 )
 _DISTRICT_ADMIN = frozenset(
@@ -233,8 +249,12 @@ _DISTRICT_ADMIN = frozenset(
         C.GROUP_MANAGE,
         C.RIGHT_VIEW,
         C.RESTRICTION_VIEW,
+        # PR2-M3: request a boundary-correction proposal (B·J); review is the registry's
+        C.CORRECTION_REQUEST,
     }
 )
+#: PR2-M3 controlled GIS export for district officers (G·J).
+_DISTRICT_ADMIN_GRANTABLE = frozenset({C.GIS_EXPORT})
 _LEGAL_FINANCE_COMPLIANCE = frozenset({C.CERTIFICATE_VERIFY, C.ORGANIZATION_VIEW})
 _LEGAL_FINANCE_COMPLIANCE_GRANTABLE = frozenset(
     {
@@ -297,7 +317,7 @@ ROLE_GRANTABLE: dict[str, frozenset[Capability]] = {
     "citizen": frozenset(),
     "surveyor": _SURVEYOR_GRANTABLE,
     "land_officer": _LAND_OFFICER_GRANTABLE,
-    "district_admin": frozenset(),
+    "district_admin": _DISTRICT_ADMIN_GRANTABLE,
     "legal_finance_compliance": _LEGAL_FINANCE_COMPLIANCE_GRANTABLE,
     "national_admin": frozenset(),
 }

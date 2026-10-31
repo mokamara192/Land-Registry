@@ -357,3 +357,21 @@ Nothing in this ADR is legal authorization or a claim of legal compliance.
 - The officer GIS workspace reads authoritative boundary history from
   `parcel_geometry_versions`. It shows proposals separately and labels them as proposals.
 - Decision D-04 confirms Option A.
+
+## Implementation decision log (additive; the accepted text above is unchanged)
+
+Recorded 2026-10-29 at PR2-M3 increment 2 (migration `0016_pr2m3_resurvey_boundary`,
+implemented, uncommitted, **awaiting the owner's acceptance of these entries**). The
+owner's PR2-M3 master execution instruction of 2026-10-29 asked for each item; none of
+them widens C-1 … C-8.
+
+| # | Entry | Relates to |
+|---|---|---|
+| L-1 | **OI-9 resolution (proposed):** a first-class parcel-only `resurvey_cases` record for a REGISTERED parcel. Its surveys are linked through the append-only `resurvey_case_surveys` table (no column added to `surveys`); `survey_reviews` gains a nullable `resurvey_case_id`, `application_id` becomes nullable, and CHECK `survey_reviews_one_parent` plus a parent guard require exactly one valid parent. No application is fabricated; a case survey is never a registration basis. OI-9 stays formally Open until the owner accepts this entry | OI-9, C-2 |
+| L-2 | **Legacy QA route (C-4):** an ACCEPTED survey failing L-1..L-4 gets a separate append-only `survey_legacy_qa_reviews` decision (APPROVED / NOT_APPROVED) of its current capture version, by a reviewer ≠ `surveys.assigned_surveyor_subject` (service and database). The survey row and its `survey_reviews` history are never changed and nothing is backdated. An APPROVED legacy review is a registration QA basis | C-4, OI-5 |
+| L-3 | **Proposal states:** `REQUESTED`, `UNDER_REVIEW`, `REJECTED`, `WITHDRAWN` (the accepted W-07 vocabulary). There is no approved or applied value, no `correction:approve` capability and no apply route. "Return to requester" is not a W-07 state: it is a review note followed by withdrawal | C-2, C-3 |
+| L-4 | **Proposal source and geometry:** the database copies `ST_Multi(accepted_geometry)` from the case's registry-ACCEPTED resurvey review, requires an APPROVED QA review of that capture version, hashes it (SHA-256/EWKB-NDR/SRID4326) and pins the latest `parcel_geometry_versions` row and its hash. The table is `boundary_correction_proposals` (the planned name `boundary_corrections` is kept free for the PR2-M4/M10 apply step) | C-2, C-8 |
+| L-5 | **AC2-41 hardening:** `parcel_geometry_versions` accepts rows only from the parcel trigger (`pg_trigger_depth() < 2` is refused, SQLSTATE 42501) | C-5, C-8 |
+| L-6 | **C-5 status history:** append-only `parcel_status_history`, written by the parcel trigger, with one back-fill row per parcel (`BACKFILL_0016`; earlier transitions are not invented) | C-5 |
+| L-7 | **Field-evidence storage:** files reuse the existing private field-survey evidence bucket `SURVEY_PHOTOS` under the key prefix `field_evidence/` (ADR-0012 unchanged; a new bucket was rejected because it changes the locked three-bucket configuration) | C-7 (evidence part) |
+| L-8 | **Not built in increment 2:** mobile QA feedback (C-7). PR2-M3 is therefore not complete | C-7 |

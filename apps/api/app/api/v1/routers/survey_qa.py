@@ -15,13 +15,19 @@ from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routers.gis import _report
+from app.api.v1.routers.m3_views import evidence_view, legacy_view
 from app.authz.guards import permission_guard
 from app.core.config import Settings, get_settings
 from app.core.security import Principal
 from app.db.session import get_session
+from app.repositories import survey_qa as qa_repo
 from app.repositories.survey_qa import QaReviewRow
 from app.schemas.survey_qa import (
     ApproveQaRequest,
+    LegacyExceptionListResponse,
+    LegacyExceptionResponse,
+    LegacyQaDecisionResponse,
+    LegacyQaReviewRequest,
     QaCheckResponse,
     QaDecisionResponse,
     QaDetailResponse,
@@ -54,6 +60,9 @@ QaApprover = Annotated[Principal, Depends(permission_guard("SURVEY_QA_APPROVED",
 QaReturner = Annotated[
     Principal,
     Depends(permission_guard("SURVEY_QA_RETURNED", "SURVEY_QA", Capability.SURVEY_QA_RETURN)),
+]
+LegacyReviewer = Annotated[
+    Principal, Depends(permission_guard("SURVEY_QA_LEGACY_REVIEWED", "SURVEY_QA", QA))
 ]
 
 _RESPONSES: dict[int | str, dict[str, str]] = {
@@ -175,9 +184,103 @@ async def qa_detail(
             toleranceM=float(d.tolerance_m),
         ),
         qaBasis=d.qa_basis,  # type: ignore[arg-type]
-        qaBasisLabel=survey_qa.PR1_PRE_QA_LABEL if d.qa_basis == "PR1_PRE_QA" else None,
+        qaBasisLabel=_basis_label(d.qa_basis),
         reviews=[_review(r) for r in d.reviews],
+        failedLegacyCriteria=list(d.failed_criteria),
+        legacyReviews=[legacy_view(r) for r in d.legacy_reviews],
+        resurveyCaseId=d.resurvey_case[0] if d.resurvey_case else None,
+        resurveyCaseRef=d.resurvey_case[1] if d.resurvey_case else None,
+        fieldEvidence=[evidence_view(e) for e in d.field_evidence],
         allowedActions=survey_qa.allowed_actions(principal, d),
+    )
+
+
+def _basis_label(basis: str | None) -> str | None:
+    if basis == "PR1_PRE_QA":
+        return survey_qa.PR1_PRE_QA_LABEL
+    if basis == "LEGACY_QA_APPROVED":
+        return survey_qa.LEGACY_QA_LABEL
+    return None
+
+
+@router.get(
+    "/legacy-exceptions",
+    response_model=LegacyExceptionListResponse,
+    summary="ACCEPTED surveys failing L-1..L-4 (no PR1_PRE_QA) inside your QA jurisdiction",
+    responses=_RESPONSES,
+)
+async def legacy_exceptions(
+    principal: QueueReader,
+    session: SessionDependency,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(alias="pageSize", ge=1, le=100)] = 25,
+) -> LegacyExceptionListResponse:
+    rows, total = await survey_qa.legacy_exceptions(
+        session, principal, page=page, page_size=page_size
+    )
+    return LegacyExceptionListResponse(
+        items=[
+            LegacyExceptionResponse(
+                surveyId=r.survey_id,
+                revision=r.revision,
+                captureVersion=r.capture_version,
+                ownAssignment=r.assigned_surveyor_subject == principal.subject,
+                applicationId=r.application_id,
+                applicationReference=r.application_reference,
+                applicationStatus=r.application_status,
+                districtCode=r.district_code,
+                failedCriteria=r.failed_criteria,
+                registered=r.registered,
+                legacyDecision=r.legacy_decision,
+                handling=(
+                    "Registered: listed for review only; its parcel, geometry and anchor are "
+                    "untouched."
+                    if r.registered
+                    else "Unregistered: registration is refused until a legacy QA approval of "
+                    "the current capture version exists."
+                ),
+            )
+            for r in rows
+        ],
+        page=page,
+        pageSize=page_size,
+        total=total,
+    )
+
+
+@router.post(
+    "/surveys/{survey_id}/legacy-review",
+    response_model=LegacyQaDecisionResponse,
+    summary="Separate append-only QA of an ACCEPTED survey failing L-1..L-4",
+    responses=_RESPONSES,
+)
+async def legacy_review(
+    survey_id: UUID,
+    body: LegacyQaReviewRequest,
+    principal: LegacyReviewer,
+    session: SessionDependency,
+    settings: SettingsDependency,
+    idempotency_key: IdempotencyKey = None,
+) -> LegacyQaDecisionResponse:
+    result = await survey_qa.legacy_decide(
+        session,
+        settings,
+        principal,
+        survey_id,
+        decision=body.decision,
+        expected_version=body.expected_survey_version,
+        reason=body.reason,
+        comment=body.comment,
+        key=idempotency_key or "",
+    )
+    async with session.begin():
+        basis = await qa_repo.qa_basis(session, survey_id)
+    return LegacyQaDecisionResponse(
+        surveyId=result.survey.id,
+        surveyStatus=result.survey.status,
+        qaBasis=basis,
+        review=legacy_view(result.review),
+        replayed=result.replayed,
     )
 
 

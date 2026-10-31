@@ -287,9 +287,12 @@ class SurveyReviewDetailResponse(_Response):
     nearby_parcels: list[NearbyParcelResponse] = Field(alias="nearbyParcels")
     application: SurveyApplicationRefResponse
     review: SurveyReviewRecordResponse | None = None
-    #: PR2-M3: "QA_APPROVED", "PR1_PRE_QA" (Accepted under PR1, pre-QA; never a QA
-    #: approval) or null; and the technical QA history of this survey.
-    qa_basis: Literal["QA_APPROVED", "PR1_PRE_QA"] | None = Field(default=None, alias="qaBasis")
+    #: PR2-M3: "QA_APPROVED", "LEGACY_QA_APPROVED" (a later QA approval of a pre-gate
+    #: acceptance that failed L-1..L-4), "PR1_PRE_QA" (Accepted under PR1, pre-QA; never a
+    #: QA approval) or null; and the technical QA history of this survey.
+    qa_basis: Literal["QA_APPROVED", "LEGACY_QA_APPROVED", "PR1_PRE_QA"] | None = Field(
+        default=None, alias="qaBasis"
+    )
     qa_reviews: list[SurveyQaSummaryResponse] = Field(default_factory=list, alias="qaReviews")
     allowed_actions: list[str] = Field(alias="allowedActions")
     notice: str = (

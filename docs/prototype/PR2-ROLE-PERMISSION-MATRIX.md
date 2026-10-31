@@ -5,8 +5,9 @@
 catalogue, the jurisdiction model and the identity/administration/compliance-read
 permissions (§7 records exactly what is implemented). Permissions of later workflows are
 catalogued and gain routes in their milestones. PR2-M1 (baseline `d565d42`) and PR2-M2
-(baseline `604aed5`, §8) are complete; §9 records the approved but **not authorized**
-PR2-M3 design.
+(baseline `604aed5`, §8) are complete; §9 records the PR2-M3 design (authorized
+2026-10-28), increment 1 as committed (`14e4ebd`, §9a) and increment 2 as implemented
+(§9a-2, uncommitted).
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §4–§12, §43.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §4–§5.
 
@@ -337,10 +338,28 @@ approved design for the whole milestone, and rows not covered by §9a are not bu
 | SoD-2 / SoD-3 | Refused when the reviewer is `surveys.assigned_surveyor_subject` (service and `survey_qa_reviews` insert guard, SQLSTATE 42501) or the applicant (service). QA approval is not maker-checker |
 | `survey:review` (registry review, LO) | ACCEPT only from `QA_APPROVED` with an APPROVED QA review of the current capture version; reject and request-correction also from `QA_APPROVED`. Registration needs a QA approval or `PR1_PRE_QA` (service and trigger) |
 | Parcel status | The parcel guard refuses every stored-status change away from REGISTERED (C-5) |
-| Correction proposals, `gis:map_view`, overlays, `gis:export` | Not built in increment 1 |
+| Correction proposals, `gis:map_view`, overlays, `gis:export` | Not built in increment 1 (built in increment 2, §9a-2) |
 
 Tests: `tests/test_pr2m3_unit.py`, `tests/db/test_pr2m3_survey_qa.py`,
 `tests/integration/test_pr2m3_survey_qa.py`.
+
+### 9a-2. As implemented in PR2-M3 increment 2 (implemented, uncommitted, awaiting approval)
+
+| Permission or rule | Implemented holders and behaviour |
+|---|---|
+| `survey:qa_review` (legacy route) | The same surveyor grant decides the legacy QA review of an ACCEPTED survey failing L-1..L-4 (APPROVED / NOT_APPROVED); SoD-2/SoD-3 as for QA, also enforced by the database. No certification on this route |
+| `survey:assign` | Opens, assigns and closes parcel-only resurvey cases for REGISTERED parcels in scope (LO, DCO baseline) |
+| `survey:review` | Registry review of a case survey (parent = case); never by its surveyor; ACCEPT only after QA approval |
+| `correction:request` | **Baseline for land_officer and district_admin** (not for citizens in PR2-M3: the matrix's citizen B·R row has no route yet). Creates a proposal from the case's accepted, QA-approved resurvey; withdraws own proposal; adds notes and evidence |
+| `correction:review` | Baseline for land_officer. Starts review, adds notes, rejects; never the requester or the resurvey surveyor (service + database) |
+| `correction:approve`, `parcel:boundary_correct` | **Not in the catalogue**; no route. Applying needs PR2-M4 and PR2-M10 |
+| `gis:map_view` | **Not added as a separate capability**: the GIS workspace uses the PR1 parcel-read set (`parcel:register`, `survey:review`, `district:map_view`, `record:view_national`) in scope, with boundary history, status history and neighbours filtered in SQL |
+| RESTRICTED / DISPUTED overlays | As approved (§9b): restriction only with `restriction:view` and labelled "not enforced"; dispute always unavailable |
+| `gis:export` | Grant-only for land_officer and district_admin (seeded only for `registrar.wau`). **Not grantable to national_admin** in PR2-M3 (the matrix shows G·N; national_admin has no grantable set, so this is deferred) |
+| Field evidence | Survey evidence: the assigned surveyor (`survey:capture`) while the survey is open; case evidence: `survey:assign` or `correction:request`; proposal evidence: `correction:request` or `correction:review`; download: QA readers (survey) or case readers, audited |
+
+Tests: `tests/test_pr2m3b_unit.py`, `tests/db/test_pr2m3_resurvey.py`,
+`tests/integration/test_pr2m3_resurvey.py`, `infrastructure/scripts/web_m1_access_checks.py`.
 
 ### 9b. Approved design for the milestone
 

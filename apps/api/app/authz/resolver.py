@@ -29,6 +29,11 @@ class ResourceKind(StrEnum):
     LANDHOLDING_GROUP = "landholding_group"
     #: PR2-M2: a right (or restriction) is where its parcel is.
     LAND_RIGHT = "land_right"
+    #: PR2-M3: a resurvey case and a boundary-correction proposal are where their parcel is.
+    RESURVEY_CASE = "resurvey_case"
+    BOUNDARY_CORRECTION = "boundary_correction"
+    #: PR2-M3: field evidence is where its parent (survey, case or proposal) is.
+    FIELD_EVIDENCE = "field_evidence"
 
 
 _SQL: dict[ResourceKind, str] = {
@@ -84,6 +89,33 @@ _SQL: dict[ResourceKind, str] = {
           JOIN parcels p ON p.id = r.parcel_id
           LEFT JOIN communities c ON c.id = p.community_id
          WHERE r.id = CAST(:id AS uuid)
+    """,
+    ResourceKind.RESURVEY_CASE: """
+        SELECT p.district_id, p.community_id, c.administrative_area_id
+          FROM resurvey_cases rc
+          JOIN parcels p ON p.id = rc.parcel_id
+          LEFT JOIN communities c ON c.id = p.community_id
+         WHERE rc.id = CAST(:id AS uuid)
+    """,
+    ResourceKind.BOUNDARY_CORRECTION: """
+        SELECT p.district_id, p.community_id, c.administrative_area_id
+          FROM boundary_correction_proposals b
+          JOIN parcels p ON p.id = b.parcel_id
+          LEFT JOIN communities c ON c.id = p.community_id
+         WHERE b.id = CAST(:id AS uuid)
+    """,
+    ResourceKind.FIELD_EVIDENCE: """
+        SELECT COALESCE(a.district_id, p.district_id) AS district_id,
+               COALESCE(a.community_id, p.community_id) AS community_id,
+               c.administrative_area_id
+          FROM field_evidence_records e
+          LEFT JOIN surveys s ON s.id = e.survey_id
+          LEFT JOIN resurvey_cases rc ON rc.id = e.resurvey_case_id
+          LEFT JOIN boundary_correction_proposals b ON b.id = e.boundary_correction_id
+          LEFT JOIN registration_applications a ON a.id = s.registration_application_id
+          LEFT JOIN parcels p ON p.id = COALESCE(s.parcel_id, rc.parcel_id, b.parcel_id)
+          LEFT JOIN communities c ON c.id = COALESCE(a.community_id, p.community_id)
+         WHERE e.id = CAST(:id AS uuid)
     """,
 }
 

@@ -8,4 +8,4 @@ the two cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_REVISION = "0015_pr2m3_survey_qa"
+EXPECTED_SCHEMA_REVISION = "0016_pr2m3_resurvey_boundary"

@@ -62,6 +62,11 @@ UNCHANGED_TABLES = (
     "land_rights",
 )
 
+#: Row text for tables that a later migration widens. Migration 0016 adds the nullable
+#: survey_reviews.resurvey_case_id column; excluding it keeps the comparison on the
+#: values that existed before the upgrade.
+ROW_TEXT = {"survey_reviews": "(to_jsonb(x) - 'resurvey_case_id')::text"}
+
 
 async def scalar(conn: AsyncConnection, sql: str, params: dict[str, Any] | None = None) -> Any:
     return (await conn.execute(text(sql), params or {})).scalar()
@@ -94,7 +99,8 @@ async def check_counts(conn: AsyncConnection) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 class TestCleanInstall:
     async def test_head_cutover_and_tables(self, conn: AsyncConnection) -> None:
-        assert EXPECTED_SCHEMA_REVISION == "0015_pr2m3_survey_qa"
+        # Head is 0016 (PR2-M3 increment 2); the 0015 cutover row is still exactly one.
+        assert EXPECTED_SCHEMA_REVISION == "0016_pr2m3_resurvey_boundary"
         assert len(EXPECTED_SCHEMA_REVISION) <= 32
         assert await scalar(conn, "SELECT version_num FROM alembic_version") == (
             EXPECTED_SCHEMA_REVISION
@@ -557,10 +563,13 @@ class TestUpgrade:
                     out: dict[str, tuple[int, str]] = {}
                     for t in UNCHANGED_TABLES:
                         # Table names come from the fixed tuple above, never from input.
+                        # 0016 adds survey_reviews.resurvey_case_id (NULL on every existing
+                        # row); the fingerprint compares every other column's value.
+                        row_text = ROW_TEXT.get(t, "x::text")
                         row = (
                             await c.execute(
                                 text(
-                                    f"SELECT count(*), md5(COALESCE(string_agg(md5(x::text), '' "  # noqa: S608
+                                    f"SELECT count(*), md5(COALESCE(string_agg(md5({row_text}), '' "  # noqa: S608
                                     f"ORDER BY x.id), '')) FROM {t} x"
                                 )
                             )

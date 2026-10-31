@@ -65,6 +65,9 @@ REGISTRAR_GRANTS: tuple[str, ...] = (
 #: PR2-M3 survey QA grants (surveyor role ceiling; ADR-0022 C-3).
 QA_SURVEYOR_GRANTS: tuple[str, ...] = ("survey:qa_review", "survey:qa_return", "survey:certify")
 
+#: PR2-M3 controlled GIS export (grant-only, land officer / district officer ceiling).
+GIS_EXPORT_GRANTS: tuple[str, ...] = ("gis:export",)
+
 
 @dataclass(frozen=True)
 class Assignment:
@@ -102,7 +105,11 @@ STAFF: tuple[StaffSpec, ...] = (
     StaffSpec("admin.national", (Assignment(NATIONAL_REGISTRY, "national_admin", ("NATIONAL",)),)),
     # PR2-M1 users that prove jurisdiction, granular permissions and (later) maker-checker.
     StaffSpec("officer.wau", (Assignment(DLO_WAU, "land_officer", ("WAU",)),)),
-    StaffSpec("registrar.wau", (Assignment(DLO_WAU, "land_officer", ("WAU",), REGISTRAR_GRANTS),)),
+    # PR2-M3: registrar.wau also holds the controlled GIS export grant (matrix §3.3, G·J).
+    StaffSpec(
+        "registrar.wau",
+        (Assignment(DLO_WAU, "land_officer", ("WAU",), REGISTRAR_GRANTS + GIS_EXPORT_GRANTS),),
+    ),
     StaffSpec("officer.war", (Assignment(DLO_WAR, "land_officer", ("WAR",), REGISTRAR_GRANTS),)),
     StaffSpec("district.war", (Assignment(DLO_WAR, "district_admin", ("WAR",)),)),
     # PR2-M3: these two are the synthetic QA surveyors of their district. musa.surveyor

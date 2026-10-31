@@ -2,7 +2,7 @@
 
 **Status:** Seeded at PR2-M0 (2026-10-26). Updated by every PR2 milestone. PR2-M1 (§3,
 baseline `d565d42`) and PR2-M2 (§4, baseline `604aed5`) are complete; PR2-M3 increment 1
-(§5) is implemented and awaiting approval. This
+(§5) is committed (`14e4ebd`) and increment 2 (§5a) is implemented and awaiting approval. This
 register lists the PR1 limitations PR2 inherits, the boundaries PR2 sets for itself and
 what each milestone leaves open.
 
@@ -77,16 +77,36 @@ Binding detail: [PR1-LIMITATIONS.md](PR1-LIMITATIONS.md).
 
 ## 5. Added by PR2-M3 increment 1 (survey QA gate and registered-parcel status protection)
 
-Implemented and awaiting approval; uncommitted. Later PR2-M3 increments will add rows.
+Increment 1 was committed by the operator in `14e4ebd`. Rows that increment 2 resolved
+are marked; §5a lists what increment 2 adds.
 
 | Limitation | Notes |
 |---|---|
 | QA tolerances and minimums are synthetic | Blocking checks: point count ≥ 3, PostGIS validity, self-intersection, area/perimeter recomputation, interior overlap. Warnings only: accuracy (assignment target, default 5.00 m) and ≥ 1 photo. Real survey standards and tolerances: **LEGAL VALIDATION REQUIRED** |
 | Who may QA or certify is synthetic | QA and certification are surveyor grants given to the synthetic `surveyor.wau` and `surveyor.war`. Professional licensing of surveyors and the legal meaning of "certified": **LEGAL VALIDATION REQUIRED** |
 | QA is not maker-checker | One QA reviewer decides. Maker-checker on registry decisions arrives with PR2-M4 (ADR-0023) |
-| No QA route for an ACCEPTED survey that fails L-1..L-4 | Such a survey keeps its status; if unregistered, registration is refused (`survey_qa_required`) until a route exists; if registered, `python -m app.ops.survey_qa_report` lists it for review only. The dev database has none (235 of 235 ACCEPTED surveys pass L-1..L-4) |
-| No web QA screens | The QA routes are API-only in increment 1; the officer portal shows the QA states and offers ACCEPT only after QA approval. QA pages are a later increment |
+| No QA route for an ACCEPTED survey that fails L-1..L-4 | **Resolved by increment 2** (separate append-only legacy QA review). Such a survey keeps its status; if unregistered, registration is refused (`survey_qa_required`) until an APPROVED legacy QA review of the current capture version exists; if registered, it is listed for review only. The dev database has none (235 of 235 ACCEPTED surveys pass L-1..L-4) |
+| No web QA screens | **Resolved by increment 2** (`/survey-qa` portal pages) |
 | No mobile QA feedback | The surveyor app does not yet show QA return reasons (ADR-0022 C-7, later increment). A return opens a successor revision exactly as a PR1 correction request does |
 | Registered parcels cannot change status at all | `sl_parcels_guard` refuses every status change away from REGISTERED (C-5). Lifecycle states (DISPUTED overlay, boundary versions) need PR2-M5 / PR2-M10 and are not implemented |
-| Not yet built in PR2-M3 | Field-evidence tables, `parcel_status_history`, the GIS workspace and boundary-correction proposals (creation from a parcel-only RESURVEY is blocked by OI-9; applying a proposal needs PR2-M4 and PR2-M10) |
+| Not yet built in PR2-M3 | **Resolved by increment 2** except where §5a says otherwise (OI-9 resolved by the parcel-only resurvey case) |
 | Mobile | No mobile code change in increment 1: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+
+## 5a. Added by PR2-M3 increment 2 (legacy QA, resurvey cases, field evidence, status history, GIS workspace, boundary proposals)
+
+Implemented, uncommitted, awaiting approval.
+
+| Limitation | Notes |
+|---|---|
+| Boundary corrections are never applied | A proposal is `REQUESTED` / `UNDER_REVIEW` / `REJECTED` / `WITHDRAWN` only; no approved or applied state, capability or route exists. Applying needs PR2-M4 maker-checker and the PR2-M10 `BOUNDARY_VERSIONED` ledger event (ADR-0022 C-2) |
+| No "return" state for a proposal | The accepted W-07 vocabulary has none: a reviewer records a note; the requester withdraws and may propose again |
+| Who may order, QA, accept or review is synthetic | `survey:assign` opens cases; `survey:review` decides case surveys; `correction:request` (land officer, district officer) and `correction:review` (land officer) are baselines. Legal authority for resurveys and boundary corrections: **LEGAL VALIDATION REQUIRED** |
+| Surveyor chosen by Keycloak subject | The case form takes the surveyor's subject id, as the PR1 assignment form does; the API checks the surveyor's active membership covers the parcel |
+| Field evidence is metadata plus an optional file | Evidential weight, witness standing, neighbour acknowledgement meaning: **LEGAL VALIDATION REQUIRED**. Parties are recorded by role only. Files reuse the `SURVEY_PHOTOS` bucket (`field_evidence/` prefix); no virus scanning (prototype) |
+| Evidence on submitted surveys is frozen | Survey evidence can be added only while the survey is open for capture; later evidence goes on the case or the proposal |
+| Status history before 0016 is not known | One back-filled row per parcel with its status when 0016 ran (`effective_at` from `registered_at` / `created_at`); earlier transitions are not invented |
+| DISPUTED overlay unavailable | Shown as "Dispute information not available (planned for PR2-M5)"; never synthetic |
+| Restriction overlay is information only | Shown only to `restriction:view` holders and labelled "Restriction recorded — not enforced by this prototype" (enforcement is PR2-M5) |
+| GIS export is coarse | One parcel workspace per export (grant-only, audited); no bulk or layer export |
+| Map is illustrative | Server-rendered SVG of API GeoJSON; PostGIS is authoritative; no basemap or measuring tools |
+| Mobile QA feedback (C-7) not built | The surveyor app does not show QA return reasons or resurvey context. Resurvey capture and evidence were proven through the API (integration tests), not through the app; whether the app presents a parcel-only RESURVEY assignment correctly is **not verified** (no mobile change). `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |

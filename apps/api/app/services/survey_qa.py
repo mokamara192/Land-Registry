@@ -42,6 +42,7 @@ from app.core.logging import get_logger
 from app.core.security import AuthorizationError, OutsideJurisdictionError, Principal
 from app.db.errors import pg_attribute, translate_db_error
 from app.gis.validation import ValidationReport, report_to_dict
+from app.repositories import field_evidence as evidence_repo
 from app.repositories import review as review_repo
 from app.repositories import survey_qa as repo
 from app.services import audit
@@ -364,6 +365,13 @@ class QaDetail:
     evidence: EvidenceSummary
     reviews: list[repo.QaReviewRow]
     qa_basis: str | None
+    #: PR2-M3 legacy exception: L-1..L-4 criteria an ACCEPTED survey fails (else empty).
+    failed_criteria: tuple[str, ...] = ()
+    legacy_reviews: tuple[repo.LegacyQaReviewRow, ...] = ()
+    #: The resurvey case (id, reference) of a parcel-only RESURVEY, if any.
+    resurvey_case: tuple[UUID, str] | None = None
+    #: PR2-M3 field evidence of this survey lineage (`field_evidence.EvidenceItem`).
+    field_evidence: tuple[Any, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -387,6 +395,20 @@ async def _application(session: AsyncSession, application_id: UUID | None) -> An
             {"a": str(application_id)},
         )
     ).one_or_none()
+
+
+async def _own_parcel(session: AsyncSession, survey: review_repo.ReviewSurveyRow) -> UUID | None:
+    """The parcel a survey describes, excluded from its own overlap check: the surveyed
+    parcel of a RESURVEY, or the parcel registered from this survey (legacy QA)."""
+    if survey.parcel_id is not None:
+        return survey.parcel_id
+    found: UUID | None = (
+        await session.execute(
+            text("SELECT id FROM parcels WHERE source_survey_id = CAST(:s AS uuid)"),
+            {"s": str(survey.id)},
+        )
+    ).scalar_one_or_none()
+    return found
 
 
 async def _lock_application(session: AsyncSession, application_id: UUID | None) -> None:
@@ -422,10 +444,16 @@ async def detail(
                 raise _err("survey_not_found", "The survey was not found.", 404)
             application = await _application(session, survey.registration_application_id)
             report = await gis_service(settings).validate(
-                session, survey.draft_geometry, exclude_parcel_id=survey.parcel_id
+                session,
+                survey.draft_geometry,
+                exclude_parcel_id=await _own_parcel(session, survey),
             )
             evidence = await _evidence(session, survey_id)
             tolerance = survey.horizontal_accuracy_target_m or DEFAULT_MAX_HORIZONTAL_ACCURACY_M
+            basis = await repo.qa_basis(session, survey_id)
+            failed: list[str] = []
+            if survey.status == "ACCEPTED" and basis in (None, "LEGACY_QA_APPROVED"):
+                failed = await repo.failed_legacy_criteria(session, survey_id)
             result = QaDetail(
                 survey=survey,
                 application_reference=application.reference_no if application else None,
@@ -436,7 +464,13 @@ async def detail(
                 tolerance_m=tolerance,
                 evidence=evidence,
                 reviews=await repo.list_qa_reviews(session, survey_id),
-                qa_basis=await repo.qa_basis(session, survey_id),
+                qa_basis=basis,
+                failed_criteria=tuple(failed),
+                legacy_reviews=tuple(await repo.list_legacy_reviews(session, survey_id)),
+                resurvey_case=await repo.resurvey_case_of(session, survey_id),
+                field_evidence=tuple(
+                    await evidence_repo.list_for_survey_lineage(session, survey_id)
+                ),
             )
             await audit.record(
                 session,
@@ -465,6 +499,16 @@ def allowed_actions(principal: Principal, detail: QaDetail) -> list[str]:
     actions: list[str] = []
     if s.status == "SUBMITTED_FOR_REVIEW" and Capability.SURVEY_QA_REVIEW.value in held:
         actions.append("START_QA")
+    if (
+        s.status == "ACCEPTED"
+        and detail.failed_criteria
+        and detail.qa_basis is None
+        and not any(r.survey_capture_version == s.capture_version for r in detail.legacy_reviews)
+        and Capability.SURVEY_QA_REVIEW.value in held
+    ):
+        if not any(c.blocking and c.status == "FAIL" for c in detail.checks):
+            actions.append("LEGACY_APPROVE")
+        actions.append("LEGACY_NOT_APPROVE")
     if s.status == "QA_IN_REVIEW":
         if Capability.SURVEY_QA_REVIEW.value in held and not any(
             c.blocking and c.status == "FAIL" for c in detail.checks
@@ -644,7 +688,7 @@ async def decide(
                 _require_return(principal, await _where(session, survey_id))
 
             report = await gis_service(settings).validate(
-                session, survey.draft_geometry, exclude_parcel_id=survey.parcel_id
+                session, survey.draft_geometry, exclude_parcel_id=await _own_parcel(session, survey)
             )
             evidence = await _evidence(session, survey_id)
             checks = run_checks(report, evidence, survey.horizontal_accuracy_target_m)
@@ -728,6 +772,189 @@ async def decide(
 
 async def _where(session: AsyncSession, survey_id: UUID) -> Jurisdiction | None:
     return await resolve_in_transaction(session, ResourceKind.SURVEY, survey_id)
+
+
+# ---------------------------------------------------------------------------
+# Legacy QA exception route (ADR-0022 C-4): an ACCEPTED survey failing L-1..L-4
+# ---------------------------------------------------------------------------
+LEGACY_DECISIONS = ("APPROVED", "NOT_APPROVED")
+LEGACY_QA_LABEL = "Accepted under PR1; QA-approved later through the legacy exception route"
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyDecisionResult:
+    survey: review_repo.ReviewSurveyRow
+    review: repo.LegacyQaReviewRow
+    replayed: bool
+
+
+async def legacy_exceptions(
+    session: AsyncSession, principal: Principal, *, page: int, page_size: int
+) -> tuple[list[repo.LegacyExceptionRow], int]:
+    """ACCEPTED surveys in the caller's QA jurisdiction failing L-1..L-4 (filtered in SQL)."""
+    scope = principal.authz.scope_for(Capability.SURVEY_QA_REVIEW)
+    async with session.begin():
+        return await repo.legacy_exceptions(
+            session, scope, limit=page_size, offset=(page - 1) * page_size
+        )
+
+
+async def legacy_decide(
+    session: AsyncSession,
+    settings: Settings,
+    principal: Principal,
+    survey_id: UUID,
+    *,
+    decision: str,
+    expected_version: int,
+    reason: str | None,
+    comment: str | None,
+    key: str,
+) -> LegacyDecisionResult:
+    """Record a separate, append-only QA decision for an ACCEPTED survey that fails one
+    or more of L-1..L-4. The survey row, its stored status and its `survey_reviews`
+    history are never changed; registration may rely on an APPROVED decision of the
+    survey's current capture version only."""
+    if decision not in LEGACY_DECISIONS:  # pragma: no cover - router passes a literal
+        raise ValueError(decision)
+    action = (
+        "SURVEY_QA_LEGACY_APPROVED" if decision == "APPROVED" else "SURVEY_QA_LEGACY_NOT_APPROVED"
+    )
+
+    async def operation() -> LegacyDecisionResult:
+        _require_key(key)
+        clean_reason = _clean(reason)
+        clean_comment = _clean(comment)
+        if decision == "NOT_APPROVED" and clean_reason is None:
+            raise _err("reason_required", "A reason is required to refuse legacy QA.", 422)
+        fingerprint = _fingerprint(
+            {
+                "legacyDecision": decision,
+                "surveyId": str(survey_id),
+                "expectedVersion": expected_version,
+                "reason": clean_reason,
+                "comment": clean_comment,
+            }
+        )
+        async with session.begin():
+            probe = await review_repo.get_review_survey(session, survey_id)
+            if probe is None:
+                raise _err("survey_not_found", "The survey was not found.", 404)
+            await _lock_application(session, probe.registration_application_id)
+            survey = await review_repo.get_review_survey(session, survey_id, for_update=True)
+            assert survey is not None
+            application = await _application(session, survey.registration_application_id)
+
+            existing = await repo.find_legacy_by_key(session, survey_id, key)
+            if existing is not None:
+                if existing.request_sha256 != fingerprint:
+                    raise _err(
+                        "idempotency_key_reused",
+                        "This Idempotency-Key was used for a different QA decision.",
+                    )
+                await audit.record(
+                    session,
+                    principal,
+                    action,
+                    "REPLAYED",
+                    "SURVEY_QA",
+                    survey_id,
+                    application.id if application else None,
+                    {"decision": existing.decision},
+                    permission=Capability.SURVEY_QA_REVIEW.value,
+                )
+                return LegacyDecisionResult(survey, existing, True)
+
+            _sod(
+                principal,
+                surveyor_subject=survey.assigned_surveyor_subject,
+                applicant_subject=application.applicant_subject if application else None,
+            )
+            if survey.status != "ACCEPTED":
+                raise _err(
+                    "legacy_qa_not_applicable",
+                    "The legacy QA route is only for surveys accepted before the QA gate.",
+                    surveyStatus=survey.status,
+                )
+            basis = await repo.qa_basis(session, survey_id)
+            if basis in ("QA_APPROVED", "PR1_PRE_QA"):
+                raise _err(
+                    "legacy_qa_not_required",
+                    "This survey already has a QA basis; no legacy QA review applies.",
+                    qaBasis=basis,
+                )
+            if await repo.find_legacy_review(session, survey_id, survey.capture_version):
+                raise _err(
+                    "legacy_qa_already_decided",
+                    "This capture version already has a legacy QA decision.",
+                )
+            failed = await repo.failed_legacy_criteria(session, survey_id)
+            if not failed:
+                raise _err(
+                    "legacy_qa_not_required",
+                    "This survey passes L-1..L-4; it is not a legacy exception.",
+                )
+            if survey.capture_version != expected_version:
+                raise _err(
+                    "survey_version_conflict",
+                    "The survey changed since it was loaded. Reload it first.",
+                    currentVersion=survey.capture_version,
+                )
+
+            report = await gis_service(settings).validate(
+                session, survey.draft_geometry, exclude_parcel_id=await _own_parcel(session, survey)
+            )
+            evidence = await _evidence(session, survey_id)
+            checks = run_checks(report, evidence, survey.horizontal_accuracy_target_m)
+            tolerance = survey.horizontal_accuracy_target_m or DEFAULT_MAX_HORIZONTAL_ACCURACY_M
+            blocking = [c.code for c in checks if c.blocking and c.status == "FAIL"]
+            if decision == "APPROVED" and blocking:
+                raise _err(
+                    "qa_checks_failed",
+                    "The survey fails blocking QA checks and cannot be QA-approved.",
+                    422,
+                    failedChecks=blocking,
+                )
+            document = _checks_document(checks, report, tolerance)
+            document["failedLegacyCriteria"] = failed
+            await _guarded(
+                repo.insert_legacy_review(
+                    session,
+                    survey_id=survey_id,
+                    capture_version=survey.capture_version,
+                    revision=survey.revision,
+                    decision=decision,
+                    checks=document,
+                    reason=clean_reason,
+                    reviewer_comment=clean_comment,
+                    reviewed_by_subject=principal.subject,
+                    idempotency_key=key,
+                    request_sha256=fingerprint,
+                )
+            )
+            await audit.record(
+                session,
+                principal,
+                action,
+                "SUCCESS",
+                "SURVEY_QA",
+                survey_id,
+                application.id if application else None,
+                {
+                    "decision": decision,
+                    "failedCriteria": failed,
+                    "surveyRevision": survey.revision,
+                    "surveyCaptureVersion": survey.capture_version,
+                    "warnings": [c.code for c in checks if c.status == "WARN"],
+                },
+                permission=Capability.SURVEY_QA_REVIEW.value,
+            )
+            stored = await repo.find_legacy_review(session, survey_id, survey.capture_version)
+        assert stored is not None
+        logger.info("survey_legacy_qa_decided", survey_id=str(survey_id), decision=decision)
+        return LegacyDecisionResult(survey, stored, False)
+
+    return await _audited(session, principal, action, survey_id, operation)
 
 
 def _require_return(principal: Principal, where: Jurisdiction | None) -> None:
