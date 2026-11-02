@@ -720,3 +720,25 @@ last modified 2026-10-28T22:50:42Z, still ignored).
 adapter-reported contract version; any Android or iOS native build or device run. Metro
 release bundles are not native device validation: `ANDROID NATIVE FIELD VALIDATION
 PENDING`, `IOS DEVICE VALIDATION PENDING`.
+
+## C12. C-7 commits and SHA record (2026-11-02)
+
+| Item | Value |
+|---|---|
+| C-7 follow-up implementation commit (C-7 baseline) | `128fe9fd7b26d2d6edfd73bf9c15867abb980fc8` |
+| Subject | `feat: derive PR2-M3 C-7 QA feedback from survey QA reviews` |
+| Parent | `c4f733af2ab54abcb09d2fa8c7767d424de2045f` ("New", the operator's first C-7 version; `origin/main` at the time) |
+| Date | 2026-11-02 11:33:09 +0000 (author and committer `SL-DLRBVP PR2 Baseline`) |
+| Content | 26 files (25 modified, 1 added: `apps/mobile/__tests__/qaFeedbackPanel.test.ts`), 834 insertions, 174 deletions. Code and test diff byte-identical to the tree validated in §C11 and §C11a. Staged-state checks: `git diff --cached --check` exit 0; no migration, dependency manifest, route or guard added; credential scan 0 hits; secret audit and git-ignore audit exit 0 |
+| Separate cleanup-only commit (not part of the C-7 baseline) | `500374247eb79bf683a3983be53c61372c54612c`, `chore: remove stray command-output file from the repository root`, parent `128fe9fd7b26d2d6edfd73bf9c15867abb980fc8` |
+| Cleanup content | One deletion: the root file committed by mistake in `c4f733a`, path U+F03A " record PR2-M3 increment 2 baseline SHA" U+F022 (1,276 bytes of coloured `git diff` output, blob `1cc9f7943c6f3fd7311d4ee2ab2d35242478b525`, no credentials). Before removal, the exact tracked path bytes (index and `HEAD` tree), the tracked blob and the single physical file (1,276 bytes, equal git blob SHA-1, modification time 2026-10-31T17:26:05.4907534Z as recorded) were proven identical. The untracked alias seen by the Git container was the same physical file and disappeared with it. Removed by exact path; no wildcard, no `git clean` |
+| SHA record | This section, in a separate documentation-only commit that changes only this file. Its own SHA is reported to the owner, not written here |
+| Branch | `main`; none of these commits was pushed when this record was written |
+
+The C-7 baseline is `128fe9f`. `c4f733a` holds the first C-7 version, and `5003742` is
+cleanup only: it changes no source, test or documentation file.
+
+PR2-M3 status after these commits: every PR2-M3 increment, C-7 included, is committed.
+**PR2-M3 NOT COMPLETE** until the owner accepts ADR-0022 L-1 … L-8, the ADR-0029
+increment-2 audit slice and the scope narrowings, and formally closes the milestone.
+Native status: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`.
