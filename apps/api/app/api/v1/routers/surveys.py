@@ -23,6 +23,7 @@ from app.repositories import cadastre as repo
 from app.schemas.gis import SurveyPointResponse
 from app.schemas.surveys import (
     AssignedSurveyListResponse,
+    AssignedSurveyQaFeedback,
     AssignedSurveyResponse,
     SurveyPhotoResponse,
     SurveySubmitRequest,
@@ -88,10 +89,20 @@ async def assigned(
                 assignmentInstructions=r.assignment_instructions,
                 pointCount=r.point_count,
                 updatedAt=r.updated_at,
+                qaFeedback=_qa_feedback(r),
             )
             for r in rows
         ]
     )
+
+
+def _qa_feedback(row: object) -> AssignedSurveyQaFeedback | None:
+    """PR2-M3 C-7: present only when the repository found the authoritative QA return."""
+    revision = getattr(row, "qa_returned_revision", None)
+    reason = getattr(row, "qa_return_reason", None)
+    if revision is None or reason is None:
+        return None
+    return AssignedSurveyQaFeedback(status="QA_RETURNED", revision=revision, reason=reason)
 
 
 @router.post(

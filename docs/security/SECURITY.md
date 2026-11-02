@@ -146,17 +146,22 @@ Known limitations of increment 2: proposals are never applied (PR2-M4 maker-chec
 PR2-M10 `BOUNDARY_VERSIONED`); "return" of a proposal is a note plus withdrawal; see
 `PR2-LIMITATIONS.md` §5.
 
-**PR2-M3 C-7 mobile QA feedback (2026-10-31, uncommitted).** The surveyor app reads QA
+**PR2-M3 C-7 mobile QA feedback (2026-10-31; first version in `c4f733a`, structured-feedback
+follow-up committed separately, `PR2-M3-COMPLETION.md` §C12).** The surveyor app reads QA
 feedback only from `GET /api/v1/surveys/assigned` (capability `survey:view_assigned`,
-own assignments only, filtered in SQL by `assigned_surveyor_subject`). That response
-carries the successor revision's server-written instructions with the shared reason; the
-reviewer comment, the reviewer's subject and the QA checks are not in it (asserted by
-`tests/integration/test_pr2m3_survey_qa.py::TestReturnAndCertification`). The
-`/api/v1/survey-qa` routes stay reviewer-only and the app never calls them; no QA
-decision can be made on the device, nothing new is queued in the outbox, and SoD-2 stays
-enforced by the service and the database. The reason is stored only inside the existing
-SQLCipher-encrypted `survey_tasks.assignment_instructions` column and is never logged.
-No API, permission or schema change.
+own assignments only, filtered in SQL by `assigned_surveyor_subject`; no new endpoint or
+permission). Each item's optional `qaFeedback` `{status, revision, reason}` is derived in
+SQL from the authoritative RETURNED `survey_qa_reviews` row of the listed revision's
+predecessor (predecessor `QA_RETURNED`, same surveyor); free-text instructions, which
+staff can write, are never treated as a QA decision (false-positive risk closed). The
+response carries no reviewer subject, reviewer comment, review time or QA checks
+(asserted by `tests/integration/test_pr2m3_survey_qa.py` and the DB test
+`TestAssignedQaFeedback`, which pins the selected columns); another surveyor, a citizen
+and the public cannot read it. The `/api/v1/survey-qa` routes stay reviewer-only and the
+app never calls them; no QA decision can be made on the device, nothing new is queued in
+the outbox, and SoD-2 stays enforced by the service and the database. The cached field is
+stored only in the SQLCipher-encrypted `sync_meta` table and is never logged. No
+migration or schema change.
 
 ### Cadastral and GIS integrity (PR1-M3)
 - Every M3 GIS endpoint has a backend capability guard. `require_capability` derives the

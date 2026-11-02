@@ -24,6 +24,7 @@ from app.db.schema import EXPECTED_SCHEMA_REVISION
 from app.db.seed import seed
 from app.ops.integrity_check import SURVEY_QA_CHECKS
 from app.ops.survey_qa_report import build_report
+from app.repositories import cadastre as cadastre_repo
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
@@ -334,6 +335,86 @@ class TestQaGate:
         ):
             exc = await expect_db_error(seeded, sql, {"s": survey})
             assert sqlstate(exc) == PREREQUISITE, sql
+
+
+# ---------------------------------------------------------------------------
+# C-7 follow-up: the surveyor's assigned list carries the authoritative QA return
+# ---------------------------------------------------------------------------
+#: Exactly the columns `list_assigned_surveys` may return: no reviewer subject, comment,
+#: review time or checks.
+ASSIGNED_COLUMNS = {
+    "id",
+    "survey_purpose",
+    "status",
+    "capture_method",
+    "capture_version",
+    "horizontal_accuracy_target_m",
+    "assignment_instructions",
+    "updated_at",
+    "point_count",
+    "qa_returned_revision",
+    "qa_return_reason",
+}
+
+
+class TestAssignedQaFeedback:
+    async def _successor(self, conn: AsyncConnection, survey: str, instructions: str) -> str:
+        return str(
+            await scalar(
+                conn,
+                """
+                INSERT INTO surveys (registration_application_id, survey_purpose,
+                    assigned_surveyor_subject, assigned_by_subject, capture_method, version,
+                    supersedes_survey_id, assignment_instructions)
+                SELECT registration_application_id, survey_purpose, assigned_surveyor_subject,
+                       :qa, capture_method, version + 1, id, :i
+                  FROM surveys WHERE id = CAST(:s AS uuid)
+                RETURNING id
+                """,
+                {"s": survey, "qa": QA_REVIEWER, "i": instructions},
+            )
+        )
+
+    async def _listed(self, conn: AsyncConnection, subject: str) -> dict[str, Any]:
+        rows = await cadastre_repo.list_assigned_surveys(conn, subject, None)  # type: ignore[arg-type]
+        return {str(r.id): r for r in rows}
+
+    async def test_genuine_return_is_structured_and_minimised(
+        self, seeded: AsyncConnection
+    ) -> None:
+        _app, survey = await submitted_case(seeded)
+        await seeded.execute(
+            text("UPDATE surveys SET status = 'QA_IN_REVIEW' WHERE id = CAST(:s AS uuid)"),
+            {"s": survey},
+        )
+        successor = await self._successor(seeded, survey, "Synthetic staff instructions.")
+        await insert_qa_review(
+            seeded, survey, decision="RETURNED", successor=successor, reason="Re-observe c2."
+        )
+        await seeded.execute(
+            text("UPDATE surveys SET status = 'QA_RETURNED' WHERE id = CAST(:s AS uuid)"),
+            {"s": survey},
+        )
+        listed = await self._listed(seeded, SURVEYOR)
+        assert survey not in listed
+        row = listed[successor]
+        assert set(row._mapping) == ASSIGNED_COLUMNS
+        assert (row.qa_returned_revision, row.qa_return_reason) == (1, "Re-observe c2.")
+        assert row.assignment_instructions == "Synthetic staff instructions."
+        # Another surveyor never receives it.
+        assert successor not in await self._listed(seeded, "another-surveyor")
+
+    async def test_text_imitating_a_return_is_not_feedback(self, seeded: AsyncConnection) -> None:
+        _app, survey = await submitted_case(seeded)
+        await seeded.execute(
+            text("UPDATE surveys SET status = 'QA_IN_REVIEW' WHERE id = CAST(:s AS uuid)"),
+            {"s": survey},
+        )
+        imitation = "QA RETURNED (revision 1): Synthetic imitation, no QA decision."
+        successor = await self._successor(seeded, survey, imitation)
+        row = (await self._listed(seeded, SURVEYOR))[successor]
+        assert row.assignment_instructions == imitation
+        assert row.qa_returned_revision is None and row.qa_return_reason is None
 
 
 # ---------------------------------------------------------------------------

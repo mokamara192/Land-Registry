@@ -4,16 +4,23 @@
 registered-parcel status protection, Part A below) was committed and pushed by the
 operator as `14e4ebd` ("PR2 M3"). Increment 2 (legacy QA route, parcel-only resurvey
 cases, field evidence, parcel status history, GIS QA workspace, boundary-correction
-proposals, web QA pages; Part B) is committed as `e3e9d83` (on `origin/main`; SHA-record
-commit `cce3d2b` by the operator, local). Mobile QA feedback (ADR-0022 C-7; Part C) is
-implemented in shared React Native code on 2026-10-31, **uncommitted** and awaiting the
-owner's review. Still outstanding: the owner's acceptance of the ADR-0022 decision log
-(L-1 … L-9), the ADR-0029 increment-2 audit slice and the scope narrowings, and a commit
-of C-7. Native mobile validation stays PENDING.
+proposals, web QA pages; Part B) is committed as `e3e9d83`, with the operator's SHA-record
+commit `cce3d2b`. Mobile QA feedback (ADR-0022 C-7; Part C) was implemented in shared
+React Native code on 2026-10-31; the operator committed and pushed that first version as
+`c4f733a` ("New"). The owner's follow-up replacing text-prefix identification with a
+structured, database-derived `qaFeedback` field (§C10, §C11) passed the full API unit +
+DB suite and a full API integration run in an isolated Docker stack (§C11a), and was
+committed on 2026-11-02 in a separate C-7 follow-up implementation commit; that commit,
+the separate cleanup commit of the stray root file and the SHA record are listed in
+§C12. ADR-0022 L-9 was accepted by the owner on 2026-10-31. Still outstanding: the
+owner's acceptance of L-1 … L-8, the ADR-0029 increment-2 audit slice and the scope
+narrowings, and the owner's formal closure of PR2-M3. Native mobile validation stays
+PENDING.
 
 Part A (§1–§10) is the increment-1 report as recorded before `14e4ebd`; where it says
 "not built" or "uncommitted", Part B supersedes it. Part B says "uncommitted" and "C-7
-not built" as recorded before `e3e9d83`; Part C supersedes the C-7 parts.
+not built" as recorded before `e3e9d83`; Part C supersedes the C-7 parts. The Part C,
+C10 and C11 headings say "uncommitted" as recorded before the C-7 commits (§C12).
 
 > PROTOTYPE on synthetic data. Not a legally binding land title. Who may QA or certify a
 > survey, the QA tolerances and minimums, the legal effect of survey acceptance and of a
@@ -405,6 +412,11 @@ plus this report.
 
 # Part C — C-7 mobile QA feedback (implemented 2026-10-31, uncommitted)
 
+> **Historical implementation record:** Sections C1–C9 describe the initial C-7
+> implementation, including the superseded text-prefix identification approach. C10
+> records the subsequent structured-feedback implementation and its current acceptance
+> status.
+
 ## C1. Baseline and scope
 
 | Item | Value |
@@ -523,3 +535,188 @@ device run. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PE
    `QA_IN_REVIEW` / `QA_APPROVED`), which is a new disclosure and API change.
 2. Accept L-1 … L-8, the ADR-0029 increment-2 slice and the scope narrowings (§B10).
 3. Authorize a commit of C-7.
+
+## C10. Follow-up: structured QA feedback replaces text-prefix identification (2026-10-31, uncommitted)
+
+**Acceptance status.** ADR-0022 L-9 was accepted by the project owner on 2026-10-31 and
+the structured implementation was accepted in principle after the read-only audit. The
+follow-up stays uncommitted until the final regression report (§C11) is reviewed and a
+commit is authorized.
+
+**Repository note.** While this follow-up was in progress the operator committed and
+pushed the first C-7 version as `c4f733af2ab54abcb09d2fa8c7767d424de2045f` ("New",
+parent `cce3d2b`, = `origin/main`). That commit also contains the stray root file named
+like `: record PR2-M3 increment 2 baseline SHA"` (a mis-quoted command artefact); an
+untracked twin with a slightly different name is still in the working tree. Neither was
+touched. Sections C1 … C9 describe the first version; where they say the app parses the
+instruction prefix, this section supersedes them.
+
+**Weakness closed.** The first version identified QA feedback by the instruction prefix
+`QA RETURNED (revision N):`, which staff can also type (for example in resurvey-case
+assignment instructions), so a false positive was possible.
+
+**Contract findings.**
+
+- `GET /api/v1/surveys/assigned` (`survey:view_assigned`) lists only the caller's own
+  `ASSIGNED`/`IN_PROGRESS` surveys (`assigned_surveyor_subject = principal.subject`); it
+  has no district scope beyond assignment (unchanged).
+- The authoritative record is `survey_qa_reviews` (append-only): `decision = 'RETURNED'`
+  needs a non-blank `reason` (≤ 2,000) and a `successor_survey_id` (UNIQUE), and
+  `survey_revision` is the returned revision. The successor's `supersedes_survey_id` is
+  the returned survey, which is `QA_RETURNED` and assigned to the same surveyor.
+- So the field can be derived safely from existing data, without a new endpoint,
+  permission, migration or disclosure beyond the reason already shared with the surveyor.
+
+**Built.**
+
+| Area | Change |
+|---|---|
+| `apps/api/app/repositories/cadastre.py` | `list_assigned_surveys` LEFT JOIN LATERAL to the RETURNED `survey_qa_reviews` row whose successor is the listed revision (predecessor `QA_RETURNED`, same surveyor); selects only `survey_revision` and `reason` |
+| `apps/api/app/schemas/surveys.py`, `routers/surveys.py` | Optional `qaFeedback: {status: "QA_RETURNED", revision, reason}` on each item, otherwise `null` |
+| `apps/mobile/src/features/surveys/qaFeedback.ts` | Prefix parser removed; `toQaFeedback` maps the structured field field by field (fail closed); cache serialisation |
+| `offlineStore.ts`, `fieldWorkflow.ts`, `surveyApi.ts` | `downloadForFieldwork` caches (or clears) the structured feedback in the existing encrypted `sync_meta` table; `getQaFeedback` / `listQaFeedback` read it |
+| `SurveyorHomeScreen.tsx`, `QaFeedbackPanel.tsx` | Panel only from the structured field; instructions always shown as ordinary "Instructions: …"; offline copies labelled as possibly out of date |
+| Tests | DB `TestAssignedQaFeedback` (2); integration `TestReturnAndCertification` extended, new `TestStructuredQaFeedback`, M6 correction asserts `qaFeedback is None`; Jest `qaFeedback` (10), `qaFeedbackPanel` (2, new), `fieldWorkflow` (+3), `offlineStore` (+1) |
+
+Registry correction requests are not QA returns: they carry no `qaFeedback` and appear
+as ordinary instructions, as in PR1.
+
+**Required tests and results (2026-10-31, run `c7b-r1`, evidence in
+`C:\sl-dlrbvp-m5-results\`).**
+
+| # | Requirement | Test | Result |
+|---|---|---|---|
+| 1 | Genuine return → status, reason, revision | integration `test_return_opens_a_new_revision_and_is_final`; DB `test_genuine_return_is_structured_and_minimised`; Jest `toQaFeedback` | pass |
+| 2 | Staff text with the QA prefix is not feedback | integration `test_staff_text_imitating_a_qa_return_is_not_qa_feedback` (resurvey-case instructions); DB `test_text_imitating_a_return_is_not_feedback`; Jest (string input, cache) | pass |
+| 3 | Missing feedback handled safely | Jest malformed / absent inputs; `fieldWorkflow` clear-on-null; M6 correction `qaFeedback is None` | pass |
+| 4 | Another surveyor cannot retrieve it | integration (`surveyor_war`, the QA reviewer `surveyor.wau`); DB (`another-surveyor`) | pass |
+| 5 | District and assignment restrictions | integration (WAR surveyor blind, citizen 403, public 401; list still own-assignment only) | pass |
+| 6 | No reviewer identity or comment | integration (comment, reviewer subject and review time absent; exact item key set); DB (exact column set); Jest (key sets) | pass |
+| 7 | Cached feedback offline with stale indication | Jest `offlineStore` cache round trip across a reopen; `fieldWorkflow` caching; `qaFeedback` / `qaFeedbackPanel` stale labels | pass |
+| 8 | Existing C-7 screens still render | Typecheck, lint, both release bundles; panel element-tree test. The full screen (hooks) has no render test: the app has no render dependency and none was added | partly verified |
+
+| Gate | Result |
+|---|---|
+| API `ruff format --check` / `ruff check` | exit 0 / exit 0 (196 files) |
+| DB + unit: `tests/db/test_pr2m3_survey_qa.py`, `tests/db/test_m5_survey_constraints.py`, `tests/test_pr2m3_unit.py` | 48 passed, 0 failed, 0 skipped |
+| Integration (live stack): `test_pr2m3_survey_qa.py`, `test_m5_surveyor_workflow.py`, `test_m6_officer_workflow.py`, `test_pr2m3_resurvey.py` | 73 passed, 0 failed, 0 skipped |
+| Mobile typecheck / lint | exit 0 / exit 0 |
+| Mobile Jest | 137 passed, 0 failed, 14 suites |
+| Metro release bundles Android / iOS | exit 0 (1,552,572 B) / exit 0 (1,546,357 B) |
+| Prettier, the four new C-7 files | exit 0 |
+| Prettier, six pre-existing mobile files touched | exit 1 (pre-existing formatting; not reformatted) |
+| `git diff --check` | exit 0 |
+
+**Not run:** the full API unit/DB and integration suites, web gates (no web change), any
+Android or iOS native build or device run (`ANDROID NATIVE FIELD VALIDATION PENDING`,
+`IOS DEVICE VALIDATION PENDING`).
+
+`ruff-fix` changed no tracked content outside this change: the tracked diff of `apps/api`
+was identical before and after it, and a byte check after the run found the seven
+pre-existing CRLF working copies in `apps/api` (for example `repositories/review.py`)
+unchanged, with their earlier modification times. Untracked and ignored files were not
+checked.
+
+## C11. Final minor corrections and regression validation (2026-10-31, uncommitted)
+
+Corrections from the read-only audit (no scope change):
+
+- D-1: the `ruff-fix` statement in C10 now says "no tracked content" and states that
+  untracked and ignored files were not checked.
+- D-2: the `PR2-SCOPE.md` §6 C-7 row records L-9 as accepted, the initial implementation
+  as committed in `c4f733a`, and the follow-up as not yet committed.
+- D-4: the panel's revision line depends on where it is shown (`feedbackView(…, context)`,
+  `'OPEN'` by default). Open revisions (list cards, field-capture screen): "This
+  assignment is the next revision. Revision N stays as it was reviewed. Address the reason
+  above before submitting a new revision." Submitted screen, and device copies already
+  `SUBMITTED_FOR_REVIEW`: "This feedback relates to the revision you previously submitted
+  (revision N)." Tests: `qaFeedback` +2, `qaFeedbackPanel` +1.
+- D-6: a historical-record notice now precedes C1.
+- D-5 (eight long lines in pre-existing files) and D-3 (the stray root file) are left
+  unchanged, as instructed.
+
+| Gate (run `c7c-f1`, evidence in `C:\sl-dlrbvp-m5-results\`) | Result |
+|---|---|
+| Full API unit + DB suite (`tests --ignore=tests/integration`, scratch databases only) | exit 0: 623 tests, 0 failed, 0 skipped (`m3f-c7c-f1-permodule.txt`) |
+| `ruff format --check` / `ruff check` | exit 0 / exit 0 (196 files) |
+| Mobile typecheck / lint | exit 0 / exit 0 |
+| Mobile Jest | 140 passed, 0 failed, 14 suites |
+| Metro release bundles Android / iOS (`--reset-cache`) | exit 0 (1,552,766 B) / exit 0 (1,546,551 B) |
+| Prettier, the four new C-7 files / the six pre-existing files | exit 0 / exit 1 (pre-existing, D-5) |
+| `git diff --check` | exit 0 |
+
+**Full API integration suite, as recorded with these corrections: not run.** At that
+point it could not run in isolation. It drives the API against the live development
+database, writes synthetic records that stay, anchors on the single shared development
+Fabric ledger (append-only; records cannot be removed) and stores objects in the shared
+SeaweedFS buckets; no disposable copy of the Fabric network, object store and anchor
+worker existed. The C-7 integration evidence at that time was the focused live run
+`c7b-r1` (73/73: QA, M5, M6, resurvey suites) from before these corrections, which
+changed no API code. The owner then chose an isolated stack; that later run is §C11a.
+
+Native status is unchanged: `ANDROID NATIVE FIELD VALIDATION PENDING`,
+`IOS DEVICE VALIDATION PENDING`.
+
+### C11a. Isolated full API integration validation (2026-10-31, after the corrections)
+
+Run on the owner's instruction "PR2-M3 C-7 — Isolated Full API Integration Validation",
+on the C-7 follow-up tree (tracked diff SHA-256
+`398A6678FF5C7E817438629AAD73A84FD785C40D27DFF12A4FE333111864395F`, identical before the
+run, after it and after teardown). After the run only documentation wording changed
+(this section and C-7 status lines); no code or test file. It is separate from, and later
+than, the evidence in C7, C10 and C11. Evidence outside Git:
+`C:\sl-dlrbvp-m5-results\c7r-isolated\`.
+
+**Isolation.**
+
+| Item | Value |
+|---|---|
+| Compose project | `sl-dlrbvp-c7iso`: the repository `docker-compose.yml` unmodified, plus an override file outside the repository (`override.yml`) and a separate environment file of freshly generated synthetic secrets (`iso.env`, deleted after the run). The 51 variables the compose file reads were removed from the launching process environment, which carried the development values |
+| Separate resources | Network `sl-dlrbvp-c7iso-network` (subnet 172.25.0.0/16); containers `sl-dlrbvp-c7iso-*`; eight volumes `sl-dlrbvp-c7iso-*`; own API image tag `sl-dlrbvp-c7iso/api:test` (api, migration, seed, identity seed, anchor worker). The shared chaincode 1.2.0 and gateway adapter 0.3.1 images were used unchanged, not rebuilt |
+| Provisioned | 13 containers: PostGIS, SeaweedFS, Keycloak and its database init, Fabric orderer, two peers, two CouchDB, crypto init, chaincode, gateway adapter, anchor worker. No host ports published (`ports: !reset []`, checked in the resolved configuration). Fresh database migrated, seeded and identity-seeded; new channel; `landregistry` 1.2.0, sequence 1, approved by NLAMSP and DLAMSP |
+| Fabric gateway self-test | 4/4 PASS: `GetContractInfo` answers on peer0.nla and on peer0.dla; `AnchorRegistration` by a DLA identity refused (`SL_ACCESS_DENIED`); the refused anchor was not written |
+| Static isolation check | Passed (resolved configuration: project, container, network and volume names, no ports, no external networks or volumes, read-only repository binds, API image tag, service endpoints, secrets only from `iso.env`) |
+| Runtime isolation check | 23/23 PASS inside the test container: service endpoints and the runner address inside 172.25.0.0/16; eight development container names not resolvable; isolation marker database present; the isolated Keycloak, object store and Fabric adapter accept the isolated credentials; no `.env` visible. Then the API under test reported `fabricEnabled=true` and readiness HTTP 200 |
+
+**Result.** Command, in a one-off `api` container of the isolated project with the API
+source mounted read-only: `python -m pytest tests/integration -q -rfEs -p no:cacheprovider
+--color=no --junitxml=/test-results/integration.xml`.
+
+| Measure | Value (from the JUnit XML `run/integration.xml`) |
+|---|---|
+| Totals | **579 tests: 560 passed, 0 failures, 0 errors, 19 skipped**; exit code 0; 338.8 s |
+| Skips | 18 phase-gated Fabric scenario tests (M7 ×5, M8 ×5, M9 ×5, M10 ×3) and the wrong-audience authentication test |
+| C-7 and neighbouring modules | `test_pr2m3_survey_qa` 13/13, `test_pr2m3_resurvey` 6/6, `test_m6_officer_workflow` 50/50, `test_m5_surveyor_workflow` 4/4 |
+
+The 18 phase-gated scenarios were not run because their host script
+(`blockchain/scripts/fabric_scenarios.py`) stops and starts Fabric containers by calling
+Compose without the isolated project name; run here, it could affect the shared
+development Fabric services. Every earlier full run skipped them as well (578 tests,
+19 skipped, at increment 2).
+
+**Unresolved diagnostic.** The isolated Fabric adapter accepted the isolated token
+(HTTP 200), but the check's contract-version lookup logged `contract None`: the field it
+read was absent from the response. The contract version reported by the adapter was
+therefore **not verified** by this run.
+
+**Teardown.** `docker compose down` removed the 13 containers and the network (exit 0);
+the image `sl-dlrbvp-c7iso/api:test` was removed. The first volume step failed closed:
+PowerShell mangled the label-format template of `docker volume inspect`, the project
+label read back empty, and no volume was deleted. A second step read the label from the
+`docker volume inspect` JSON and removed each volume only if its name was one of the
+eight expected names, it carried `com.docker.compose.project=sl-dlrbvp-c7iso`, it was
+in the label-filtered list and no container used it: all eight were removed (exit 0
+each). Left afterwards: 0 containers, 0 volumes, 0 networks, 0 images of the isolated
+project. The secret-bearing files were deleted.
+
+**Shared development stack.** Snapshots before the run, after it, after teardown and
+after the volume cleanup; all three comparisons reported `DEV STACK UNCHANGED`:
+containers and their start times (29), databases (8), development volumes (14), Fabric
+orderer and both peers' ledger data, Keycloak users and credentials, object-store files
+(56) and registry-table row counts (60 tables). `.env` was not modified (7,213 bytes,
+last modified 2026-10-28T22:50:42Z, still ignored).
+
+**Still not verified.** The 18 phase-gated scenarios; the wrong-audience test; the
+adapter-reported contract version; any Android or iOS native build or device run. Metro
+release bundles are not native device validation: `ANDROID NATIVE FIELD VALIDATION
+PENDING`, `IOS DEVICE VALIDATION PENDING`.

@@ -3,6 +3,7 @@ import { newIdempotencyKey, newStableOperationId } from './idempotency';
 import type { FieldPoint, LocalSurvey, PendingOperation } from './domain';
 import type { AssignedSurvey } from './surveyApi';
 import type { LocalPhoto } from './offlineStore';
+import { toQaFeedback, type QaFeedback } from './qaFeedback';
 
 /**
  * Shared field-workflow orchestration (ADR-0011 constraint 6).
@@ -20,6 +21,8 @@ import type { LocalPhoto } from './offlineStore';
 
 export interface FieldStore extends SyncStoragePort {
   saveSurvey(survey: Omit<LocalSurvey, 'points'>): Promise<void>;
+  /** PR2-M3 C-7: cache (or clear) the server's structured QA feedback for offline reading. */
+  saveQaFeedback(surveyId: string, feedback: QaFeedback | null): Promise<void>;
   getSurvey(surveyId: string): Promise<LocalSurvey | null>;
   appendPoint(surveyId: string, point: FieldPoint): Promise<void>;
   updateNotes(surveyId: string, notes: string | null): Promise<void>;
@@ -39,6 +42,8 @@ export async function downloadForFieldwork(store: FieldStore, assignment: Assign
     lastSuccessfulSyncAt: existing?.lastSuccessfulSyncAt ?? null,
     lastError: null,
   });
+  // Only the structured server field counts; the instructions stay ordinary text.
+  await store.saveQaFeedback(assignment.id, toQaFeedback(assignment.qaFeedback));
 }
 
 /** Append one explicitly captured GNSS point to encrypted local storage. */

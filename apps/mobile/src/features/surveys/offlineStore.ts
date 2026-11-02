@@ -3,6 +3,7 @@ import { isSQLCipher, openAsync, type DB } from '@op-engineering/op-sqlite';
 import { secureStore } from '../../native/secureStore';
 import { newDatabaseKey } from './idempotency';
 import type { FieldPoint, LocalSurvey, LocalSurveyState, PendingOperation } from './domain';
+import { parseCachedQaFeedback, serializeQaFeedback, type QaFeedback } from './qaFeedback';
 
 /**
  * Encrypted offline survey store (ADR-0005, ADR-0011).
@@ -16,6 +17,8 @@ import type { FieldPoint, LocalSurvey, LocalSurveyState, PendingOperation } from
 
 const DATABASE_KEY_NAME = 'm5.sqlcipher.key';
 const DATABASE_NAME = 'm5-field-surveys.db';
+/** `sync_meta` key prefix for cached PR2-M3 C-7 QA feedback, one entry per survey revision. */
+const QA_FEEDBACK_PREFIX = 'qa_feedback:';
 
 let databasePromise: Promise<DB> | null = null;
 
@@ -350,5 +353,46 @@ export const surveyOfflineStore = {
   async markOperationDone(id: string): Promise<void> {
     const db = await database();
     await db.execute('DELETE FROM outbox WHERE id = ?', [id]);
+  },
+
+  /**
+   * PR2-M3 C-7: cache the server's structured QA feedback for offline reading, in the
+   * existing encrypted `sync_meta` key/value table (no schema change). Null removes it.
+   */
+  async saveQaFeedback(surveyId: string, feedback: QaFeedback | null): Promise<void> {
+    const db = await database();
+    const key = `${QA_FEEDBACK_PREFIX}${surveyId}`;
+    if (feedback === null) {
+      await db.execute('DELETE FROM sync_meta WHERE key = ?', [key]);
+      return;
+    }
+    await db.execute('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)', [
+      key,
+      serializeQaFeedback(feedback),
+    ]);
+  },
+
+  async getQaFeedback(surveyId: string): Promise<QaFeedback | null> {
+    const db = await database();
+    const row = (
+      await db.execute('SELECT value FROM sync_meta WHERE key = ?', [`${QA_FEEDBACK_PREFIX}${surveyId}`])
+    ).rows[0];
+    return parseCachedQaFeedback(asNullableString(row?.value));
+  },
+
+  async listQaFeedback(): Promise<ReadonlyMap<string, QaFeedback>> {
+    const db = await database();
+    const rows = (
+      await db.execute('SELECT key, value FROM sync_meta WHERE key LIKE ?', [`${QA_FEEDBACK_PREFIX}%`])
+    ).rows;
+    const result = new Map<string, QaFeedback>();
+    for (const row of rows) {
+      const feedback = parseCachedQaFeedback(asNullableString(row.value));
+      const key = String(row.key);
+      if (feedback !== null && key.startsWith(QA_FEEDBACK_PREFIX)) {
+        result.set(key.slice(QA_FEEDBACK_PREFIX.length), feedback);
+      }
+    }
+    return result;
   },
 };

@@ -21,8 +21,9 @@ import { surveyOfflineStore, type LocalPhoto } from '../../features/surveys/offl
 import {
   feedbackView,
   formatRetrievedAt,
-  parseRevisionFeedback,
   SUBMITTED_OUTCOME_NOTICE,
+  toQaFeedback,
+  type QaFeedback,
 } from '../../features/surveys/qaFeedback';
 import { listAssignedSurveys, type AssignedSurvey } from '../../features/surveys/surveyApi';
 import { connectivity, type ConnectivityHint } from '../../native/connectivity';
@@ -55,6 +56,9 @@ export function SurveyorHomeScreen() {
   // this device (shown only when the server cannot be reached).
   const [listedAt, setListedAt] = useState<string | null>(null);
   const [deviceSurveys, setDeviceSurveys] = useState<readonly LocalSurvey[] | null>(null);
+  // Structured QA feedback cached on this device (never derived from instruction text).
+  const [deviceFeedback, setDeviceFeedback] = useState<ReadonlyMap<string, QaFeedback>>(new Map());
+  const [localFeedback, setLocalFeedback] = useState<QaFeedback | null>(null);
 
   const geometryWarnings = useMemo(() => (local ? localGeometryWarnings(local.points) : []), [local]);
 
@@ -63,6 +67,7 @@ export function SurveyorHomeScreen() {
     setLocal(survey);
     setNotes(survey?.notes ?? '');
     setPhotos(await surveyOfflineStore.listPhotos(surveyId));
+    setLocalFeedback(await surveyOfflineStore.getQaFeedback(surveyId));
   }, []);
 
   const loadAssignments = useCallback(async (): Promise<void> => {
@@ -80,6 +85,7 @@ export function SurveyorHomeScreen() {
       } else if (result.status === 0) {
         setMessage('You are offline. Showing downloaded surveys only.');
         setDeviceSurveys(await surveyOfflineStore.listSurveys());
+        setDeviceFeedback(await surveyOfflineStore.listQaFeedback());
       } else {
         setMessage(result.error);
       }
@@ -267,7 +273,7 @@ export function SurveyorHomeScreen() {
         ) : null}
         {assignments.length === 0 ? <Text style={styles.empty}>No open assignments.</Text> : null}
         {assignments.map((assignment) => {
-          const feedback = parseRevisionFeedback(assignment.assignmentInstructions);
+          const feedback = toQaFeedback(assignment.qaFeedback);
           return (
             <Pressable
               key={assignment.id}
@@ -283,8 +289,9 @@ export function SurveyorHomeScreen() {
               </Text>
               {feedback !== null ? (
                 <QaFeedbackPanel view={feedbackView(feedback, 'SERVER', listedAt)} />
-              ) : assignment.assignmentInstructions ? (
-                <Text style={styles.cardCaption}>{assignment.assignmentInstructions}</Text>
+              ) : null}
+              {assignment.assignmentInstructions ? (
+                <Text style={styles.cardCaption}>Instructions: {assignment.assignmentInstructions}</Text>
               ) : null}
             </Pressable>
           );
@@ -299,7 +306,7 @@ export function SurveyorHomeScreen() {
               <Text style={styles.empty}>No surveys are saved on this device.</Text>
             ) : null}
             {deviceSurveys.map((survey) => {
-              const feedback = parseRevisionFeedback(survey.assignmentInstructions);
+              const feedback = deviceFeedback.get(survey.id) ?? null;
               return (
                 <Pressable
                   key={survey.id}
@@ -313,7 +320,16 @@ export function SurveyorHomeScreen() {
                   <Text style={styles.cardCaption}>
                     {survey.points.length} point(s) on this device · version {survey.serverVersion}
                   </Text>
-                  {feedback !== null ? <QaFeedbackPanel view={feedbackView(feedback, 'DEVICE')} /> : null}
+                  {feedback !== null ? (
+                    <QaFeedbackPanel
+                      view={feedbackView(
+                        feedback,
+                        'DEVICE',
+                        null,
+                        survey.state === 'SUBMITTED_FOR_REVIEW' ? 'SUBMITTED' : 'OPEN',
+                      )}
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -325,7 +341,6 @@ export function SurveyorHomeScreen() {
 
   if (local === null) return null;
   const isSubmitted = local.state === 'SUBMITTED_FOR_REVIEW';
-  const localFeedback = parseRevisionFeedback(local.assignmentInstructions);
 
   if (screen === 'submitted' || isSubmitted) {
     return (
@@ -337,7 +352,7 @@ export function SurveyorHomeScreen() {
         <Text style={styles.submitted}>This survey is read-only. No further field edits are possible on this device.</Text>
         <Text style={styles.cardCaption}>{SUBMITTED_OUTCOME_NOTICE}</Text>
         {localFeedback !== null ? (
-          <QaFeedbackPanel view={feedbackView(localFeedback, 'DEVICE')} standalone />
+          <QaFeedbackPanel view={feedbackView(localFeedback, 'DEVICE', null, 'SUBMITTED')} standalone />
         ) : null}
         <SurveyFacts local={local} photos={photos} />
         <BoundaryMap points={local.points} />

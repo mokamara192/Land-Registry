@@ -9,7 +9,7 @@ import {
   type FieldStore,
 } from '../src/features/surveys/fieldWorkflow';
 import type { LocalPhoto } from '../src/features/surveys/offlineStore';
-import { parseRevisionFeedback } from '../src/features/surveys/qaFeedback';
+import type { QaFeedback } from '../src/features/surveys/qaFeedback';
 import type { AssignedSurvey } from '../src/features/surveys/surveyApi';
 
 function assignment(overrides: Partial<AssignedSurvey> = {}): AssignedSurvey {
@@ -25,11 +25,16 @@ class MemoryStore implements FieldStore {
   points = new Map<string, Array<FieldPoint & { synced: boolean }>>();
   photos = new Map<string, LocalPhoto[]>();
   queue: PendingOperation[] = [];
+  qaFeedback = new Map<string, QaFeedback>();
 
   async saveSurvey(survey: Omit<LocalSurvey, 'points'>): Promise<void> {
     this.tasks.set(survey.id, survey);
     if (!this.points.has(survey.id)) this.points.set(survey.id, []);
     if (!this.photos.has(survey.id)) this.photos.set(survey.id, []);
+  }
+  async saveQaFeedback(surveyId: string, feedback: QaFeedback | null): Promise<void> {
+    if (feedback === null) this.qaFeedback.delete(surveyId);
+    else this.qaFeedback.set(surveyId, feedback);
   }
   async getSurvey(surveyId: string): Promise<LocalSurvey | null> {
     const task = this.tasks.get(surveyId);
@@ -155,18 +160,32 @@ describe('M5 field workflow orchestration', () => {
     expect(await queuePointSync(store, 'survey-1')).toBeNull();
   });
 
-  it('keeps a QA-returned revision and its reason on the device for offline reading (C-7)', async () => {
+  it('caches the structured QA return of a revision for offline reading (C-7)', async () => {
     const store = new MemoryStore();
-    const instructions = 'QA RETURNED (revision 1): Synthetic: corner 2 is outside tolerance.';
-    await downloadForFieldwork(store, assignment({ id: 'survey-2', assignmentInstructions: instructions }));
-    const local = await store.getSurvey('survey-2');
-    expect(local).toMatchObject({ state: 'DOWNLOADED_FOR_FIELDWORK', assignmentInstructions: instructions });
-    expect(parseRevisionFeedback(local?.assignmentInstructions)).toEqual({
-      kind: 'QA_RETURNED',
-      reviewedRevision: 1,
-      reason: 'Synthetic: corner 2 is outside tolerance.',
+    const qaFeedback = { status: 'QA_RETURNED', revision: 1, reason: 'Synthetic: corner 2 is outside tolerance.' };
+    await downloadForFieldwork(store, assignment({ id: 'survey-2', assignmentInstructions: 'Re-walk corner 2.', qaFeedback }));
+    expect(await store.getSurvey('survey-2')).toMatchObject({
+      state: 'DOWNLOADED_FOR_FIELDWORK',
+      assignmentInstructions: 'Re-walk corner 2.',
     });
+    expect(store.qaFeedback.get('survey-2')).toEqual(qaFeedback);
     expect(store.queue).toHaveLength(0);
+  });
+
+  it('never caches instruction text that merely imitates a QA return (C-7)', async () => {
+    const store = new MemoryStore();
+    const imitation = 'QA RETURNED (revision 1): Synthetic staff text, not a QA decision.';
+    await downloadForFieldwork(store, assignment({ id: 'survey-3', assignmentInstructions: imitation }));
+    expect((await store.getSurvey('survey-3'))?.assignmentInstructions).toBe(imitation);
+    expect(store.qaFeedback.has('survey-3')).toBe(false);
+  });
+
+  it('clears a cached QA return when the server no longer reports one (C-7)', async () => {
+    const store = new MemoryStore();
+    const qaFeedback = { status: 'QA_RETURNED', revision: 1, reason: 'Synthetic reason.' };
+    await downloadForFieldwork(store, assignment({ id: 'survey-4', qaFeedback }));
+    await downloadForFieldwork(store, assignment({ id: 'survey-4', qaFeedback: null }));
+    expect(store.qaFeedback.has('survey-4')).toBe(false);
   });
 
   it('describes outcomes without ever implying work was lost', () => {

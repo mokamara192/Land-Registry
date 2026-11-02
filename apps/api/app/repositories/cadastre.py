@@ -348,13 +348,30 @@ async def refresh_survey_draft(session: AsyncSession, survey_id: UUID) -> None:
 async def list_assigned_surveys(
     session: AsyncSession, subject: str, updated_since: datetime | None
 ) -> list[Any]:
+    # PR2-M3 C-7: `qa.*` is the authoritative QA return that opened this revision, read from
+    # survey_qa_reviews (append-only; UNIQUE successor_survey_id), never from the free-text
+    # instructions. It exists only if the predecessor of this revision is QA_RETURNED by a
+    # RETURNED review naming this revision as its successor, and was assigned to the same
+    # surveyor. Only the returned revision number and the shared reason are selected.
     rows = await session.execute(
         text(
             """
             SELECT s.id, s.survey_purpose, s.status, s.capture_method, s.capture_version,
                    s.horizontal_accuracy_target_m, s.assignment_instructions, s.updated_at,
-                   (SELECT count(*) FROM survey_points p WHERE p.survey_id = s.id) AS point_count
+                   (SELECT count(*) FROM survey_points p WHERE p.survey_id = s.id) AS point_count,
+                   qa.survey_revision AS qa_returned_revision,
+                   qa.reason AS qa_return_reason
               FROM surveys s
+              LEFT JOIN LATERAL (
+                   SELECT q.survey_revision, q.reason
+                     FROM survey_qa_reviews q
+                     JOIN surveys prev ON prev.id = q.survey_id
+                    WHERE q.successor_survey_id = s.id
+                      AND q.decision = 'RETURNED'
+                      AND q.survey_id = s.supersedes_survey_id
+                      AND prev.status = 'QA_RETURNED'
+                      AND prev.assigned_surveyor_subject = s.assigned_surveyor_subject
+              ) qa ON true
              WHERE s.assigned_surveyor_subject = :subject
                AND s.status IN ('ASSIGNED', 'IN_PROGRESS')
                AND (

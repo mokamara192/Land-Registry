@@ -368,12 +368,15 @@ REGISTERED parcel ──(survey:assign)──► resurvey case OPEN ──assign
   `/officer/parcels/[id]/gis` (+ `/export`), `/officer/field-evidence/[id]` (download).
   Every form is a same-origin POST to a route handler that makes one API call.
 - Increment 2 made no mobile change. Mobile QA feedback (C-7) was added afterwards
-  (2026-10-31, uncommitted) in shared React Native code:
-  `src/features/surveys/qaFeedback.ts` recognises the successor revision's
-  server-written instructions (`QA RETURNED (revision N): <reason>`,
-  `CORRECTION REQUESTED (revision N): <reason>`) from `GET /api/v1/surveys/assigned`,
-  and `screens/surveyor/QaFeedbackPanel.tsx` shows the reason and the revision it
-  applies to on the list, field-capture and submitted screens. When offline, the list
-  shows the encrypted device copies, labelled as possibly out of date. No new endpoint,
-  dependency, native module, local table or outbox operation; QA decisions stay on the
-  web (ADR-0022 L-9).
+  (2026-10-31; first version in `c4f733a`, structured-feedback follow-up committed
+  separately, `PR2-M3-COMPLETION.md` §C12).
+  The existing `GET /api/v1/surveys/assigned` returns an
+  optional `qaFeedback` `{status: QA_RETURNED, revision, reason}` that the repository
+  derives in SQL from the authoritative RETURNED `survey_qa_reviews` row of the listed
+  revision's predecessor. In shared React Native code `src/features/surveys/qaFeedback.ts`
+  maps only that field (fail closed); instruction text is never interpreted as a QA
+  decision and stays ordinary instructions. `screens/surveyor/QaFeedbackPanel.tsx` shows
+  the reason and the returned revision on the list, field-capture and submitted screens;
+  the field is cached in the encrypted `sync_meta` table, and offline copies are
+  labelled as possibly out of date. No new endpoint, migration, dependency, native
+  module, local table or outbox operation; QA decisions stay on the web (ADR-0022 L-9).

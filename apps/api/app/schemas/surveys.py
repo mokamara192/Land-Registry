@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,6 +19,18 @@ class _Response(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class AssignedSurveyQaFeedback(_Response):
+    """PR2-M3 C-7: the authoritative QA return that opened this revision (minimised).
+
+    Built from the RETURNED `survey_qa_reviews` row, never from free text. Reviewer
+    identity, reviewer comment, review time and the QA checks are deliberately absent.
+    """
+
+    status: Literal["QA_RETURNED"]
+    revision: int = Field(description="The revision that QA returned (final, never edited).")
+    reason: str = Field(description="The reason shared with the surveyor.")
+
+
 class AssignedSurveyResponse(_Response):
     id: UUID
     survey_purpose: str = Field(alias="surveyPurpose")
@@ -28,6 +41,7 @@ class AssignedSurveyResponse(_Response):
     assignment_instructions: str | None = Field(alias="assignmentInstructions")
     point_count: int = Field(alias="pointCount")
     updated_at: datetime = Field(alias="updatedAt")
+    qa_feedback: AssignedSurveyQaFeedback | None = Field(default=None, alias="qaFeedback")
     notice: str = SYNTHETIC_NOTICE
 
 

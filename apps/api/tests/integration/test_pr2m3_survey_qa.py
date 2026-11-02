@@ -246,15 +246,44 @@ class TestReturnAndCertification:
         assert successor
         listing = ok(client.get("/api/v1/surveys/assigned", headers=surveyor))
         mine = {s["id"]: s for s in listing["items"]}
-        # PR2-M3 C-7: the mobile app parses exactly this server text (qaFeedback.ts); the
-        # reviewer comment and the reviewer's identity never reach the surveyor's list.
+        # PR2-M3 C-7: the structured, authoritative QA return (from survey_qa_reviews) is
+        # the only thing the app treats as feedback; the instructions stay ordinary text.
+        # Reviewer comment, identity, review time and checks never reach the surveyor.
         assert successor in mine
+        assert mine[successor]["qaFeedback"] == {
+            "status": "QA_RETURNED",
+            "revision": revision,
+            "reason": reason,
+        }
         assert mine[successor]["assignmentInstructions"] == (
             f"QA RETURNED (revision {revision}): {reason}"
         )
         assert comment not in str(listing)
         assert returned["review"]["reviewedBySubject"] not in str(listing)
+        assert returned["review"]["reviewedAt"] not in str(listing)
+        assert set(mine[successor]) == {
+            "id",
+            "surveyPurpose",
+            "status",
+            "version",
+            "captureMethod",
+            "horizontalAccuracyTargetM",
+            "assignmentInstructions",
+            "pointCount",
+            "updatedAt",
+            "qaFeedback",
+            "notice",
+        }
         assert survey not in mine
+        # Only the assigned surveyor sees it: the QA reviewer and a WAR surveyor do not,
+        # a citizen is refused, the public is unauthenticated.
+        for other in ("surveyor_war", m6_flow.QA_ROLE):
+            theirs = ok(client.get("/api/v1/surveys/assigned", headers=auth_header(other)))
+            assert successor not in {s["id"] for s in theirs["items"]}, other
+            assert reason not in str(theirs), other
+        citizen_list = client.get("/api/v1/surveys/assigned", headers=auth_header("citizen"))
+        assert citizen_list.status_code == 403
+        assert client.get("/api/v1/surveys/assigned").status_code == 401
         # The returned revision is final: no QA decision, no registry acceptance.
         assert approve(client, qa, survey, version).status_code == 409
         refused = m6_flow.accept(client, auth_header("land_officer"), survey)
@@ -291,3 +320,46 @@ class TestRegisteredParcelsUnaffected:
         after = ok(client.get(f"/api/v1/parcels/{parcel['id']}", headers=officer))
         assert after["status"] == before["status"] == "REGISTERED"
         assert after["geometry"] == before["geometry"]
+
+
+class TestStructuredQaFeedback:
+    """PR2-M3 C-7 follow-up: free text never counts as an authoritative QA return."""
+
+    def test_staff_text_imitating_a_qa_return_is_not_qa_feedback(
+        self, client: httpx.Client, auth_header: AuthHeaderFactory
+    ) -> None:
+        # Imported here: the resurvey module's helpers need a registered parcel.
+        from tests.integration.test_pr2m3_resurvey import (
+            case_detail,
+            open_case,
+            registered_parcel,
+            subject,
+        )
+
+        officer = auth_header("land_officer")
+        surveyor = auth_header("surveyor")
+        parcel = registered_parcel(client, auth_header)
+        case = open_case(client, officer, parcel["ref"])
+        imitation = "QA RETURNED (revision 1): Synthetic staff text, not a QA decision."
+        version = case_detail(client, officer, case["id"])["case"]["version"]
+        ok(
+            client.post(
+                f"/api/v1/resurvey-cases/{case['id']}/surveys",
+                json={
+                    "expectedCaseVersion": version,
+                    "assignedSurveyorSubject": subject(client, surveyor),
+                    "captureMethod": "GNSS_HANDHELD",
+                    "instructions": imitation,
+                },
+                headers=officer,
+            ),
+            201,
+        )
+        survey = str(case_detail(client, officer, case["id"])["surveys"][-1]["id"])
+        mine = {
+            s["id"]: s
+            for s in ok(client.get("/api/v1/surveys/assigned", headers=surveyor))["items"]
+        }
+        assert survey in mine
+        assert mine[survey]["assignmentInstructions"] == imitation
+        assert mine[survey]["qaFeedback"] is None

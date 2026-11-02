@@ -4,7 +4,8 @@ import type { FeedbackView } from '../../features/surveys/qaFeedback';
 import { theme } from '../../theme';
 
 /**
- * PR2-M3 C-7 read-only QA / correction feedback. Status is carried by text, not colour
+ * PR2-M3 C-7 read-only QA return feedback, built only from the server's structured
+ * `qaFeedback` field (never from instruction text). Status is carried by text, not colour
  * alone. `standalone` makes the panel one accessibility element; inside a pressable card
  * the card reads the text itself.
  */

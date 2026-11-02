@@ -11,6 +11,11 @@ export interface AssignedSurvey {
   readonly assignmentInstructions: string | null;
   readonly pointCount: number;
   readonly updatedAt: string;
+  /**
+   * PR2-M3 C-7: authoritative QA return of the previous revision, or null/absent.
+   * Untyped on purpose: always read it through `toQaFeedback` (fail closed).
+   */
+  readonly qaFeedback?: unknown;
 }
 
 export interface AssignedSurveyList { readonly items: readonly AssignedSurvey[]; }

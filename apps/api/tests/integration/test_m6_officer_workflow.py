@@ -325,6 +325,8 @@ def test_correction_preserves_the_submitted_revision_and_opens_a_new_one(
     mine = {s["id"]: s for s in assigned}
     assert successor in mine
     assert reason in (mine[successor]["assignmentInstructions"] or "")
+    # PR2-M3 C-7: a registry correction is not a QA return.
+    assert mine[successor]["qaFeedback"] is None
     assert "officer only" not in str(assigned)
     # No parcel exists after a correction.
     assert officer_view(client, officer, case["app"]["id"])["registeredParcelId"] is None

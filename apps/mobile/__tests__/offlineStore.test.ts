@@ -164,6 +164,22 @@ jest.mock('@op-engineering/op-sqlite', () => {
       tables.outbox.delete(String(args[0]));
       return { rows: [] };
     }
+    if (text.startsWith('INSERT OR REPLACE INTO sync_meta')) {
+      tables.sync_meta.set(String(args[0]), { key: args[0], value: args[1] });
+      return { rows: [] };
+    }
+    if (text.startsWith('DELETE FROM sync_meta WHERE key = ?')) {
+      tables.sync_meta.delete(String(args[0]));
+      return { rows: [] };
+    }
+    if (text.startsWith('SELECT value FROM sync_meta WHERE key = ?')) {
+      const row = tables.sync_meta.get(String(args[0]));
+      return { rows: row === undefined ? [] : [{ value: row.value }] };
+    }
+    if (text.startsWith('SELECT key, value FROM sync_meta WHERE key LIKE ?')) {
+      const prefix = String(args[0]).replace(/%$/, '');
+      return { rows: [...tables.sync_meta.values()].filter((row) => String(row.key).startsWith(prefix)) };
+    }
     throw new Error(`Unhandled SQL in test engine: ${text}`);
   }
 
@@ -284,6 +300,21 @@ describe('M5 encrypted offline store', () => {
     expect(await surveyOfflineStore.listUnsentPoints('survey-1')).toEqual([]);
     expect(await surveyOfflineStore.getSurveyVersion('survey-1')).toBe(5);
     expect((await surveyOfflineStore.getSurvey('survey-1'))?.state).toBe('SYNCED');
+  });
+
+  it('caches structured QA feedback in the encrypted store for offline reading (C-7)', async () => {
+    const feedback = { status: 'QA_RETURNED' as const, revision: 2, reason: 'Synthetic: re-observe corner 3.' };
+    await surveyOfflineStore.saveSurvey(task());
+    await surveyOfflineStore.saveQaFeedback('survey-1', feedback);
+    // A fresh open (as after an app restart) still finds it.
+    __resetDatabaseForTests();
+    expect(await surveyOfflineStore.getQaFeedback('survey-1')).toEqual(feedback);
+    expect(await surveyOfflineStore.getQaFeedback('survey-unknown')).toBeNull();
+    const all = await surveyOfflineStore.listQaFeedback();
+    expect(all.get('survey-1')).toEqual(feedback);
+    await surveyOfflineStore.saveQaFeedback('survey-1', null);
+    expect(await surveyOfflineStore.getQaFeedback('survey-1')).toBeNull();
+    expect((await surveyOfflineStore.listQaFeedback()).has('survey-1')).toBe(false);
   });
 });
 
