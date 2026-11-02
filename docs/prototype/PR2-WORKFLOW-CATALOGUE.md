@@ -3,7 +3,9 @@
 **Status:** PROPOSED at PR2-M0 (2026-10-26). Each workflow becomes binding in the
 milestone that implements it, after its ADR is accepted. Implemented so far: W-02 and the
 W-07 boundary-proposal part (PR2-M3), W-05 recording (PR2-M2), W-08 (PR2-M2, as noted in
-§10), W-18 (PR2-M1). ADR-0023 was accepted on 2026-11-02 (PR2-M4).
+§10), W-18 (PR2-M1). ADR-0023 was accepted on 2026-11-02 (PR2-M4); increment M4-A places
+the PR1 paths of W-01 and W-06 behind the code-defined registry without changing them
+(§1a).
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §16–§35.
 **Engine design:** ADR-0023. **Permissions:** [PR2-ROLE-PERMISSION-MATRIX.md](PR2-ROLE-PERMISSION-MATRIX.md).
 
@@ -46,6 +48,19 @@ sets **their values**.
 administrators never define transition graphs; `boundary.correction` and `config.change`
 are mandatory policies that no setting can switch off; the survey QA gate is not a
 setting at all.
+
+### 1a. As implemented in PR2-M4 increment M4-A (registry only)
+
+`app/workflow/` holds typed, code-defined workflow definitions (ARCHITECTURE §14). M4-A
+moves the PR1 registration-application matrix (W-01 PR1 path) and the PR1
+ownership-transfer matrix (W-06 PR1 path) there with their existing action names, source
+and target states, required permissions and reason rules, plus the existing
+survey-assignment gate (no status change). The services and the officer UI's allowed
+actions read the registry; the PostgreSQL guards (`sl_application_guard`,
+`sl_ownership_transfers_guard`) are unchanged and still refuse any other path. No state,
+permission, setting, table, endpoint or effect was added; the fields `requires_*`,
+`maker_checker`, `notifications`, `task_effects` and `sla_clock` of §1 arrive with their
+increments.
 
 ## 2. Catalogue
 

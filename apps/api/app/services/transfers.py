@@ -62,6 +62,7 @@ from app.services import certificates as cert_service
 from app.services.name_masking import mask_name
 from app.services.public_verification import SlidingWindowLimiter
 from app.services.storage import ObjectStorageService
+from app.workflow.transfers import OWNERSHIP_TRANSFER as TRANSFER_WORKFLOW
 
 logger = get_logger(__name__)
 
@@ -513,7 +514,7 @@ async def cancel_transfer(
                 raise _not_found()
             if transfer.status == "CANCELLED":
                 return transfer
-            if transfer.status != "SUBMITTED":
+            if not TRANSFER_WORKFLOW.permits("TRANSFER_CANCELLED", transfer.status):
                 raise TransferError(
                     "transfer_not_cancellable",
                     "Only a transfer that is not yet under review can be cancelled.",
@@ -529,7 +530,7 @@ async def cancel_transfer(
                 session,
                 transfer_id,
                 expected_version,
-                status="CANCELLED",
+                status=TRANSFER_WORKFLOW.target("TRANSFER_CANCELLED"),
                 cancelled_at=_now(),
                 cancelled_by_subject=principal.subject,
             ):
@@ -627,7 +628,7 @@ async def start_review(
                 raise _not_found()
             if transfer.status == "UNDER_REVIEW":
                 return transfer
-            if transfer.status != "SUBMITTED":
+            if not TRANSFER_WORKFLOW.permits("TRANSFER_REVIEW_STARTED", transfer.status):
                 raise TransferError(
                     "transfer_state_invalid",
                     f"A {transfer.status} transfer cannot be put under review.",
@@ -646,7 +647,7 @@ async def start_review(
                 session,
                 transfer_id,
                 expected_version,
-                status="UNDER_REVIEW",
+                status=TRANSFER_WORKFLOW.target("TRANSFER_REVIEW_STARTED"),
                 review_started_at=_now(),
                 review_started_by_subject=principal.subject,
             ):
@@ -792,7 +793,7 @@ async def approve_transfer(
                     action="TRANSFER_APPROVED",
                 )
             recipient_subject = await _subject_of_person(session, transfer.to_person_id)
-        if transfer.status != "UNDER_REVIEW":
+        if not TRANSFER_WORKFLOW.permits("TRANSFER_APPROVED", transfer.status):
             raise TransferError(
                 "transfer_state_invalid",
                 "Only a transfer under review can be approved.",
@@ -824,7 +825,10 @@ async def approve_transfer(
         async with session.begin():
             locked = await repo.get_transfer(session, transfer_id, for_update=True)
             assert locked is not None
-            if locked.status != "UNDER_REVIEW" or locked.version != expected_version:
+            if (
+                not TRANSFER_WORKFLOW.permits("TRANSFER_APPROVED", locked.status)
+                or locked.version != expected_version
+            ):
                 decision = await repo.find_decision(session, transfer_id)
                 if decision is not None:
                     return await _replay_or_refuse(
@@ -911,7 +915,7 @@ async def approve_transfer(
                 session,
                 transfer_id,
                 expected_version,
-                status="APPROVED",
+                status=TRANSFER_WORKFLOW.target("TRANSFER_APPROVED"),
                 approved_at=approved_at,
                 effective_date=effective,
                 to_interest_id=new_interest_id,
@@ -1142,7 +1146,7 @@ async def reject_transfer(
                     fingerprint=fingerprint,
                     action="TRANSFER_REJECTED",
                 )
-            if transfer.status not in ("SUBMITTED", "UNDER_REVIEW"):
+            if not TRANSFER_WORKFLOW.permits("TRANSFER_REJECTED", transfer.status):
                 raise TransferError(
                     "transfer_state_invalid",
                     f"A {transfer.status} transfer cannot be rejected.",
@@ -1173,7 +1177,11 @@ async def reject_transfer(
                 request_sha256=fingerprint,
             )
             if not await repo.update_transfer(
-                session, transfer_id, expected_version, status="REJECTED", rejected_at=decided_at
+                session,
+                transfer_id,
+                expected_version,
+                status=TRANSFER_WORKFLOW.target("TRANSFER_REJECTED"),
+                rejected_at=decided_at,
             ):
                 raise TransferError(
                     "transfer_version_conflict", "The transfer changed since it was loaded."

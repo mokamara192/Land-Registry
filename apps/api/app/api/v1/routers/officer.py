@@ -60,11 +60,10 @@ from app.schemas.review import (
 from app.services import review
 from app.services.authorization import Capability
 from app.services.workflow import (
-    REGISTRATION_REJECTABLE_STATUSES,
     REVIEW_QUEUE_STATUSES,
-    SURVEY_ASSIGNABLE_STATUSES,
     SURVEY_DECISION_STATUSES,
 )
+from app.workflow.applications import REGISTRATION_APPLICATION as APPLICATION_WORKFLOW
 
 logger = get_logger(__name__)
 
@@ -74,11 +73,8 @@ SessionDependency = Annotated[AsyncSession, Depends(get_session)]
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 
-APPROVAL_CAPABILITIES = (
-    Capability.APPLICATION_APPROVE,
-    Capability.PARCEL_REGISTER,
-    Capability.OWNERSHIP_REGISTER,
-)
+#: All three are required to approve and register (PR2-M4 M4-A: from the registry).
+APPROVAL_CAPABILITIES = APPLICATION_WORKFLOW.transition("REGISTRATION_APPROVED").capabilities
 
 
 def officer_capability(
@@ -191,17 +187,8 @@ def _held(principal: Principal) -> set[str]:
 
 
 def _application_actions(principal: Principal, status: str) -> list[str]:
-    held = _held(principal)
-    actions: list[str] = []
-    if status == "SUBMITTED" and Capability.APPLICATION_REVIEW.value in held:
-        actions.append("START_REVIEW")
-    if status in SURVEY_ASSIGNABLE_STATUSES and Capability.SURVEY_ASSIGN.value in held:
-        actions.append("ASSIGN_SURVEY")
-    if status == "SURVEY_ACCEPTED" and {c.value for c in APPROVAL_CAPABILITIES} <= held:
-        actions.append("APPROVE_REGISTRATION")
-    if status in REGISTRATION_REJECTABLE_STATUSES and Capability.APPLICATION_REJECT.value in held:
-        actions.append("REJECT_REGISTRATION")
-    return actions
+    """Officer-UI hints from the code-defined registry (PR2-M4 M4-A); the server re-checks."""
+    return APPLICATION_WORKFLOW.allowed_ui_actions(status, _held(principal))
 
 
 def _survey_actions(

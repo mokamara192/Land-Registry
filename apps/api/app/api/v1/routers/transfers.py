@@ -60,6 +60,7 @@ from app.services import transfers as service
 from app.services.authorization import Capability
 from app.services.name_masking import mask_name
 from app.services.storage import ObjectStorageService, get_object_storage
+from app.workflow.transfers import OWNERSHIP_TRANSFER as TRANSFER_WORKFLOW
 
 router = APIRouter(prefix="/api/v1", tags=["ownership-transfers"])
 
@@ -237,13 +238,8 @@ def _actions(
     replacements: list[cert_repo.CertificateRow],
 ) -> list[str]:
     held = _held(principal)
-    actions: list[str] = []
-    if t.status == "SUBMITTED" and Capability.TRANSFER_REVIEW.value in held:
-        actions.append("START_REVIEW")
-    if t.status == "UNDER_REVIEW" and Capability.TRANSFER_APPROVE.value in held:
-        actions.append("APPROVE_TRANSFER")
-    if t.status in ("SUBMITTED", "UNDER_REVIEW") and Capability.TRANSFER_APPROVE.value in held:
-        actions.append("REJECT_TRANSFER")
+    # Workflow actions from the code-defined registry (PR2-M4 M4-A); the server re-checks.
+    actions: list[str] = TRANSFER_WORKFLOW.allowed_ui_actions(t.status, held)
     if (
         anchor is not None
         and anchor.status == "ANCHORED"

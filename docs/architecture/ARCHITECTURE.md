@@ -381,3 +381,35 @@ REGISTERED parcel ──(survey:assign)──► resurvey case OPEN ──assign
   the field is cached in the encrypted `sync_meta` table, and offline copies are
   labelled as possibly out of date. No new endpoint, migration, dependency, native
   module, local table or outbox operation; QA decisions stay on the web (ADR-0022 L-9).
+## 14. Code-defined workflow registry (PR2-M4 increment M4-A)
+
+> PROTOTYPE. ADR-0023 (Accepted 2026-11-02, A-1 … A-19, P-1 … P-9). The states are a
+> prototype administrative workflow, not statutory process: LEGAL VALIDATION REQUIRED.
+
+```
+app/workflow/registry.py      Transition, WorkflowDefinition, freeze() (validated, read-only)
+app/workflow/applications.py  REGISTRATION_APPLICATION  (PR1-M6 matrix, guard sl_application_guard)
+app/workflow/transfers.py     OWNERSHIP_TRANSFER        (PR1-M9 matrix, guard sl_ownership_transfers_guard)
+app/workflow/__init__.py      REGISTRY (read-only mapping by workflow key)
+app/services/workflow.py      PR1 names (TRANSITIONS, EDITABLE_STATUSES, ...) derived from the registry
+```
+
+- A definition lists its states, terminal states and transitions (action, source states,
+  target state, all required permissions, reason rule) and the officer-UI action names.
+  It is validated when the module is imported (unknown states, transitions out of a
+  terminal state, missing permissions and unknown UI actions fail at import) and is
+  read-only afterwards. Nothing in `app/workflow/` reads settings or the database.
+- Readers: `services/review.py` (review start, survey decisions, registration approval and
+  rejection), `services/transfers.py` (cancel, review start, approval, rejection),
+  `routers/officer.py` and `routers/transfers.py` (`allowedActions`, the approval
+  permission set), `services/cadastre.py` and `services/applications.py` through the
+  compatibility names.
+- Unchanged by M4-A: every permission and jurisdiction guard on the routes; versions,
+  idempotency keys and request hashes; separation of duties; the survey QA gate; the
+  atomic approve-and-register and close-and-open transactions; error codes and messages;
+  the PostgreSQL guards and the deferred history trigger. No state, permission, setting,
+  table, migration, endpoint or effect was added; maker-checker, cases, tasks and SLA are
+  later increments (ADR-0023 P-9).
+- Parity: `tests/test_pr2m4a_workflow_registry.py` compares the registry with the PR1
+  matrices (exhaustively over states and permission sets) and with the transition edges
+  parsed from the newest migration that defines each database guard.

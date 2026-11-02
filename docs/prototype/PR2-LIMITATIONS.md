@@ -145,6 +145,7 @@ Authorized 2026-11-02 for increments M4-0 and M4-A only (ADR-0023 accepted). Rep
 
 | Limitation | Notes |
 |---|---|
+| Registry covers two workflows (M4-A) | Only the PR1 registration-application and ownership-transfer matrices are behind the code-defined registry. Survey, QA, certificate, resurvey-case, boundary-proposal and rights-register state machines keep their own service checks and database guards until a later increment moves them |
 | No maker-checker yet | Until M4-C, sensitive actions stay single-actor as in PR1 and PR2-M2 (registration approval, transfer approval, `right:register`, `right:end`, `restriction:apply`, restriction release), each audited |
 | PR1 transfers have no reviewer ≠ approver rule | Verified 2026-11-02 in the code and the live database definitions: only a party to the transfer is refused (service rule `party_cannot_decide`); the database guard does not compare the reviewer with the decider. The two-person control is `transfer.sensitive` (M4-H) |
 | Boundary corrections | Never executed or applied in PR2-M4 (ADR-0023 A-11; ADR-0022 OI-2 hard deferral) |

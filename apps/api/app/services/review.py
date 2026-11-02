@@ -61,9 +61,9 @@ from app.services.storage import (
 )
 from app.services.workflow import (
     EDITABLE_STATUSES,
-    REGISTRATION_REJECTABLE_STATUSES,
     SURVEY_DECISION_STATUSES,
 )
+from app.workflow.applications import REGISTRATION_APPLICATION as APPLICATION_WORKFLOW
 
 logger = get_logger(__name__)
 
@@ -77,10 +77,15 @@ MAX_TEXT = 2000
 #: LEGAL VALIDATION REQUIRED.
 INITIAL_INTEREST_TYPES = ("FREEHOLD_SOLE", "LEASEHOLD", "CUSTOMARY")
 
+#: Survey decision -> (application target status, workflow action). PR2-M4 M4-A: the
+#: targets come from the code-defined registry entry of each action.
 SURVEY_DECISIONS = {
-    "ACCEPTED": ("SURVEY_ACCEPTED", "SURVEY_ACCEPTED"),
-    "REJECTED": ("UNDER_REVIEW", "SURVEY_REJECTED"),
-    "CORRECTION_REQUESTED": ("SURVEY_CORRECTION_REQUESTED", "SURVEY_CORRECTION_REQUESTED"),
+    decision: (APPLICATION_WORKFLOW.target(action), action)
+    for decision, action in (
+        ("ACCEPTED", "SURVEY_ACCEPTED"),
+        ("REJECTED", "SURVEY_REJECTED"),
+        ("CORRECTION_REQUESTED", "SURVEY_CORRECTION_REQUESTED"),
+    )
 }
 
 
@@ -387,15 +392,17 @@ async def start_review(
     async def operation() -> app_repo.ApplicationRow:
         async with session.begin():
             application = await _reviewable_application(session, application_id, for_update=True)
-            if application.status != "SUBMITTED":
-                raise _state_invalid(application.status, ("SUBMITTED",))
+            transition = APPLICATION_WORKFLOW.transition("REVIEW_STARTED")
+            if not transition.permits(application.status):
+                raise _state_invalid(application.status, transition.sources)
             if application.version != expected_version:
                 raise _version_conflict(application.version)
             _separation_of_duties(
                 principal, applicant_subject=application.applicant_subject, surveyor_subject=None
             )
+            target = APPLICATION_WORKFLOW.target(transition.action)
             if not await repo.update_review_status(
-                session, application_id, expected_version, "UNDER_REVIEW"
+                session, application_id, expected_version, target
             ):
                 raise _version_conflict(application.version)
             await repo.insert_status_history(
@@ -513,8 +520,9 @@ async def decide_survey(
                     decision=existing.decision,
                 )
 
-            if application.status not in SURVEY_DECISION_STATUSES:
-                raise _state_invalid(application.status, SURVEY_DECISION_STATUSES)
+            decision_transition = APPLICATION_WORKFLOW.transition(action)
+            if not decision_transition.permits(application.status):
+                raise _state_invalid(application.status, decision_transition.sources)
             if application.version != expected_application_version:
                 raise _version_conflict(application.version)
             # PR2-M3 (ADR-0022 C-4): registry review follows survey QA. A survey can be
@@ -714,6 +722,7 @@ async def approve_registration(
                 "internalNote": clean_internal,
             }
         )
+        approval = APPLICATION_WORKFLOW.transition("REGISTRATION_APPROVED")
         async with session.begin():
             application = await _reviewable_application(session, application_id, for_update=True)
             existing = await repo.find_registration_decision(session, application_id)
@@ -743,16 +752,16 @@ async def approve_registration(
                         "This application is already registered.",
                         parcelId=str(existing.parcel_id),
                     )
-                raise _state_invalid(application.status, ("SURVEY_ACCEPTED",))
+                raise _state_invalid(application.status, approval.sources)
 
-            if application.status != "SURVEY_ACCEPTED":
+            if not approval.permits(application.status):
                 if application.status in (*SURVEY_DECISION_STATUSES, "SUBMITTED"):
                     raise _err(
                         "survey_not_accepted",
                         "A survey must be accepted before registration can be approved.",
                         currentStatus=application.status,
                     )
-                raise _state_invalid(application.status, ("SURVEY_ACCEPTED",))
+                raise _state_invalid(application.status, approval.sources)
             if application.version != expected_version:
                 raise _version_conflict(application.version)
 
@@ -878,7 +887,7 @@ async def approve_registration(
                     session,
                     application_id,
                     expected_version,
-                    "REGISTERED",
+                    APPLICATION_WORKFLOW.target(approval.action),
                     registered_parcel_id=parcel_id,
                 )
             ):
@@ -995,6 +1004,7 @@ async def reject_registration(
                 "internalNote": clean_internal,
             }
         )
+        rejection = APPLICATION_WORKFLOW.transition("REGISTRATION_REJECTED")
         async with session.begin():
             application = await _reviewable_application(session, application_id, for_update=True)
             existing = await repo.find_registration_decision(session, application_id)
@@ -1023,9 +1033,9 @@ async def reject_registration(
                         "registration_already_completed",
                         "This application is already registered.",
                     )
-                raise _state_invalid(application.status, REGISTRATION_REJECTABLE_STATUSES)
-            if application.status not in REGISTRATION_REJECTABLE_STATUSES:
-                raise _state_invalid(application.status, REGISTRATION_REJECTABLE_STATUSES)
+                raise _state_invalid(application.status, rejection.sources)
+            if not rejection.permits(application.status):
+                raise _state_invalid(application.status, rejection.sources)
             if application.version != expected_version:
                 raise _version_conflict(application.version)
             _separation_of_duties(
@@ -1050,7 +1060,12 @@ async def reject_registration(
                 )
             )
             if not await _guarded(
-                repo.update_review_status(session, application_id, expected_version, "REJECTED")
+                repo.update_review_status(
+                    session,
+                    application_id,
+                    expected_version,
+                    APPLICATION_WORKFLOW.target(rejection.action),
+                )
             ):
                 raise _version_conflict(application.version)
             await repo.insert_status_history(

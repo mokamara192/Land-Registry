@@ -1,9 +1,13 @@
-"""PR1-M6 application review state machine: one definition, used everywhere.
+"""PR1-M6 application review state machine: compatibility view of the workflow registry.
 
-The database guard (`sl_application_guard`, migration 0009) enforces the same
-matrix independently, so a bug here cannot move an application along a path
-the database does not allow. This module is the readable source of truth for
-services, the officer UI and the documentation.
+Since PR2-M4 increment M4-A the definition lives in the code-defined registry
+(`app.workflow.applications.REGISTRATION_APPLICATION`, ADR-0023). This module keeps the
+PR1 names its importers use (services, routers, tests), derived from that one definition,
+so nothing about the PR1 matrix changed.
+
+The database guard (`sl_application_guard`, migration 0009) enforces the same matrix
+independently, so a bug here cannot move an application along a path the database does
+not allow.
 
 PROTOTYPE: these states describe a prototype administrative workflow. They are
 not Sierra Leone statutory registration stages. LEGAL VALIDATION REQUIRED.
@@ -11,109 +15,45 @@ not Sierra Leone statutory registration stages. LEGAL VALIDATION REQUIRED.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from app.workflow.applications import REGISTRATION_APPLICATION as _APPLICATION
+from app.workflow.registry import Transition
 
-from app.services.authorization import Capability
+__all__ = [
+    "CITIZEN_STATUS_LABELS",
+    "EDITABLE_STATUSES",
+    "REGISTRATION_REJECTABLE_STATUSES",
+    "REVIEW_QUEUE_STATUSES",
+    "SURVEY_ASSIGNABLE_STATUSES",
+    "SURVEY_DECISION_STATUSES",
+    "TERMINAL_STATUSES",
+    "TRANSITIONS",
+    "Transition",
+    "citizen_label",
+]
 
 #: Citizen-editable states (PR1-M4). Everything else is frozen citizen data.
-EDITABLE_STATUSES: tuple[str, ...] = ("DRAFT", "READY_FOR_SUBMISSION")
+EDITABLE_STATUSES: tuple[str, ...] = _APPLICATION.pre_submission_states
 
-#: States an officer can see in the review queue.
-REVIEW_QUEUE_STATUSES: tuple[str, ...] = (
-    "SUBMITTED",
-    "UNDER_REVIEW",
-    "SURVEY_CORRECTION_REQUESTED",
-    "SURVEY_ACCEPTED",
-    "REGISTERED",
-    "REJECTED",
+#: States an officer can see in the review queue (every state after submission).
+REVIEW_QUEUE_STATUSES: tuple[str, ...] = tuple(
+    s for s in _APPLICATION.states if s not in _APPLICATION.pre_submission_states
 )
 
 #: Terminal states. Nothing about the application changes afterwards.
-TERMINAL_STATUSES: tuple[str, ...] = ("REGISTERED", "REJECTED")
+TERMINAL_STATUSES: tuple[str, ...] = _APPLICATION.terminal_states
 
 #: Application states in which a submitted survey may receive a decision.
-SURVEY_DECISION_STATUSES: tuple[str, ...] = ("UNDER_REVIEW", "SURVEY_CORRECTION_REQUESTED")
+SURVEY_DECISION_STATUSES: tuple[str, ...] = _APPLICATION.sources("SURVEY_ACCEPTED")
 
 #: Application states from which registration may be rejected.
-REGISTRATION_REJECTABLE_STATUSES: tuple[str, ...] = (
-    "SUBMITTED",
-    "UNDER_REVIEW",
-    "SURVEY_CORRECTION_REQUESTED",
-    "SURVEY_ACCEPTED",
-)
+REGISTRATION_REJECTABLE_STATUSES: tuple[str, ...] = _APPLICATION.sources("REGISTRATION_REJECTED")
 
 #: Application states in which an officer may assign a survey to the application.
-SURVEY_ASSIGNABLE_STATUSES: tuple[str, ...] = (
-    "SUBMITTED",
-    "UNDER_REVIEW",
-    "SURVEY_CORRECTION_REQUESTED",
-)
+SURVEY_ASSIGNABLE_STATUSES: tuple[str, ...] = _APPLICATION.sources("SURVEY_ASSIGNED")
 
-
-@dataclass(frozen=True, slots=True)
-class Transition:
-    action: str
-    sources: tuple[str, ...]
-    target: str | None  # None: the target depends on the decision (see notes)
-    capabilities: tuple[Capability, ...]  # ALL are required
-    reason_required: bool
-    note: str
-
-
-#: The explicit transition matrix (documented in docs/prototype/PR1-M6-WORKFLOW.md).
+#: The explicit status-changing transition matrix (docs/prototype/PR1-M6-WORKFLOW.md).
 TRANSITIONS: dict[str, Transition] = {
-    "REVIEW_STARTED": Transition(
-        "REVIEW_STARTED",
-        ("SUBMITTED",),
-        "UNDER_REVIEW",
-        (Capability.APPLICATION_REVIEW,),
-        False,
-        "Officer opens the case for review.",
-    ),
-    "SURVEY_CORRECTION_REQUESTED": Transition(
-        "SURVEY_CORRECTION_REQUESTED",
-        SURVEY_DECISION_STATUSES,
-        "SURVEY_CORRECTION_REQUESTED",
-        (Capability.SURVEY_REVIEW,),
-        True,
-        "Submitted survey is kept immutable; a new survey revision is assigned.",
-    ),
-    "SURVEY_ACCEPTED": Transition(
-        "SURVEY_ACCEPTED",
-        SURVEY_DECISION_STATUSES,
-        "SURVEY_ACCEPTED",
-        (Capability.SURVEY_REVIEW,),
-        False,
-        "Survey evidence accepted for the registration decision; not a registration.",
-    ),
-    "SURVEY_REJECTED": Transition(
-        "SURVEY_REJECTED",
-        SURVEY_DECISION_STATUSES,
-        "UNDER_REVIEW",
-        (Capability.SURVEY_REVIEW,),
-        True,
-        "Survey evidence rejected and retained; the case stays under review.",
-    ),
-    "REGISTRATION_APPROVED": Transition(
-        "REGISTRATION_APPROVED",
-        ("SURVEY_ACCEPTED",),
-        "REGISTERED",
-        (
-            Capability.APPLICATION_APPROVE,
-            Capability.PARCEL_REGISTER,
-            Capability.OWNERSHIP_REGISTER,
-        ),
-        False,
-        "Atomic: decision, registered parcel, initial ownership and history together.",
-    ),
-    "REGISTRATION_REJECTED": Transition(
-        "REGISTRATION_REJECTED",
-        REGISTRATION_REJECTABLE_STATUSES,
-        "REJECTED",
-        (Capability.APPLICATION_REJECT,),
-        True,
-        "No parcel or ownership is created; documents and surveys are retained.",
-    ),
+    action: t for action, t in _APPLICATION.transitions.items() if t.status_change
 }
 
 #: Simple citizen-facing wording. Internal workflow detail is not exposed.
