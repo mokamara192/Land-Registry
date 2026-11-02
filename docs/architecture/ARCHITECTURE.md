@@ -332,7 +332,8 @@ ACCEPTED ──approve-registration──► REGISTERED parcel (needs QA approva
 ## 13. Resurvey cases, boundary proposals, field evidence, GIS workspace (PR2-M3 increment 2)
 
 > PROTOTYPE. ADR-0022 (Accepted, Option A) C-2, C-4, C-5 and OI-9 (resolved by a
-> parcel-only resurvey case). Implemented, uncommitted, awaiting approval. Who may order,
+> parcel-only resurvey case). Implemented and committed in `e3e9d83`; PR2-M3 closed by the
+> owner on 2026-11-02. Who may order,
 > QA, accept or review, and the legal effect of a proposal: LEGAL VALIDATION REQUIRED.
 
 ```

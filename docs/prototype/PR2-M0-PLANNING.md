@@ -246,8 +246,8 @@ append-only via `sl_forbid_mutation` for histories). Migration numbers are indic
 |---|---|---|---|
 | `0013` M1 identity and jurisdiction | `user_accounts`, `organizations`, `user_memberships`, `membership_scopes`, `membership_permission_grants` | `parcels.administrative_area_id`, `registration_applications.administrative_area_id` (nullable, same-district FK); `audit_events` v2 columns (nullable) and new `resource_type` values | Organizations, PR1 users' memberships and scopes, migrated land-officer grants |
 | `0014` M2 groups and rights (**as implemented**, `0014_pr2m2_land_rights`) | `landholding_classifications`, `landholding_groups`, `landholding_group_members`, `landholding_group_representatives`, `group_consent_records`, `right_types`, `land_rights`, `land_right_events`, `restriction_details`, `parcel_landholding_classifications` (historised parcel classification) | None. *Original plan: a nullable `parcels.landholding_type` column. It was replaced at PR2-M2 by `parcel_landholding_classifications`, so no PR1 parcel row is updated (ADR-0020, PR2-M2-COMPLETION).* | One OWNERSHIP `land_rights` row per PR1 `ownership_interests` row (link only; PR1 rows untouched) |
-| `0015` M3 survey QA and boundaries (revised by ADR-0022 C-2, C-4, C-5, C-8; not yet written, not authorized) | `survey_qa_reviews`, `survey_boundary_markers`, `survey_witnesses`, `survey_neighbour_acknowledgements`, `parcel_status_history`, `boundary_corrections` (proposals only; nothing applies them in M3); an additive `PR1_PRE_QA` legacy record if the M3 design chooses one (OI-4) | `surveys.status` + QA states; survey guard widened (`SUBMITTED_FOR_REVIEW → QA_IN_REVIEW`; `ACCEPTED` only with a `QA_APPROVED` review for the current `capture_version` or `PR1_PRE_QA`; SoD-2 reviewer ≠ `surveys.assigned_surveyor_subject`); `survey_points` accuracy metadata where absent. **No change to `parcel_geometry_versions`** (it already has `version_no` and `source_survey_id`; append-only, no row updated). **No reshape bypass in `parcels_05_guard`.** The parcel guard is widened only to *refuse* every status change away from `REGISTERED`, anchored or awaiting an anchor (C-5); `INACTIVE` / `ARCHIVED` stay unreachable for registered parcels | No UPDATE of final or append-only rows. `PR1_PRE_QA` only for surveys passing L-1 to L-4 (ADR-0022 C-4): an `ACCEPTED` `survey_reviews` row, its `survey_capture_version` = the survey's `capture_version`, `accepted_geometry` not null, `decided_at` before the cut-over recorded when `0015` runs. Recorded additively. Failing surveys and `SUBMITTED_FOR_REVIEW` surveys keep their status and need QA by a reviewer ≠ `surveys.assigned_surveyor_subject`. Migration report: counts passing and failing (with id and failed criterion), counts `SUBMITTED_FOR_REVIEW`, states the handling of each exception |
-| `0016` M4 workflow | `cases`, `case_parties`, `workflow_tasks`, `sla_policies`, `sla_clock_events`, `approval_policies`, `approval_requests`, `workflow_settings`, `correction_requests`, `correction_events`, `document_types`, `documents`, `document_links`, `document_verifications`, `notification_events` | `registration_applications.status` + SCREENING, RETURNED_INCOMPLETE, COMMUNITY_REVIEW, PUBLIC_NOTICE, REGISTRY_DECISION_PENDING; `ownership_transfers.status` + APPROVAL_PENDING; guards widened | Cases for every PR1 application and transfer; PR1 notifications into the in-app model |
+| `0015` M3 survey QA and boundaries (revised by ADR-0022 C-2, C-4, C-5, C-8; plan text kept. **As implemented:** `0015_pr2m3_survey_qa` (increment 1, `14e4ebd`) and `0016_pr2m3_resurvey_boundary` (increment 2, `e3e9d83`); proposals are `boundary_correction_proposals`, see PR2-M3-COMPLETION and DATABASE.md) | `survey_qa_reviews`, `survey_boundary_markers`, `survey_witnesses`, `survey_neighbour_acknowledgements`, `parcel_status_history`, `boundary_corrections` (proposals only; nothing applies them in M3); an additive `PR1_PRE_QA` legacy record if the M3 design chooses one (OI-4) | `surveys.status` + QA states; survey guard widened (`SUBMITTED_FOR_REVIEW → QA_IN_REVIEW`; `ACCEPTED` only with a `QA_APPROVED` review for the current `capture_version` or `PR1_PRE_QA`; SoD-2 reviewer ≠ `surveys.assigned_surveyor_subject`); `survey_points` accuracy metadata where absent. **No change to `parcel_geometry_versions`** (it already has `version_no` and `source_survey_id`; append-only, no row updated). **No reshape bypass in `parcels_05_guard`.** The parcel guard is widened only to *refuse* every status change away from `REGISTERED`, anchored or awaiting an anchor (C-5); `INACTIVE` / `ARCHIVED` stay unreachable for registered parcels | No UPDATE of final or append-only rows. `PR1_PRE_QA` only for surveys passing L-1 to L-4 (ADR-0022 C-4): an `ACCEPTED` `survey_reviews` row, its `survey_capture_version` = the survey's `capture_version`, `accepted_geometry` not null, `decided_at` before the cut-over recorded when `0015` runs. Recorded additively. Failing surveys and `SUBMITTED_FOR_REVIEW` surveys keep their status and need QA by a reviewer ≠ `surveys.assigned_surveyor_subject`. Migration report: counts passing and failing (with id and failed criterion), counts `SUBMITTED_FOR_REVIEW`, states the handling of each exception |
+| `0016` M4 workflow (**renumbered:** `0016` is taken by PR2-M3; PR2-M4 migrations start at `0017_pr2m4_*`, one per increment, downgrade refused, ADR-0023 A-18; the list below is the plan, narrowed by ADR-0023 A-14, P-7 and P-8: no new bucket, registration gains SCREENING, RETURNED_INCOMPLETE and REGISTRY_DECISION_PENDING only, COMMUNITY_REVIEW and PUBLIC_NOTICE wait for M5) | `cases`, `case_parties`, `workflow_tasks`, `sla_policies`, `sla_clock_events`, `approval_policies`, `approval_requests`, `workflow_settings`, `correction_requests`, `correction_events`, `document_types`, `documents`, `document_links`, `document_verifications`, `notification_events` | `registration_applications.status` + SCREENING, RETURNED_INCOMPLETE, COMMUNITY_REVIEW, PUBLIC_NOTICE, REGISTRY_DECISION_PENDING; `ownership_transfers.status` + APPROVAL_PENDING; guards widened | Cases for every PR1 application and transfer; PR1 notifications into the in-app model |
 | `0017` M5 notice, objections, disputes | `public_notices`, `objections`, `disputes`, `dispute_parties`, `dispute_subjects`, `dispute_events`, `dispute_decisions`, `referrals`, `eligibility_evaluations` | Decision tables reference `eligibility_evaluation_id` (nullable for PR1 rows) | — |
 | `0018` M6 fees and valuation | `fee_schedules`, `fee_items`, `fee_assessments`, `invoices`, `payment_attempts`, `payments`, `receipts`, `fee_waivers`, `reconciliation_runs`, `valuation_requests`, `valuation_inputs`, `valuation_reports` | — | — |
 | `0019` M7 citizen experience | `appointments`, `notification_templates`, `notification_deliveries`, `notification_preferences` | `ownership_transfers.status` + AWAITING_RECIPIENT, RECIPIENT_ACCEPTED, RECIPIENT_DECLINED; recipient response columns | — |
@@ -337,7 +337,10 @@ this machine, no penetration test.
 
 ## 11. ADR proposals
 
-All **Proposed**. Each must be accepted before the milestone that implements it.
+All **Proposed** at PR2-M0. Each must be accepted before the milestone that implements it.
+Current status: the [ADR index](../architecture/adr/README.md) (as of 2026-11-02: 0018 …
+0023 and 0026 accepted; 0027, 0029 and 0030 partially accepted; 0024, 0025 and 0028
+Proposed).
 
 | ADR | Title | Needed by |
 |---|---|---|
@@ -563,6 +566,26 @@ dependency, not an authorization.
   checked.
 - Labels stay `ANDROID NATIVE FIELD VALIDATION PENDING` and
   `IOS DEVICE VALIDATION PENDING`.
+
+## 16b. PR2-M4 decision package (owner-accepted 2026-11-02)
+
+On 2026-11-02 the project owner formally closed PR2-M3, accepted the PR2-M4 decision
+package and authorized PR2-M4 increments **M4-0** (documentation alignment) and **M4-A**
+(code-defined workflow registry) only. Each later increment needs the owner's review of
+the previous increment's report. Binding detail: ADR-0023 "Acceptance clarifications"
+A-1 … A-19 and P-1 … P-9; ADR-0026, ADR-0027, ADR-0029 and ADR-0030 acceptance sections;
+ADR-0022 "PR2-M3 closure and PR2-M4 decisions"; report `PR2-M4-COMPLETION.md`.
+
+| Topic | Accepted decision |
+|---|---|
+| Transitions | Code-defined transitions, guards and effects; only permitted values are configurable; no administrator-defined graphs (A-1 … A-3) |
+| Mandatory policies | `boundary.correction` and `config.change` can never be disabled (A-4, A-6; resolves ADR-0022 OI-3) |
+| Boundary corrections | Source-survey QA reviewer is neither maker nor checker (A-5; resolves OI-7). No boundary correction is executed or applied in M4; OI-2 stays a hard deferral (A-11) |
+| Separation of duties | SoD-1 and SoD-3 enforced at the database boundary too (A-7); checker eligibility re-read from PostgreSQL at decision time (A-8); a changed target version expires a request (A-9) |
+| Corrections | CLERICAL and RIGHTS_HOLDER only (A-10); clerical never touches certificate snapshots or anchor payloads (A-12); rights-holder excludes OWNERSHIP rights (A-13) |
+| Documents, notifications, timeline | DOCUMENTS bucket, prefix `case_documents/` (A-14); in-app notifications only (A-15); staff timeline is a redacted read-only SQL read model (A-16) |
+| Runtime and migrations | Jobs worker from the existing API image (A-17); migrations from `0017_pr2m4_*`, downgrade refused (A-18) |
+| Scope | M5 eligibility and notices and M6 fees stay out (A-19); D-05 demo settings with a fixture-only PR1-compatibility profile (P-2); increment order M4-0 … M4-I (P-9) |
 
 ---
 

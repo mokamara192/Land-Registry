@@ -5,6 +5,11 @@ see below), 2 and 4 (without `investigation:export`) are Accepted. The PR2-M2 au
 (below) is Accepted at PR2-M2 start (2026-10-26). Item 3 (unified
 timeline), the `case_id`, `session_ref_hash` and `client_ip_hash` columns and the export
 package remain **Proposed** (due before PR2-M4 / PR2-M8). Proposed at PR2-M0.
+The PR2-M3 slices (below) are Accepted: increment 1 per the owner's PR2-M3 instruction,
+increment 2 with the owner's closure of PR2-M3 (2026-11-02). Item 3 for the **staff**
+timeline and the `case_id` column are Accepted for PR2-M4 (decision package 2026-11-02,
+below); the citizen timeline, `session_ref_hash`, `client_ip_hash` and the export package
+remain **Proposed**.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0014, ADR-0018, ADR-0019, ADR-0023.
 
@@ -78,7 +83,8 @@ The text above is unchanged. Recorded at PR2-M3:
 - **Increment 1 (accepted per the owner's PR2-M3 instruction):** resource type
   `SURVEY_QA`; actions `SURVEY_QA_QUEUE_VIEWED`, `SURVEY_QA_OPENED`, `SURVEY_QA_STARTED`,
   `SURVEY_QA_APPROVED`, `SURVEY_QA_RETURNED`, with the M1 v2 context.
-- **Increment 2 (implemented 2026-10-29, uncommitted, awaiting the owner's acceptance):**
+- **Increment 2 (implemented 2026-10-29, committed in `e3e9d83`; accepted with the owner's
+  closure of PR2-M3 on 2026-11-02):**
   resource types `RESURVEY_CASE`, `BOUNDARY_CORRECTION`, `FIELD_EVIDENCE` (legacy QA uses
   `SURVEY_QA`); actions `SURVEY_QA_LEGACY_APPROVED`, `SURVEY_QA_LEGACY_NOT_APPROVED`,
   `RESURVEY_CASE_CREATED`, `RESURVEY_CASE_VIEWED`, `RESURVEY_SURVEY_ASSIGNED`,
@@ -98,3 +104,17 @@ The text above is unchanged. Recorded at PR2-M3:
 
 - Audit completeness becomes a security gate at each milestone (prompt §60); the
   integrity check gains "state change without audit" invariants for new tables.
+
+## PR2-M4 acceptance (decision package, 2026-11-02)
+
+Only this part is accepted for PR2-M4; nothing else in this ADR is widened.
+
+- **Staff timeline (item 3, staff audience):** a redacted, read-only SQL read model over
+  the existing domain histories and the new PR2-M4 event tables (ADR-0023 A-16). It is
+  not a source of truth and writes nothing. Staff notes are shown only to staff whose
+  scope covers the record; personal data of other parties is not added. Implemented in
+  increment M4-B.
+- **`case_id`:** the nullable audit column arrives with the `cases` table (M4-B); PR1
+  rows stay valid.
+- Still **Proposed:** the citizen timeline (PR2-M7), `session_ref_hash`,
+  `client_ip_hash` and the export package (PR2-M8).

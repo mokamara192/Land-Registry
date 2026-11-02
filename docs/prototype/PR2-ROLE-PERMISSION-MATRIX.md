@@ -6,8 +6,9 @@ catalogue, the jurisdiction model and the identity/administration/compliance-rea
 permissions (§7 records exactly what is implemented). Permissions of later workflows are
 catalogued and gain routes in their milestones. PR2-M1 (baseline `d565d42`) and PR2-M2
 (baseline `604aed5`, §8) are complete; §9 records the PR2-M3 design (authorized
-2026-10-28), increment 1 as committed (`14e4ebd`, §9a) and increment 2 as implemented
-(§9a-2, uncommitted).
+2026-10-28), increment 1 as committed (`14e4ebd`, §9a) and increment 2 as committed
+(`e3e9d83`, §9a-2); PR2-M3 was closed on 2026-11-02. §10 records the PR2-M4 decisions
+(2026-11-02) that affect this matrix; PR2-M4 increments M4-0 and M4-A add no permission.
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §4–§12, §43.
 **Plan:** [PR2-M0-PLANNING.md](PR2-M0-PLANNING.md) §4–§5.
 
@@ -343,7 +344,7 @@ approved design for the whole milestone, and rows not covered by §9a are not bu
 Tests: `tests/test_pr2m3_unit.py`, `tests/db/test_pr2m3_survey_qa.py`,
 `tests/integration/test_pr2m3_survey_qa.py`.
 
-### 9a-2. As implemented in PR2-M3 increment 2 (implemented, uncommitted, awaiting approval)
+### 9a-2. As implemented in PR2-M3 increment 2 (committed in `e3e9d83`; PR2-M3 closed 2026-11-02)
 
 | Permission or rule | Implemented holders and behaviour |
 |---|---|
@@ -374,3 +375,19 @@ Tests: `tests/test_pr2m3b_unit.py`, `tests/db/test_pr2m3_resurvey.py`,
 | RESTRICTED overlay | Returned only to callers that also hold `restriction:view` in scope. Labelled "Restriction recorded — not enforced by this prototype". Does not widen restriction visibility |
 | DISPUTED overlay | Omitted or shown as "not available (planned for PR2-M5)" for every role. No synthetic dispute data |
 | `gis:export` | Jurisdiction-filtered and audited. It exports no dispute state. If an export carries restriction flags, they appear only for `restriction:view` holders and keep the "not enforced" label |
+
+## 10. PR2-M4 decisions affecting this matrix (accepted 2026-11-02)
+
+Binding detail: ADR-0023 acceptance clarifications. M4-0 and M4-A add no permission; the
+rows below take effect in the increments named.
+
+| Permission or rule | PR2-M4 decision |
+|---|---|
+| Checker of an MC action (§3.7) | Holds the action's permission with a scope covering the target, re-read from PostgreSQL at decision time (A-8); never the maker (SoD-1) and never a party to the case (SoD-3), enforced in the service and by the database (A-7). Applies to every role, not only land_officer (M4-C) |
+| `boundary.correction` policy | Mandatory, never disableable (A-4). The source survey's QA reviewer can be neither maker nor checker (A-5). No executor in PR2-M4: `parcel:boundary_correct` keeps no executing route (A-11) |
+| `config.change` policy (`workflow_config:manage`) | Mandatory (A-6) |
+| `correction:approve` | Added in M4-F for CLERICAL and RIGHTS_HOLDER corrections only (P-6); never for boundary proposals |
+| Policy keys | Added for `right:register`, `right:end`, `restriction:apply` and `certificate:reissue`; `override.manual` not implemented (P-5) |
+| `certificate:revoke` (NA, B·N·MC) | `certificate.revoke` on in the PR2 demo settings, off only in the fixture-only PR1-compatibility profile (P-2; settles the §5 "disabled by default" wording) |
+| `transfer:approve` | Under `transfer.sensitive` for transfers created after the M4-H migration (P-8). PR1 had no reviewer ≠ approver rule (verified 2026-11-02) |
+| Synthetic checkers | A second registrar per district and a second legal/finance/compliance user are added with M4-C (P-3) |

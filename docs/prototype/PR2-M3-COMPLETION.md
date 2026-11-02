@@ -1,6 +1,10 @@
 # PR2-M3 — Survey QA & Advanced GIS: completion report (increments 1 and 2)
 
-**Status:** **PR2-M3 NOT COMPLETE.** Increment 1 (survey technical QA gate and
+**Status:** **PR2-M3 — CLOSED by the project owner on 2026-11-02** for the prototype
+development sequence (§C13). The paragraph below is the status as recorded before that
+closure.
+
+**Status before closure:** **PR2-M3 NOT COMPLETE.** Increment 1 (survey technical QA gate and
 registered-parcel status protection, Part A below) was committed and pushed by the
 operator as `14e4ebd` ("PR2 M3"). Increment 2 (legacy QA route, parcel-only resurvey
 cases, field evidence, parcel status history, GIS QA workspace, boundary-correction
@@ -742,3 +746,24 @@ PR2-M3 status after these commits: every PR2-M3 increment, C-7 included, is comm
 **PR2-M3 NOT COMPLETE** until the owner accepts ADR-0022 L-1 … L-8, the ADR-0029
 increment-2 audit slice and the scope narrowings, and formally closes the milestone.
 Native status: `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`.
+
+## C13. Closure (2026-11-02)
+
+The project owner formally closed PR2-M3 for the prototype development sequence on
+2026-11-02, in the instruction that authorized PR2-M4 increments M4-0 and M4-A. The
+closure covers the conditions listed in §C12: ADR-0022 L-1 … L-8 (L-9 was accepted on
+2026-10-31), the ADR-0029 increment-2 audit slice and the scope narrowings. Recorded in
+the ADRs on 2026-11-02 (ADR-0022 "PR2-M3 closure and PR2-M4 decisions", ADR-0029 Status).
+
+State at closure:
+
+- Commits `128fe9f` (C-7 baseline), `5003742` (cleanup only) and `9837876` (SHA record)
+  are local; `origin/main` was `c4f733a` (3 behind). None of them is claimed to be on
+  `origin`.
+- Not verified and carried forward (`PR2-LIMITATIONS.md` §5c): the 18 phase-gated Fabric
+  scenario tests of the C-7 isolated run; the isolated adapter's contract version
+  (`contract None`); `ANDROID NATIVE FIELD VALIDATION PENDING`,
+  `IOS DEVICE VALIDATION PENDING`.
+- Applying a boundary correction stays outside every milestone so far (ADR-0022 OI-2).
+
+Closure is a prototype milestone decision, not legal validation or production approval.

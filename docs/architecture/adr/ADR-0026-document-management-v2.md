@@ -1,6 +1,8 @@
 # ADR-0026 — Document management v2: case documents, verification records and sensitivity
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Decision due before PR2-M4 implementation.
+**Status:** **Accepted** for PR2-M4 (project owner, PR2-M4 decision package, 2026-11-02),
+with the storage clarification below. Proposed at PR2-M0 (2026-10-26); the proposed text
+is kept unchanged.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0012 (S3 only), ADR-0014, ADR-0019, ADR-0023.
 
@@ -38,3 +40,14 @@ notices, payments, legacy records), verification status, sensitivity and access 
 
 - Duplicate document hash becomes a risk indicator (PR2-M8).
 - Required-document workflow guards read the latest verification status.
+
+## Acceptance clarifications (PR2-M4 decision package, 2026-11-02)
+
+- **Storage (narrows item 5):** case documents reuse the existing DOCUMENTS bucket under
+  the key prefix `case_documents/` (ADR-0023 A-14). The new buckets
+  `sl-dlrbvp-case-documents` and `sl-dlrbvp-legacy-scans` are **not** created; the locked
+  three-bucket configuration of ADR-0012 is unchanged, as for field evidence (ADR-0022
+  L-7). Legacy scans are a PR2-M9 matter and need their own decision.
+- Implemented in increment M4-E; nothing is built before it.
+- VERIFIED still means "checked by a prototype officer"; external authenticity and legal
+  sufficiency of any document: **LEGAL VALIDATION REQUIRED**.

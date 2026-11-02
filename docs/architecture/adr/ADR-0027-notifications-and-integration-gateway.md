@@ -1,7 +1,9 @@
 # ADR-0027 — Notification engine and external integration gateway (REAL / SANDBOX / MOCK / DISABLED)
 
-**Status:** Proposed (PR2-M0, 2026-10-26). Decision due before PR2-M4 (notification outbox)
-and PR2-M9 (gateway generalisation).
+**Status:** **Partially accepted** (project owner, PR2-M4 decision package, 2026-11-02):
+the notification outbox for **in-app** notifications only (see the clarifications below).
+Templates, e-mail and SMS channels and the integration gateway remain **Proposed** (PR2-M7,
+PR2-M9). Proposed at PR2-M0 (2026-10-26); the proposed text is kept unchanged.
 **Deciders:** PR2 project team; approver.
 **Relates to:** ADR-0006, ADR-0015 (Fabric adapter pattern), ADR-0023, ADR-0025, ADR-0028.
 
@@ -49,3 +51,16 @@ revenue integration.
 
 - The payment port (ADR-0025) is built in PR2-M6 and registered in the gateway in PR2-M9.
 - Integration health appears on the national dashboard (`integration:view`).
+
+## Acceptance clarifications (PR2-M4 decision package, 2026-11-02)
+
+- Accepted for PR2-M4: notifications item 1 (transitions write `notification_events` in
+  the same transaction) and item 4 (PR1 `application_notifications` rows feed the in-app
+  read model; the table and its writers are kept), delivered **in-app only**
+  (ADR-0023 A-15). No e-mail or SMS adapter, template engine or delivery channel is
+  built in PR2-M4; no message leaves the system.
+- The jobs worker that processes the outbox runs from the existing API image
+  (ADR-0023 A-17).
+- Implemented in increment M4-G; nothing is built before it.
+- Notifications item 2 (templates and channels) and the whole integration gateway stay
+  **Proposed**.

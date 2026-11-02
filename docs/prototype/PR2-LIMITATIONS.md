@@ -94,7 +94,8 @@ are marked; §5a lists what increment 2 adds.
 
 ## 5a. Added by PR2-M3 increment 2 (legacy QA, resurvey cases, field evidence, status history, GIS workspace, boundary proposals)
 
-Implemented, uncommitted, awaiting approval.
+Implemented and committed in `e3e9d83` (2026-10-31); PR2-M3 was closed by the owner on
+2026-11-02.
 
 | Limitation | Notes |
 |---|---|
@@ -127,3 +128,27 @@ structured-feedback follow-up was committed separately on 2026-11-02 (SHA in
 | Offline copies may be stale | Offline, the list shows the encrypted copies saved on this device, labelled as possibly out of date; nothing is fetched, queued or changed by reading them |
 | No QA actions on mobile | Surveyors never QA, approve or return on the device (QA is a web workflow; SoD-2 stays server-side); nothing new is queued in the outbox |
 | Native behaviour unverified | Logic is Jest-tested and both Metro release bundles build; nothing ran on a device. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` |
+
+## 5c. Carried out of PR2-M3 (closed 2026-11-02)
+
+| Limitation | Notes |
+|---|---|
+| Fabric outage scenarios not re-run for C-7 | The 18 phase-gated scenario tests (M7 ×5, M8 ×5, M9 ×5, M10 ×3) were skipped in the isolated C-7 integration run; their host script stops and starts Fabric containers without a Compose project name (`PR2-M3-COMPLETION.md` §C11a) |
+| Isolated adapter contract version unverified | The isolated gateway accepted its token, but the contract-version lookup logged `contract None`; the reported contract version was not verified |
+| Native mobile | `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING`; Metro release bundles are not device validation |
+| Local commits | `128fe9f`, `5003742` and `9837876` were local and not on `origin/main` when PR2-M3 was closed |
+
+## 6. PR2-M4 (workflow, tasks and maker-checker; in progress)
+
+Authorized 2026-11-02 for increments M4-0 and M4-A only (ADR-0023 accepted). Report:
+`PR2-M4-COMPLETION.md`.
+
+| Limitation | Notes |
+|---|---|
+| No maker-checker yet | Until M4-C, sensitive actions stay single-actor as in PR1 and PR2-M2 (registration approval, transfer approval, `right:register`, `right:end`, `restriction:apply`, restriction release), each audited |
+| PR1 transfers have no reviewer ≠ approver rule | Verified 2026-11-02 in the code and the live database definitions: only a party to the transfer is refused (service rule `party_cannot_decide`); the database guard does not compare the reviewer with the decider. The two-person control is `transfer.sensitive` (M4-H) |
+| Boundary corrections | Never executed or applied in PR2-M4 (ADR-0023 A-11; ADR-0022 OI-2 hard deferral) |
+| Correction kinds | CLERICAL and RIGHTS_HOLDER only (M4-F); clerical never changes a certificate snapshot or an anchor payload; rights-holder excludes OWNERSHIP rights; certificate reissue on correction is deferred |
+| Notifications | In-app only (M4-G); no e-mail, SMS or templates |
+| Eligibility, notices and fees | Out of PR2-M4 (PR2-M5, PR2-M6) |
+| Legal meaning | Approval levels, correction authority, durations and required documents are prototype values: **LEGAL VALIDATION REQUIRED** |

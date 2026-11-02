@@ -15,29 +15,37 @@ baseline: `SL-DLRBVP_PR1_Master_AI_Development_Prompt.md`. Elaborated plan:
 `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md`; plan `docs/prototype/PR2-M0-PLANNING.md`
 (milestone order §12); scope `docs/prototype/PR2-SCOPE.md`. PR2-M0 and PR2-M1 are
 COMPLETE. PR2-M2 (landholding groups and rights registry) is COMPLETE AND FROZEN. PR2-M3
-(survey QA and advanced GIS) is authorized and in progress (NOT COMPLETE): increment 1
-(survey QA gate, registered-parcel status protection, migration `0015`) is committed
-(`14e4ebd`); increment 2 (legacy QA, resurvey cases, field evidence, status history,
-boundary-correction proposals, GIS workspace, web QA pages, migration `0016`) is
-committed (`e3e9d83`, SHA record `cce3d2b`); mobile QA feedback (C-7, shared React Native
-code reading the structured `qaFeedback` of `GET /api/v1/surveys/assigned`, ADR-0022 L-9,
-accepted; never instruction text) is committed (first version `c4f733a`, structured
-follow-up in its own commit, recorded in `PR2-M3-COMPLETION.md` §C12); PR2-M4 is not authorized. ADR-0018, ADR-0019, ADR-0020 (within its PR2-M2
-boundaries), ADR-0021 (Option A) and ADR-0022 (Option A, with its acceptance
-clarifications) are Accepted, and the PR2-M1 and PR2-M2 audit slices and the PR2-M3
-increment-1 `SURVEY_QA` slice of ADR-0029 are Accepted. The ADR-0022 implementation
-decision log (OI-9 resurvey cases, legacy QA, proposal states) and the PR2-M3
-increment-2 audit slice are recorded and await the owner's acceptance. The other PR2 ADRs remain Proposed, and the rules and locked decisions below
-apply unchanged until an ADR amends them.
+(survey QA and advanced GIS) was CLOSED by the owner on 2026-11-02 (increment 1
+`14e4ebd`, increment 2 `e3e9d83`, C-7 baseline `128fe9f`, cleanup `5003742`, SHA record
+`9837876`; report `PR2-M3-COMPLETION.md`). PR2-M4 (workflow, tasks and maker-checker) is
+authorized for increments M4-0 and M4-A only (2026-11-02); every later increment needs
+the owner's review of the previous report. ADR-0018, ADR-0019, ADR-0020 (within its
+PR2-M2 boundaries), ADR-0021 (Option A), ADR-0022 (Option A, with its acceptance
+clarifications and implementation log L-1 … L-9), ADR-0023 (with clarifications A-1 …
+A-19, P-1 … P-9) and ADR-0026 (storage narrowed) are Accepted; ADR-0029 (PR2-M1, PR2-M2,
+PR2-M3 slices and the PR2-M4 staff timeline and `case_id`), ADR-0027 (in-app outbox) and
+ADR-0030 (maker-checker part) are partially accepted. The other PR2 ADRs remain Proposed,
+and the rules and locked decisions below apply unchanged until an ADR amends them.
+
+**Workflow (PR2-M4, ADR-0023):** transitions, guards and effects are defined in code (the
+registry `app/workflow/`, from increment M4-A); only permitted values are configurable and administrators never define
+transition graphs. The PostgreSQL transition guards stay and are widened in the same
+migration as any new state. `boundary.correction` and `config.change` maker-checker are
+mandatory and never switchable; the survey QA gate is not a setting. Never execute or
+apply a boundary correction in PR2-M4 (ADR-0022 OI-2). M4 corrections are CLERICAL and
+RIGHTS_HOLDER only: clerical never changes a certificate snapshot or an anchor payload,
+rights-holder never touches an OWNERSHIP right. PR2-M4 migrations start at
+`0017_pr2m4_*` and refuse downgrade.
 
 **Survey QA (PR2-M3, ADR-0022 C-4/C-5):** a survey reaches registry acceptance only from
 `QA_APPROVED`; the assigned surveyor never QAs their own survey (enforced in the service
 and by PostgreSQL); `PR1_PRE_QA` is a separate legacy marker and never a QA approval;
 a REGISTERED parcel never changes status or geometry in place. Never let a
 boundary-correction proposal change registered geometry or reach an applied state: its
-states are REQUESTED, UNDER_REVIEW, REJECTED and WITHDRAWN only, there is no
-`correction:approve` capability, and `parcel_geometry_versions` accepts rows only from the
-parcel trigger. A resurvey case is parcel-only (never fabricate an application) and a case
+states are REQUESTED, UNDER_REVIEW, REJECTED and WITHDRAWN only, no capability approves
+or applies a proposal (the `correction:approve` planned for M4-F covers CLERICAL and
+RIGHTS_HOLDER corrections only, ADR-0023 P-6), and `parcel_geometry_versions` accepts
+rows only from the parcel trigger. A resurvey case is parcel-only (never fabricate an application) and a case
 survey is never a registration basis. A legacy QA review is a separate append-only record;
 never update a survey or its `survey_reviews` history to "fix" a legacy acceptance.
 

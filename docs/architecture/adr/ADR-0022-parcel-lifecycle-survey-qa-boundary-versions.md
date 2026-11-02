@@ -327,11 +327,11 @@ other issues are not settled by this acceptance.
 |---|---|---|---|
 | OI-1 | ADR-0028 decides "per type, where justified" whether to anchor each new event. Applying boundary corrections requires `BOUNDARY_VERSIONED`, plus a verification rule for a parcel whose live geometry differs from its registration anchor | Owner and technical decision at ADR-0028 acceptance (PR2-M10) | Open |
 | OI-2 | No milestone is assigned to the boundary-correction apply step. The earliest possible point is after PR2-M10 | Owner | Open |
-| OI-3 | Whether the `boundary.correction` maker-checker policy may ever be configured off. D-05 makes policies configurable, while C-2 requires maker-checker for applying a correction | Owner, at ADR-0023 acceptance (PR2-M4) | Open |
+| OI-3 | Whether the `boundary.correction` maker-checker policy may ever be configured off. D-05 makes policies configurable, while C-2 requires maker-checker for applying a correction | Owner, at ADR-0023 acceptance (PR2-M4) | **Resolved 2026-11-02:** mandatory and cannot be disabled (ADR-0023 A-4) |
 | OI-4 | Additive representation of `PR1_PRE_QA`, including how the `0015` cut-over instant used by L-4 is recorded | Technical, PR2-M3 design gate before `0015` | Open |
 | OI-5 | Whether PR1 surveys that are `ACCEPTED` but unregistered at migration may still register on `PR1_PRE_QA`. Rationale: a pre-gate acceptance is not QA approval, and its evidence must be reliable before it is relied on | Owner decision | **Resolved in C-4:** only surveys passing L-1 to L-4 qualify; all others need explicit QA by a reviewer ≠ `surveys.assigned_surveyor_subject`; migration report required |
 | OI-6 | Verification semantics for `INACTIVE` / `ARCHIVED` anchored parcels. Rationale: verification and anchoring read the parcel only while `REGISTERED` | Owner and technical (ADR-0028) | **Resolved for PR2-M3 in C-5:** no stored-status change away from `REGISTERED` (anchored or awaiting an anchor), refused by the service and the parcel guard; any future transition needs a separately authorized design, an ADR-0028 rule and verification tests (AC2-41). The semantics of the future states stay with ADR-0028 |
-| OI-7 | Whether a QA reviewer may also be the maker or checker of the same boundary correction | Owner, at ADR-0023 acceptance | Open |
+| OI-7 | Whether a QA reviewer may also be the maker or checker of the same boundary correction | Owner, at ADR-0023 acceptance | **Resolved 2026-11-02:** no; the source survey's QA reviewer can be neither maker nor checker (ADR-0023 A-5) |
 | OI-8 | Survey QA tolerances (accuracy, area and perimeter differences). PR2 uses configurable synthetic values | Survey and institutional validation | Open |
 | OI-9 | A boundary proposal needs a QA-approved `RESURVEY` of a registered parcel. No PR1 route creates a parcel-only `RESURVEY` (PR1 assignment is application-based), and `survey_reviews.application_id` is NOT NULL, so a parcel-only survey cannot take a PR1 registry review. M3 design must define a valid path. This ADR does not authorize building it | Technical, PR2-M3 design gate | Open (design dependency) |
 
@@ -361,9 +361,9 @@ Nothing in this ADR is legal authorization or a claim of legal compliance.
 ## Implementation decision log (additive; the accepted text above is unchanged)
 
 Recorded 2026-10-29 at PR2-M3 increment 2 (migration `0016_pr2m3_resurvey_boundary`,
-implemented, uncommitted, **awaiting the owner's acceptance of these entries**). The
-owner's PR2-M3 master execution instruction of 2026-10-29 asked for each item; none of
-them widens C-1 … C-8.
+committed in `e3e9d83`). The owner's PR2-M3 master execution instruction of 2026-10-29
+asked for each item; none of them widens C-1 … C-8. Acceptance status: see "PR2-M3
+closure and PR2-M4 decisions" below.
 
 | # | Entry | Relates to |
 |---|---|---|
@@ -376,3 +376,23 @@ them widens C-1 … C-8.
 | L-7 | **Field-evidence storage:** files reuse the existing private field-survey evidence bucket `SURVEY_PHOTOS` under the key prefix `field_evidence/` (ADR-0012 unchanged; a new bucket was rejected because it changes the locked three-bucket configuration) | C-7 (evidence part) |
 | L-8 | **Not built in increment 2:** mobile QA feedback (C-7). PR2-M3 is therefore not complete | C-7 |
 | L-9 | **C-7 mobile QA feedback (added 2026-10-31 and committed by the operator in `c4f733a`; revised the same day by the owner's follow-up, committed separately on 2026-11-02 (`PR2-M3-COMPLETION.md` §C12); ACCEPTED by the project owner on 2026-10-31; supersedes the "not built" status of L-8):** the existing surveyor endpoint `GET /api/v1/surveys/assigned` gains an optional structured `qaFeedback` `{status: "QA_RETURNED", revision, reason}` derived in SQL from the authoritative RETURNED `survey_qa_reviews` row that opened the listed revision (predecessor `QA_RETURNED`, same surveyor). Shared React Native code uses only that field to identify a QA return; free-text instructions (including the server-written `QA RETURNED (revision N): …`) are shown as ordinary instructions and never interpreted. The cached field is kept in the existing encrypted `sync_meta` table and shown as possibly out of date offline. The `/api/v1/survey-qa` routes stay reviewer-only. No new endpoint, capability, migration, local table or outbox operation; reviewer identity, comment, review time and checks are never sent; nothing is approved or returned on the device. Registry correction requests are not QA returns and carry no structured feedback. A surveyor-readable QA review record (review time, capture version, checks, `QA_IN_REVIEW` / `QA_APPROVED`) is not built and would need an owner decision. `ANDROID NATIVE FIELD VALIDATION PENDING`, `IOS DEVICE VALIDATION PENDING` | C-3, C-7 |
+
+## PR2-M3 closure and PR2-M4 decisions (additive, 2026-11-02)
+
+- **PR2-M3 closed.** The project owner formally closed PR2-M3 on 2026-11-02. The closure
+  conditions recorded in `PR2-M3-COMPLETION.md` §C12 were the owner's acceptance of
+  L-1 … L-8, the ADR-0029 increment-2 audit slice and the scope narrowings; the log
+  entries L-1 … L-8 are therefore recorded as accepted with that closure (L-9 was
+  accepted on 2026-10-31). OI-9 is resolved by L-1.
+- **OI-3 resolved:** the `boundary.correction` maker-checker policy is mandatory and can
+  never be configured off (ADR-0023 A-4).
+- **OI-7 resolved:** the QA reviewer of the source survey can be neither the maker nor
+  the checker of the same boundary correction (ADR-0023 A-5).
+- **OI-2 stays open as a hard deferral.** PR2-M4 builds the generic maker-checker engine
+  only. It adds no executing `parcel:boundary_correct` route, no `boundary.correction`
+  executor, no write to `parcels.geometry` and no applied `parcel_geometry_versions` row,
+  and it relaxes neither `sl_parcels_guard` nor the geometry-version writer guard.
+  Registration anchors and their verification are unchanged. Applying a correction still
+  needs `BOUNDARY_VERSIONED` verified on the real development Fabric (PR2-M10, OI-1) and a
+  separately authorized milestone (ADR-0023 A-11).
+- Nothing in C-1 … C-8 is changed.

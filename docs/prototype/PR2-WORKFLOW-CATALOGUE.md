@@ -1,7 +1,9 @@
 # PR2 workflow catalogue
 
-**Status:** PROPOSED at PR2-M0 (2026-10-26). Not implemented. Each workflow becomes binding
-in the milestone that implements it, after its ADR is accepted.
+**Status:** PROPOSED at PR2-M0 (2026-10-26). Each workflow becomes binding in the
+milestone that implements it, after its ADR is accepted. Implemented so far: W-02 and the
+W-07 boundary-proposal part (PR2-M3), W-05 recording (PR2-M2), W-08 (PR2-M2, as noted in
+§10), W-18 (PR2-M1). ADR-0023 was accepted on 2026-11-02 (PR2-M4).
 **Requirements:** `SL-DLRBVP_PR2_Master_AI_Development_Prompt.md` §16–§35.
 **Engine design:** ADR-0023. **Permissions:** [PR2-ROLE-PERMISSION-MATRIX.md](PR2-ROLE-PERMISSION-MATRIX.md).
 
@@ -39,6 +41,11 @@ Configurable values (`workflow_settings`, versioned, audited, administrator-mana
 maker-checker): maker-checker on/off per policy key, SLA durations, notice durations,
 required documents and fee items per service type. Code defines **which** rules exist; data
 sets **their values**.
+
+**Accepted 2026-11-02 (ADR-0023 A-1 … A-6):** transitions, guards and effects are code;
+administrators never define transition graphs; `boundary.correction` and `config.change`
+are mandatory policies that no setting can switch off; the survey QA gate is not a
+setting at all.
 
 ## 2. Catalogue
 
@@ -251,8 +258,11 @@ PR1 pipeline.
   guard refuses the change. A future lifecycle transition needs a separately authorized
   design and verification tests proving that existing registrations still verify
   (ADR-0022 C-5, OI-6; AC2-41).
-- The proposal's source must be a QA-approved `RESURVEY` of the registered parcel. No
-  path creates a parcel-only `RESURVEY` today (ADR-0022 OI-9, an M3 design dependency).
+- The proposal's source must be a QA-approved, registry-accepted `RESURVEY` of the
+  registered parcel. **As implemented (PR2-M3 increment 2, ADR-0022 L-1):** the survey is
+  assigned through a parcel-only resurvey case (`resurvey_cases`,
+  `/api/v1/resurvey-cases`), so no application is fabricated and a case survey is never
+  a registration basis. This resolved OI-9.
 - Survey QA and proposal review are evidence. They are not the maker-checker approval.
 - `APPROVAL_PENDING (MC) → APPLIED` for BOUNDARY needs:
   - maker-checker (W-12, PR2-M4) with checker ≠ maker;
@@ -260,7 +270,12 @@ PR1 pipeline.
     geometry (ADR-0028, PR2-M10);
   - both implemented and verified, and a milestone that implements the apply step
     (ADR-0022 OI-2).
-- Whether `boundary.correction` may ever be configured off is open (OI-3).
+- `boundary.correction` is mandatory and can never be configured off (OI-3 resolved
+  2026-11-02, ADR-0023 A-4). The QA reviewer of the source survey can be neither its
+  maker nor its checker (OI-7 resolved, A-5).
+- PR2-M4 executes no BOUNDARY correction (A-11). Its CLERICAL corrections never change a
+  certificate snapshot or an anchor payload (A-12), and its RIGHTS_HOLDER corrections
+  exclude OWNERSHIP rights (A-13).
 - The legal effect of a boundary correction and who may approve it:
   **LEGAL VALIDATION REQUIRED**.
 
@@ -332,6 +347,12 @@ PENDING → APPROVED (executes the action atomically) | REJECTED | CANCELLED (by
   `transfer.sensitive`, `certificate.revoke`, `override.manual`, `restriction.release`,
   `boundary.correction`, plus `fee.waiver`, `config.change`, `integration.mode_change`.
 - Default values in the seeded configuration: decision D-05.
+- Accepted 2026-11-02 (ADR-0023 A-4 … A-9, P-2 … P-5): `boundary.correction` and
+  `config.change` are mandatory; checker ≠ maker and no party acting on its own case,
+  enforced in the service and by the database; checker eligibility re-read from
+  PostgreSQL at decision time; a changed target version expires the request; keys added
+  for `right:register`, `right:end`, `restriction:apply` and `certificate:reissue`;
+  `override.manual` not implemented in PR2-M4. Built in increment M4-C, not before.
 
 ## 14. W-13 Tasks and SLA
 
